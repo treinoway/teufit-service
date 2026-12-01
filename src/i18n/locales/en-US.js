@@ -449,6 +449,13 @@ export default {
     'tutorial.invalidVideoKey': 'Invalid video file. Please upload the video again.',
     'tutorial.invalidOrder': 'The new tutorial order is invalid.',
 
+    // App banners (dashboard)
+    'banner.notFound': 'Banner not found.',
+    'banner.notDismissible': 'This banner cannot be dismissed.',
+    'banner.invalidLink': 'Invalid link. Use an internal path starting with / or an https:// address.',
+    'banner.invalidImage': 'Invalid image. Use JPEG, PNG or WebP up to 2 MB.',
+    'banner.reorderMismatch': 'The new order must list every banner exactly once.',
+
     // Exercise video upload
     'exerciseVideo.invalidFileKey': 'Invalid video file. Please upload the video again.',
 

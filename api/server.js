@@ -40,6 +40,8 @@ import { adminVideoRoutes } from './routes/admin-video-route.js';
 import { videoRoutes } from './routes/video-route.js';
 import { adminTutorialRoutes } from './routes/admin-tutorial-route.js';
 import { tutorialRoutes } from './routes/tutorial-route.js';
+import { adminBannerRoutes } from './routes/admin-banner-route.js';
+import { bannerRoutes } from './routes/banner-route.js';
 import { exerciseVideoRoutes } from './routes/exercise-video-route.js';
 import { aiRoutes } from './routes/ai-route.js';
 import { trainerBrandingRoutes } from './routes/trainer-branding-route.js';
@@ -431,6 +433,8 @@ export async function buildServer(options = {}) {
     await fastify.register(videoRoutes);
     await fastify.register(adminTutorialRoutes);
     await fastify.register(tutorialRoutes);
+    await fastify.register(adminBannerRoutes);
+    await fastify.register(bannerRoutes);
     await fastify.register(exerciseVideoRoutes);
     await fastify.register(aiRoutes);
     await fastify.register(trainerBrandingRoutes);

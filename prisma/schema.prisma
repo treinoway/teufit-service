@@ -60,6 +60,8 @@ model User {
   patientInvitesAccepted        PatientInvite[]
   videosCreated                 Video[]
   tutorialsCreated              Tutorial[]
+  appBannersCreated             AppBanner[]
+  appBannerDismissals           AppBannerDismissal[]
   studentSubscriptions          StudentSubscription[]
   aiUsageEventsAsStudent        AiUsageEvent[]                 @relation("aiUsageStudent")
   aiTokenUsagesAsStudent        AiTokenUsage[]                 @relation("aiTokenUsageStudent")
@@ -1506,6 +1508,63 @@ model Tutorial {
 
   @@index([order])
   @@map("tutorials")
+}
+
+// why: lowercase enum values are the API contract (stable forever), stored as-is so no mapping layer is needed
+enum AppBannerType {
+  info
+  warning
+  danger
+  promo
+  feature
+}
+
+enum AppBannerDismissPolicy {
+  never
+  session
+  always
+}
+
+model AppBanner {
+  id            String                 @id @default(uuid()) @db.Uuid
+  title         String                 @db.Text
+  description   String?                @db.Text
+  type          AppBannerType
+  imageKey      String?                @map("image_key") @db.Text
+  linkUrl       String?                @map("link_url") @db.Text
+  ctaLabel      String?                @map("cta_label") @db.Text
+  dismissPolicy AppBannerDismissPolicy @map("dismiss_policy")
+  profiles      String[]               @default([])
+  planTiers     PlatformPlanTier[]     @default([]) @map("plan_tiers")
+  startDate     DateTime?              @map("start_date") @db.Date
+  endDate       DateTime?              @map("end_date") @db.Date
+  order         Int                    @default(0)
+  isActive      Boolean                @default(true) @map("is_active")
+  createdById   String                 @map("created_by_id") @db.Uuid
+
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  createdBy  User                 @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  dismissals AppBannerDismissal[]
+
+  @@index([deletedAt, isActive, order])
+  @@map("app_banners")
+}
+
+model AppBannerDismissal {
+  id        String   @id @default(uuid()) @db.Uuid
+  bannerId  String   @map("banner_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  banner AppBanner @relation(fields: [bannerId], references: [id], onDelete: Cascade)
+  user   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([bannerId, userId])
+  @@index([userId])
+  @@map("app_banner_dismissals")
 }
 
 enum FeedbackCategory {

@@ -453,6 +453,13 @@ export default {
     'tutorial.invalidVideoKey': 'Arquivo de vídeo inválido. Envie o vídeo novamente.',
     'tutorial.invalidOrder': 'A nova ordem dos tutoriais é inválida.',
 
+    // App banners (dashboard)
+    'banner.notFound': 'Banner não encontrado.',
+    'banner.notDismissible': 'Este banner não pode ser dispensado.',
+    'banner.invalidLink': 'Link inválido. Use um caminho interno começando com / ou um endereço https://.',
+    'banner.invalidImage': 'Imagem inválida. Use JPEG, PNG ou WebP de até 2 MB.',
+    'banner.reorderMismatch': 'A nova ordem precisa conter cada banner exatamente uma vez.',
+
     // Exercise video upload
     'exerciseVideo.invalidFileKey': 'Arquivo de vídeo inválido. Envie o vídeo novamente.',
 
