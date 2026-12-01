@@ -93,6 +93,12 @@
       "value": "",
       "type": "string",
       "description": "Student feedback template UUID - used in /trainer/student-feedbacks/templates/:id"
+    },
+    {
+      "key": "bannerId",
+      "value": "",
+      "type": "string",
+      "description": "Banner UUID - used in /admin/banners/:bannerId and /banners/:bannerId/dismiss"
     }
   ],
   "auth": {
@@ -23481,6 +23487,861 @@
                 }
               ],
               "body": "{\n  \"items\": [\n    {\n      \"id\": \"c3a1f6a2-5b7e-4d0a-9a55-1d2e3f4a5b6c\",\n      \"title\": \"Como criar seu primeiro protocolo\",\n      \"description\": \"Passo a passo para montar um protocolo de treino.\",\n      \"videoSource\": \"link\",\n      \"videoUrl\": \"https://www.youtube.com/watch?v=IODxDxX7oi4\",\n      \"order\": 0,\n      \"createdAt\": \"2026-10-01T12:00:00.000Z\",\n      \"updatedAt\": \"2026-10-01T12:00:00.000Z\"\n    }\n  ]\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Banners - Admin",
+      "item": [
+        {
+          "name": "List Banners",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/banners",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "banners"
+              ]
+            },
+            "description": "List every non-deleted banner ordered by `order`, with computed `status` (active|scheduled|expired|inactive) and a signed `imageUrl`. Requires ADMIN role."
+          },
+          "response": [
+            {
+              "name": "Success",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{adminToken}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/banners",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "banners"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"items\": [\n    {\n      \"id\": \"0b6f3c1e-8a52-4c1d-9a77-3f1d2b9c4e10\",\n      \"title\": \"Novidade: biblioteca de exercícios atualizada\",\n      \"description\": \"Agora com mais de 200 novos vídeos.\",\n      \"type\": \"feature\",\n      \"imageKey\": \"banners/3d1f9a52.webp\",\n      \"imageUrl\": \"https://storage.example.com/banners/3d1f9a52.webp?signature=...\",\n      \"linkUrl\": \"/exercises\",\n      \"ctaLabel\": \"Ver agora\",\n      \"dismissPolicy\": \"always\",\n      \"profiles\": [\n        \"trainer\",\n        \"nutritionist\"\n      ],\n      \"planTiers\": [\n        \"PRO\",\n        \"PLATINUM\"\n      ],\n      \"startDate\": \"2026-12-01\",\n      \"endDate\": \"2026-12-31\",\n      \"isActive\": true,\n      \"order\": 0,\n      \"status\": \"scheduled\",\n      \"createdAt\": \"2026-11-30T12:00:00.000Z\",\n      \"updatedAt\": \"2026-11-30T12:00:00.000Z\"\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "Create Banner",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/banners",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "banners"
+              ]
+            },
+            "description": "Create a dashboard banner appended at the end of the list (order = last + 1). `profiles` is required (trainer, nutritionist); empty/omitted `planTiers` targets every plan. `linkUrl` must be a relative path (`/path`) or an `https://` URL (no `//`, spaces or backslash, max 2048); `ctaLabel` is required with `linkUrl`. `endDate` must be >= `startDate`. `imageKey` must come from Get Banner Upload URL (`banners/...`). Requires ADMIN role.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Novidade: biblioteca de exercícios atualizada\",\n  \"description\": \"Agora com mais de 200 novos vídeos.\",\n  \"type\": \"feature\",\n  \"imageKey\": \"banners/3d1f9a52.webp\",\n  \"linkUrl\": \"/exercises\",\n  \"ctaLabel\": \"Ver agora\",\n  \"dismissPolicy\": \"always\",\n  \"profiles\": [\n    \"trainer\",\n    \"nutritionist\"\n  ],\n  \"planTiers\": [\n    \"PRO\",\n    \"PLATINUM\"\n  ],\n  \"startDate\": \"2026-12-01\",\n  \"endDate\": \"2026-12-31\",\n  \"isActive\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "Success",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{adminToken}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/banners",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "banners"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"title\": \"Novidade: biblioteca de exercícios atualizada\",\n  \"description\": \"Agora com mais de 200 novos vídeos.\",\n  \"type\": \"feature\",\n  \"imageKey\": \"banners/3d1f9a52.webp\",\n  \"linkUrl\": \"/exercises\",\n  \"ctaLabel\": \"Ver agora\",\n  \"dismissPolicy\": \"always\",\n  \"profiles\": [\n    \"trainer\",\n    \"nutritionist\"\n  ],\n  \"planTiers\": [\n    \"PRO\",\n    \"PLATINUM\"\n  ],\n  \"startDate\": \"2026-12-01\",\n  \"endDate\": \"2026-12-31\",\n  \"isActive\": true\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"id\": \"0b6f3c1e-8a52-4c1d-9a77-3f1d2b9c4e10\",\n  \"title\": \"Novidade: biblioteca de exercícios atualizada\",\n  \"description\": \"Agora com mais de 200 novos vídeos.\",\n  \"type\": \"feature\",\n  \"imageKey\": \"banners/3d1f9a52.webp\",\n  \"imageUrl\": \"https://storage.example.com/banners/3d1f9a52.webp?signature=...\",\n  \"linkUrl\": \"/exercises\",\n  \"ctaLabel\": \"Ver agora\",\n  \"dismissPolicy\": \"always\",\n  \"profiles\": [\n    \"trainer\",\n    \"nutritionist\"\n  ],\n  \"planTiers\": [\n    \"PRO\",\n    \"PLATINUM\"\n  ],\n  \"startDate\": \"2026-12-01\",\n  \"endDate\": \"2026-12-31\",\n  \"isActive\": true,\n  \"order\": 0,\n  \"status\": \"scheduled\",\n  \"createdAt\": \"2026-11-30T12:00:00.000Z\",\n  \"updatedAt\": \"2026-11-30T12:00:00.000Z\"\n}"
+            },
+            {
+              "name": "Invalid link",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{adminToken}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/banners",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "banners"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"title\": \"Novidade: biblioteca de exercícios atualizada\",\n  \"description\": \"Agora com mais de 200 novos vídeos.\",\n  \"type\": \"feature\",\n  \"imageKey\": \"banners/3d1f9a52.webp\",\n  \"linkUrl\": \"/exercises\",\n  \"ctaLabel\": \"Ver agora\",\n  \"dismissPolicy\": \"always\",\n  \"profiles\": [\n    \"trainer\",\n    \"nutritionist\"\n  ],\n  \"planTiers\": [\n    \"PRO\",\n    \"PLATINUM\"\n  ],\n  \"startDate\": \"2026-12-01\",\n  \"endDate\": \"2026-12-31\",\n  \"isActive\": true\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"BANNER_INVALID_LINK\",\n  \"messageCode\": \"banner.invalidLink\",\n  \"message\": \"Invalid banner link.\",\n  \"details\": {}\n}"
+            }
+          ]
+        },
+        {
+          "name": "Update Banner",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/banners/:bannerId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "banners",
+                ":bannerId"
+              ],
+              "variable": [
+                {
+                  "key": "bannerId",
+                  "value": "{{bannerId}}",
+                  "description": "Banner UUID"
+                }
+              ]
+            },
+            "description": "Full replace of a banner (same body as Create Banner); keeps its order. Requires ADMIN role.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Novidade: biblioteca de exercícios atualizada\",\n  \"description\": \"Agora com mais de 200 novos vídeos.\",\n  \"type\": \"feature\",\n  \"imageKey\": \"banners/3d1f9a52.webp\",\n  \"linkUrl\": \"/exercises\",\n  \"ctaLabel\": \"Ver agora\",\n  \"dismissPolicy\": \"always\",\n  \"profiles\": [\n    \"trainer\",\n    \"nutritionist\"\n  ],\n  \"planTiers\": [\n    \"PRO\",\n    \"PLATINUM\"\n  ],\n  \"startDate\": \"2026-12-01\",\n  \"endDate\": \"2026-12-31\",\n  \"isActive\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "Success",
+              "originalRequest": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{adminToken}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/banners/:bannerId",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "banners",
+                    ":bannerId"
+                  ],
+                  "variable": [
+                    {
+                      "key": "bannerId",
+                      "value": "{{bannerId}}",
+                      "description": "Banner UUID"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"title\": \"Novidade: biblioteca de exercícios atualizada\",\n  \"description\": \"Agora com mais de 200 novos vídeos.\",\n  \"type\": \"feature\",\n  \"imageKey\": \"banners/3d1f9a52.webp\",\n  \"linkUrl\": \"/exercises\",\n  \"ctaLabel\": \"Ver agora\",\n  \"dismissPolicy\": \"always\",\n  \"profiles\": [\n    \"trainer\",\n    \"nutritionist\"\n  ],\n  \"planTiers\": [\n    \"PRO\",\n    \"PLATINUM\"\n  ],\n  \"startDate\": \"2026-12-01\",\n  \"endDate\": \"2026-12-31\",\n  \"isActive\": true\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"id\": \"0b6f3c1e-8a52-4c1d-9a77-3f1d2b9c4e10\",\n  \"title\": \"Novidade: biblioteca de exercícios atualizada\",\n  \"description\": \"Agora com mais de 200 novos vídeos.\",\n  \"type\": \"feature\",\n  \"imageKey\": \"banners/3d1f9a52.webp\",\n  \"imageUrl\": \"https://storage.example.com/banners/3d1f9a52.webp?signature=...\",\n  \"linkUrl\": \"/exercises\",\n  \"ctaLabel\": \"Ver agora\",\n  \"dismissPolicy\": \"always\",\n  \"profiles\": [\n    \"trainer\",\n    \"nutritionist\"\n  ],\n  \"planTiers\": [\n    \"PRO\",\n    \"PLATINUM\"\n  ],\n  \"startDate\": \"2026-12-01\",\n  \"endDate\": \"2026-12-31\",\n  \"isActive\": true,\n  \"order\": 0,\n  \"status\": \"scheduled\",\n  \"createdAt\": \"2026-11-30T12:00:00.000Z\",\n  \"updatedAt\": \"2026-11-30T12:00:00.000Z\"\n}"
+            },
+            {
+              "name": "Not found",
+              "originalRequest": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{adminToken}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/banners/:bannerId",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "banners",
+                    ":bannerId"
+                  ],
+                  "variable": [
+                    {
+                      "key": "bannerId",
+                      "value": "{{bannerId}}",
+                      "description": "Banner UUID"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"title\": \"Novidade: biblioteca de exercícios atualizada\",\n  \"description\": \"Agora com mais de 200 novos vídeos.\",\n  \"type\": \"feature\",\n  \"imageKey\": \"banners/3d1f9a52.webp\",\n  \"linkUrl\": \"/exercises\",\n  \"ctaLabel\": \"Ver agora\",\n  \"dismissPolicy\": \"always\",\n  \"profiles\": [\n    \"trainer\",\n    \"nutritionist\"\n  ],\n  \"planTiers\": [\n    \"PRO\",\n    \"PLATINUM\"\n  ],\n  \"startDate\": \"2026-12-01\",\n  \"endDate\": \"2026-12-31\",\n  \"isActive\": true\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"BANNER_NOT_FOUND\",\n  \"messageCode\": \"banner.notFound\",\n  \"message\": \"Banner not found.\",\n  \"details\": {}\n}"
+            }
+          ]
+        },
+        {
+          "name": "Delete Banner",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/banners/:bannerId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "banners",
+                ":bannerId"
+              ],
+              "variable": [
+                {
+                  "key": "bannerId",
+                  "value": "{{bannerId}}",
+                  "description": "Banner UUID"
+                }
+              ]
+            },
+            "description": "Soft-delete a banner. Responds 204 with no body. Requires ADMIN role."
+          },
+          "response": [
+            {
+              "name": "Success",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{adminToken}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/banners/:bannerId",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "banners",
+                    ":bannerId"
+                  ],
+                  "variable": [
+                    {
+                      "key": "bannerId",
+                      "value": "{{bannerId}}",
+                      "description": "Banner UUID"
+                    }
+                  ]
+                }
+              },
+              "status": "No Content",
+              "code": 204,
+              "_postman_previewlanguage": "text",
+              "header": [],
+              "body": ""
+            },
+            {
+              "name": "Not found",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{adminToken}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/banners/:bannerId",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "banners",
+                    ":bannerId"
+                  ],
+                  "variable": [
+                    {
+                      "key": "bannerId",
+                      "value": "{{bannerId}}",
+                      "description": "Banner UUID"
+                    }
+                  ]
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"BANNER_NOT_FOUND\",\n  \"messageCode\": \"banner.notFound\",\n  \"message\": \"Banner not found.\",\n  \"details\": {}\n}"
+            }
+          ]
+        },
+        {
+          "name": "Reorder Banners",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/banners/reorder",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "banners",
+                "reorder"
+              ]
+            },
+            "description": "Reorder banners. `ids` must list every non-deleted banner exactly once, in the desired order; otherwise 400 `banner.reorderMismatch`. Requires ADMIN role.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ids\": [\n    \"0b6f3c1e-8a52-4c1d-9a77-3f1d2b9c4e10\",\n    \"7c2a9d44-1e3b-4f60-b8a5-52d9e6f0a1c3\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "Success",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{adminToken}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/banners/reorder",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "banners",
+                    "reorder"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"ids\": [\n    \"0b6f3c1e-8a52-4c1d-9a77-3f1d2b9c4e10\",\n    \"7c2a9d44-1e3b-4f60-b8a5-52d9e6f0a1c3\"\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"items\": [\n    {\n      \"id\": \"0b6f3c1e-8a52-4c1d-9a77-3f1d2b9c4e10\",\n      \"title\": \"Novidade: biblioteca de exercícios atualizada\",\n      \"description\": \"Agora com mais de 200 novos vídeos.\",\n      \"type\": \"feature\",\n      \"imageKey\": \"banners/3d1f9a52.webp\",\n      \"imageUrl\": \"https://storage.example.com/banners/3d1f9a52.webp?signature=...\",\n      \"linkUrl\": \"/exercises\",\n      \"ctaLabel\": \"Ver agora\",\n      \"dismissPolicy\": \"always\",\n      \"profiles\": [\n        \"trainer\",\n        \"nutritionist\"\n      ],\n      \"planTiers\": [\n        \"PRO\",\n        \"PLATINUM\"\n      ],\n      \"startDate\": \"2026-12-01\",\n      \"endDate\": \"2026-12-31\",\n      \"isActive\": true,\n      \"order\": 0,\n      \"status\": \"scheduled\",\n      \"createdAt\": \"2026-11-30T12:00:00.000Z\",\n      \"updatedAt\": \"2026-11-30T12:00:00.000Z\"\n    }\n  ]\n}"
+            },
+            {
+              "name": "Mismatch",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{adminToken}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/banners/reorder",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "banners",
+                    "reorder"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"ids\": [\n    \"0b6f3c1e-8a52-4c1d-9a77-3f1d2b9c4e10\",\n    \"7c2a9d44-1e3b-4f60-b8a5-52d9e6f0a1c3\"\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"BANNER_REORDER_MISMATCH\",\n  \"messageCode\": \"banner.reorderMismatch\",\n  \"message\": \"The ids must list every banner exactly once.\",\n  \"details\": {}\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get Banner Upload URL",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/banners/upload-url",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "banners",
+                "upload-url"
+              ]
+            },
+            "description": "Get a presigned PUT URL to upload a banner image (JPEG, PNG or WebP, up to 2 MB). PUT the file with the same Content-Type, then send the returned `key` as `imageKey` in Create/Update Banner. Requires ADMIN role.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contentType\": \"image/webp\",\n  \"size\": 482113\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "Success",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{adminToken}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/banners/upload-url",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "banners",
+                    "upload-url"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"contentType\": \"image/webp\",\n  \"size\": 482113\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"uploadUrl\": \"https://storage.example.com/banners/3d1f9a52.webp?signature=...\",\n  \"key\": \"banners/3d1f9a52.webp\"\n}"
+            },
+            {
+              "name": "Invalid image",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{adminToken}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/admin/banners/upload-url",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "admin",
+                    "banners",
+                    "upload-url"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"contentType\": \"image/webp\",\n  \"size\": 482113\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"BANNER_INVALID_IMAGE\",\n  \"messageCode\": \"banner.invalidImage\",\n  \"message\": \"Invalid banner image.\",\n  \"details\": {}\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Banners",
+      "item": [
+        {
+          "name": "List Banners",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/banners",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "banners"
+              ]
+            },
+            "description": "Banners the logged user should see on the dashboard (filtered by profile, trainer plan tier, schedule, active flag and previous dismissals), ordered. Any authenticated user."
+          },
+          "response": [
+            {
+              "name": "Success",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/banners",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "banners"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"items\": [\n    {\n      \"id\": \"0b6f3c1e-8a52-4c1d-9a77-3f1d2b9c4e10\",\n      \"title\": \"Novidade: biblioteca de exercícios atualizada\",\n      \"description\": \"Agora com mais de 200 novos vídeos.\",\n      \"type\": \"feature\",\n      \"imageUrl\": \"https://storage.example.com/banners/3d1f9a52.webp?signature=...\",\n      \"linkUrl\": \"/exercises\",\n      \"ctaLabel\": \"Ver agora\",\n      \"dismissPolicy\": \"always\"\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "Dismiss Banner",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/banners/:bannerId/dismiss",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "banners",
+                ":bannerId",
+                "dismiss"
+              ],
+              "variable": [
+                {
+                  "key": "bannerId",
+                  "value": "{{bannerId}}",
+                  "description": "Banner UUID"
+                }
+              ]
+            },
+            "description": "Dismiss a banner for good. Only allowed when `dismissPolicy` is `always`; idempotent. Responds 204 with no body. 404 `banner.notFound`; 422 `banner.notDismissible` for other policies."
+          },
+          "response": [
+            {
+              "name": "Success",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/banners/:bannerId/dismiss",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "banners",
+                    ":bannerId",
+                    "dismiss"
+                  ],
+                  "variable": [
+                    {
+                      "key": "bannerId",
+                      "value": "{{bannerId}}",
+                      "description": "Banner UUID"
+                    }
+                  ]
+                }
+              },
+              "status": "No Content",
+              "code": 204,
+              "_postman_previewlanguage": "text",
+              "header": [],
+              "body": ""
+            },
+            {
+              "name": "Not dismissible",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/banners/:bannerId/dismiss",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "banners",
+                    ":bannerId",
+                    "dismiss"
+                  ],
+                  "variable": [
+                    {
+                      "key": "bannerId",
+                      "value": "{{bannerId}}",
+                      "description": "Banner UUID"
+                    }
+                  ]
+                }
+              },
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"BANNER_NOT_DISMISSIBLE\",\n  \"messageCode\": \"banner.notDismissible\",\n  \"message\": \"This banner cannot be dismissed.\",\n  \"details\": {}\n}"
             }
           ]
         }
