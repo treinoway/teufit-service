@@ -83,7 +83,9 @@ export const RESPONSE_WINDOW_MIN_DAYS = 1;
 export const RESPONSE_WINDOW_MAX_DAYS = 7;
 export const RESPONSE_WINDOW_FIELD = 'responseWindowDays';
 
-export const STUDENT_FEEDBACK_CONFIG_FIELDS = Object.freeze(['autoSendEnabled', 'd7', 'd15', 'd21', 'd30', 'recurring', RESPONSE_WINDOW_FIELD]);
+export const PHOTOS_ENABLED_FIELD = 'photosEnabled';
+
+export const STUDENT_FEEDBACK_CONFIG_FIELDS = Object.freeze(['autoSendEnabled', 'd7', 'd15', 'd21', 'd30', 'recurring', RESPONSE_WINDOW_FIELD, PHOTOS_ENABLED_FIELD]);
 
 export const DEFAULT_STUDENT_FEEDBACK_CONFIG = Object.freeze({
   autoSendEnabled: false,
@@ -93,7 +95,40 @@ export const DEFAULT_STUDENT_FEEDBACK_CONFIG = Object.freeze({
   d30: true,
   recurring: true,
   [RESPONSE_WINDOW_FIELD]: RESPONSE_WINDOW_DAYS,
+  [PHOTOS_ENABLED_FIELD]: false,
 });
+
+// Poses of the evolution photos, in capture order
+export const StudentFeedbackPhotoPose = Object.freeze({
+  LEFT: 'left',
+  RIGHT: 'right',
+  FRONT: 'front',
+  BACK: 'back',
+  FREE: 'free',
+});
+
+// Where the student took the photo from
+export const StudentFeedbackPhotoSource = Object.freeze({
+  CAMERA: 'camera',
+  GALLERY: 'gallery',
+});
+
+export const studentFeedbackPhotoPoseValues = Object.freeze(Object.values(StudentFeedbackPhotoPose));
+export const studentFeedbackPhotoSourceValues = Object.freeze(Object.values(StudentFeedbackPhotoSource));
+
+// Upload contract of a photo: JPEG only, sent by the app with a presigned PUT
+export const STUDENT_FEEDBACK_PHOTO_CONTENT_TYPE = 'image/jpeg';
+export const STUDENT_FEEDBACK_PHOTO_EXTENSION = 'jpg';
+export const STUDENT_FEEDBACK_PHOTO_MAX_SIZE_BYTES = 5 * 1024 * 1024;
+export const STUDENT_FEEDBACK_PHOTO_UPLOAD_METHOD = 'PUT';
+export const STUDENT_FEEDBACK_PHOTO_UPLOAD_URL_EXPIRES_SECONDS = 900;
+
+// Storage: keys are feedback-photos/{studentId}/{requestId}/{file}.jpg and are read through URLs signed for one hour
+export const STUDENT_FEEDBACK_PHOTO_KEY_PREFIX = 'feedback-photos/';
+export const STUDENT_FEEDBACK_PHOTO_KEY_MAX_LENGTH = 512;
+export const STUDENT_FEEDBACK_PHOTO_FILE_NAME_PATTERN = /^[A-Za-z0-9_-]+\.jpg$/;
+export const STUDENT_FEEDBACK_PHOTO_READ_URL_EXPIRES_SECONDS = 3600;
+export const STUDENT_FEEDBACK_PHOTO_URL_FIELD = 'url';
 
 // Allowed integer range of an answer, per scored question type
 export const ANSWER_RANGES = Object.freeze({
@@ -120,6 +155,9 @@ export const StudentFeedbackErrorCode = Object.freeze({
   ALREADY_PENDING: 'STUDENT_FEEDBACK_ALREADY_PENDING',
   REQUIRED_ANSWER_MISSING: 'STUDENT_FEEDBACK_REQUIRED_ANSWER_MISSING',
   INVALID_ANSWER: 'STUDENT_FEEDBACK_INVALID_ANSWER',
+  PHOTOS_NOT_REQUESTED: 'STUDENT_FEEDBACK_PHOTOS_NOT_REQUESTED',
+  PHOTO_INVALID_KEY: 'STUDENT_FEEDBACK_PHOTO_INVALID_KEY',
+  PHOTO_NOT_FOUND: 'STUDENT_FEEDBACK_PHOTO_NOT_FOUND',
 });
 
 export const StudentFeedbackMessageCode = Object.freeze({
@@ -129,6 +167,9 @@ export const StudentFeedbackMessageCode = Object.freeze({
   ALREADY_PENDING: 'studentFeedback.alreadyPending',
   REQUIRED_ANSWER_MISSING: 'studentFeedback.requiredAnswerMissing',
   INVALID_ANSWER: 'studentFeedback.invalidAnswer',
+  PHOTOS_NOT_REQUESTED: 'studentFeedback.photosNotRequested',
+  PHOTO_INVALID_KEY: 'studentFeedback.photoInvalidKey',
+  PHOTO_NOT_FOUND: 'studentFeedback.photoNotFound',
 });
 
 // Config toggle, milestone and config column of the template chosen for each scheduled milestone, in schedule order

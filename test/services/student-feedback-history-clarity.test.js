@@ -74,12 +74,12 @@ function pillarOf(feedback, pillar) {
   return feedback.pillars.find((item) => item.pillar === pillar);
 }
 
-// The history as it was before autoSend and the pillar band and answers existed
+// The history as it was before autoSend, the pillar band and answers and the photos existed
 function legacyShapeOf(history) {
   const { autoSend: _autoSend, ...rest } = history;
   return {
     ...rest,
-    feedbacks: history.feedbacks.map((feedback) => ({ ...feedback, pillars: feedback.pillars.map(({ pillar, score }) => ({ pillar, score })) })),
+    feedbacks: history.feedbacks.map(({ photos: _photos, ...feedback }) => ({ ...feedback, pillars: feedback.pillars.map(({ pillar, score }) => ({ pillar, score })) })),
   };
 }
 
@@ -333,6 +333,7 @@ describe('student feedback history: auto-send status and readable pillars', () =
                 },
               ],
               openAnswers: [{ questionId: QuestionId.REPORT, question: REPORT_QUESTION_TEXT, pillar: StudentFeedbackPillar.REPORT, text: REPORT_TEXT }],
+              photos: [],
             },
           ],
         });

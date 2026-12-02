@@ -206,6 +206,13 @@ export default {
       report: 'Report',
       other: 'Other',
     },
+    studentFeedbackPhotoPose: {
+      left: 'Left side',
+      right: 'Right side',
+      front: 'Front',
+      back: 'Back',
+      free: 'Free pose',
+    },
   },
 
   errors: {
@@ -301,6 +308,9 @@ export default {
     'studentFeedback.alreadyPending': 'This student already has a pending feedback.',
     'studentFeedback.requiredAnswerMissing': 'Answer every required question before submitting.',
     'studentFeedback.invalidAnswer': 'One of the answers is invalid.',
+    'studentFeedback.photosNotRequested': 'This feedback does not ask for photos.',
+    'studentFeedback.photoInvalidKey': 'Invalid photo. Upload the photo again.',
+    'studentFeedback.photoNotFound': 'Photo not found.',
     'studentFeedbackTemplate.notFound': 'Feedback template not found.',
     'studentFeedbackTemplate.readOnly': 'The TeuFit default template cannot be changed. Create your own from it.',
     'studentFeedbackTemplate.invalid': 'The feedback template has invalid data.',

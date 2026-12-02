@@ -23,6 +23,7 @@ import {
   fullNameOf,
   notFoundError,
   openRequestWhere,
+  requestsPhotosOf,
   resolveTemplate,
   responseWindowDaysOf,
   sendEmailSafely,
@@ -31,6 +32,7 @@ import {
   usableTemplateWhere,
 } from './student-feedback-shared.js';
 import { AppError } from '../errors/app-error.js';
+import { inCaptureOrder, toPhoto } from '../helpers/student-feedback-photo.js';
 import { nextAutoSend } from '../helpers/student-feedback-schedule.js';
 import { bandFor } from '../helpers/student-feedback-score.js';
 
@@ -163,6 +165,12 @@ function toOpenAnswers(request) {
     .map((answer) => ({ questionId: answer.questionId, question: answer.question.text, pillar: answer.question.pillar, text: answer.text }));
 }
 
+// Photos of an answered request in capture order; none before the submit, when they are still a draft of the student
+function toPhotos(request) {
+  if (request.status !== StudentFeedbackStatus.ANSWERED) return [];
+  return inCaptureOrder(request.photos ?? []).map(toPhoto);
+}
+
 // 404 when the template was deleted or replaced since it was resolved
 async function assertTemplateStillUsable(tx, trainerId, templateId) {
   const live = await tx.studentFeedbackTemplate.findFirst({ where: { id: templateId, ...usableTemplateWhere(trainerId) }, select: { id: true } });
@@ -170,22 +178,22 @@ async function assertTemplateStillUsable(tx, trainerId, templateId) {
 }
 
 // Creates the ad-hoc request unless the student still has an open one of this trainer or the template was retired meanwhile
-function createAdhocRequest(prisma, { trainerId, studentId, templateId, now, responseWindowDays }) {
+function createAdhocRequest(prisma, { trainerId, studentId, templateId, now, responseWindowDays, requestsPhotos }) {
   return prisma.$transaction(async (tx) => {
     if (!(await tryLockStudentFeedback(tx, trainerId, studentId))) throw alreadyPendingError();
     const open = await tx.studentFeedbackRequest.findFirst({ where: openRequestWhere(trainerId, studentId, now), select: { id: true } });
     if (open) throw alreadyPendingError();
-    const request = await createRequest(tx, { trainerId, studentId, templateId, milestone: StudentFeedbackMilestone.ADHOC, dueAt: null, now, responseWindowDays });
+    const request = await createRequest(tx, { trainerId, studentId, templateId, milestone: StudentFeedbackMilestone.ADHOC, dueAt: null, now, responseWindowDays, requestsPhotos });
     // why: the insert holds the foreign key's key-share lock on the template, so only after it can no save or delete retire the template unseen; a failure rolls the insert back.
     await assertTemplateStillUsable(tx, trainerId, templateId);
     return request;
   });
 }
 
-// Response window the trainer chose for the sends made from now on; the default when none was saved
-async function findResponseWindowDays(prisma, trainerId) {
-  const config = await prisma.studentFeedbackConfig.findUnique({ where: { trainerId }, select: { responseWindowDays: true } });
-  return responseWindowDaysOf(config);
+// Response window and photos switch the trainer chose for the sends made from now on; the defaults when none was saved
+async function findSendSettings(prisma, trainerId) {
+  const config = await prisma.studentFeedbackConfig.findUnique({ where: { trainerId }, select: { responseWindowDays: true, photosEnabled: true } });
+  return { responseWindowDays: responseWindowDaysOf(config), requestsPhotos: requestsPhotosOf(config) };
 }
 
 // Sends the request e-mail of an ad-hoc feedback; a student without e-mail or a failing provider never fails the send
@@ -253,7 +261,7 @@ export async function markAsRead(prisma, trainerId, requestId, now = new Date())
 }
 
 /**
- * Feedbacks this trainer sent to one of their students, oldest first, with pillar scores, bands and answers of the answered ones, plus the auto-send state.
+ * Feedbacks this trainer sent to one of their students, oldest first, with pillar scores, bands, answers and photos of the answered ones, plus the auto-send state.
  *
  * @param {object} prisma
  * @param {string} trainerId - Trainer.id
@@ -269,19 +277,19 @@ export async function getStudentHistory(prisma, trainerId, studentId, now = new 
     prisma.studentFeedbackRequest.findMany({
       where: { trainerId, studentId },
       orderBy: { sentAt: 'asc' },
-      include: { answers: { include: { question: true } } },
+      include: { answers: { include: { question: true } }, photos: true },
     }),
   ]);
   return {
     student: toStudent(student),
     hasPending: requests.some((request) => request.status === StudentFeedbackStatus.PENDING && request.expiresAt > now),
     autoSend: toAutoSend(autoSendSources, requests, now),
-    feedbacks: requests.map((request) => ({ ...toRequestSummary(request), pillars: toPillars(request), openAnswers: toOpenAnswers(request) })),
+    feedbacks: requests.map((request) => ({ ...toRequestSummary(request), pillars: toPillars(request), openAnswers: toOpenAnswers(request), photos: toPhotos(request) })),
   };
 }
 
 /**
- * Sends an ad-hoc feedback to a student of the trainer, whatever the auto-send setting, open for the response window of the trainer; refused while the student has an open request of this trainer.
+ * Sends an ad-hoc feedback to a student of the trainer, whatever the auto-send setting, open for the response window of the trainer and asking for photos when the trainer has them on; refused while the student has an open request of this trainer.
  *
  * @param {object} prisma
  * @param {{ sendStudentFeedbackRequestEmail: Function }} emailSender
@@ -297,8 +305,8 @@ export async function sendAdhocFeedback(prisma, emailSender, trainerId, studentI
   await assertStudentActiveOnPlan(prisma, trainerId, studentId);
   const template = await resolveTemplate(prisma, { trainerId, milestone: StudentFeedbackMilestone.ADHOC, templateId: options?.templateId });
   if (!template) throw new AppError({ message: 'Student feedback general template is missing' });
-  const responseWindowDays = await findResponseWindowDays(prisma, trainerId);
-  const request = await createAdhocRequest(prisma, { trainerId, studentId, templateId: template.id, now, responseWindowDays });
+  const { responseWindowDays, requestsPhotos } = await findSendSettings(prisma, trainerId);
+  const request = await createAdhocRequest(prisma, { trainerId, studentId, templateId: template.id, now, responseWindowDays, requestsPhotos });
   await announceRequest(prisma, emailSender, { request, responseWindowDays }, logger);
   return { id: request.id, milestone: request.milestone, status: request.status, sentAt: request.sentAt, expiresAt: request.expiresAt };
 }

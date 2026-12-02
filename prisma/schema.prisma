@@ -2134,6 +2134,9 @@ model StudentFeedbackConfig {
   // Days a student has to answer a request sent from now on (1-7)
   responseWindowDays Int @default(3) @map("response_window_days")
 
+  // Whether the requests sent from now on ask the student for evolution photos
+  photosEnabled Boolean @default(false) @map("photos_enabled")
+
   // Template of each milestone; null = the general template
   d7TemplateId        String? @map("d7_template_id") @db.Uuid
   d15TemplateId       String? @map("d15_template_id") @db.Uuid
@@ -2165,6 +2168,8 @@ model StudentFeedbackRequest {
   // pending | answered | expired
   status         String    @default("pending") @db.Text
   hasMealPlan    Boolean   @default(false) @map("has_meal_plan")
+  // Snapshot of the trainer's photosEnabled when the request was created
+  requestsPhotos Boolean   @default(false) @map("requests_photos")
   dueAt          DateTime? @map("due_at") @db.Timestamptz(6)
   sentAt         DateTime  @map("sent_at") @db.Timestamptz(6)
   expiresAt      DateTime  @map("expires_at") @db.Timestamptz(6)
@@ -2184,6 +2189,7 @@ model StudentFeedbackRequest {
   student  User                    @relation(fields: [studentId], references: [id], onDelete: Cascade)
   template StudentFeedbackTemplate @relation(fields: [templateId], references: [id], onDelete: Restrict)
   answers  StudentFeedbackAnswer[]
+  photos   StudentFeedbackPhoto[]
 
   @@unique([trainerId, studentId, dueAt])
   @@index([trainerId, sentAt(sort: Desc)])
@@ -2209,4 +2215,23 @@ model StudentFeedbackAnswer {
   @@unique([requestId, questionId])
   @@index([questionId])
   @@map("student_feedback_answers")
+}
+
+// Evolution photo of one pose of a request; createdAt is the instant it was attached (reset when the pose is replaced)
+model StudentFeedbackPhoto {
+  id        String @id @default(uuid()) @db.Uuid
+  requestId String @map("request_id") @db.Uuid
+  // left | right | front | back | free
+  pose      String @db.Text
+  // Storage key under feedback-photos/{studentId}/{requestId}/
+  fileKey   String @map("file_key") @db.Text
+  // camera | gallery
+  source    String @db.Text
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  request StudentFeedbackRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@unique([requestId, pose])
+  @@map("student_feedback_photos")
 }
