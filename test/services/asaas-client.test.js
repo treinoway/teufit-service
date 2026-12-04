@@ -81,7 +81,7 @@ describe('Request headers', () => {
     const { headers } = getCall(mockFetch);
     expect(headers['access_token']).toBe('test-key');
     expect(headers['Content-Type']).toBe('application/json');
-    expect(headers['User-Agent']).toBe('Treinoway/1.0');
+    expect(headers['User-Agent']).toBe('Teufit/1.0');
   });
 });
 
@@ -144,7 +144,7 @@ describe('createSubscription', () => {
       value: 49.90,
       nextDueDate: '2026-05-16',
       cycle: 'MONTHLY',
-      description: 'Treinoway PRO — Mensal',
+      description: 'Teufit PRO — Mensal',
       externalReference: 'tier:PRO:trainer:trainer-uuid-1',
     });
 

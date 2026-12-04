@@ -26,7 +26,7 @@ function buildHeaders(apiKey) {
   return {
     'access_token': apiKey,
     'Content-Type': 'application/json',
-    'User-Agent': 'Treinoway/1.0',
+    'User-Agent': 'Teufit/1.0',
   };
 }
 
