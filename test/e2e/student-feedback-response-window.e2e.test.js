@@ -30,7 +30,7 @@ const LINKED_AT = new Date('2026-11-01T15:00:00Z');
 // 09:00 America/Sao_Paulo seven days after the link
 const D7_DUE = new Date('2026-11-08T12:00:00Z');
 const CRON_NOW = new Date(D7_DUE.getTime() + HOUR_MS);
-const DEFAULT_SWITCHES = { autoSendEnabled: false, d7: true, d15: true, d21: true, d30: true, recurring: true };
+const DEFAULT_SWITCHES = { autoSendEnabled: false, d7: true, d15: true, d21: true, d30: true, recurring: true, photosEnabled: false };
 const REFUSED_WINDOWS = [
   ['zero', 0],
   ['one above the maximum', RESPONSE_WINDOW_MAX_DAYS + 1],
