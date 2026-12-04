@@ -283,5 +283,8 @@ export default {
     exerciseVideo: {
       uploadUrl: { max: 20, timeWindow: '1 minute' },
     },
+    studentFeedback: {
+      photoUploadUrl: { max: 30, timeWindow: '1 minute' },
+    },
   },
 };

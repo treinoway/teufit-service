@@ -37,7 +37,7 @@ const D7_DUE = new Date('2026-11-08T12:00:00Z');
 const ADHOC_AT = new Date('2026-11-12T18:00:00Z');
 const ENABLED_BEFORE = new Date('2026-10-01T12:00:00Z');
 const NOW = new Date('2026-11-17T15:00:00Z');
-const DEFAULT_SWITCHES = Object.freeze({ autoSendEnabled: false, d7: true, d15: true, d21: true, d30: true, recurring: true });
+const DEFAULT_SWITCHES = Object.freeze({ autoSendEnabled: false, d7: true, d15: true, d21: true, d30: true, recurring: true, photosEnabled: false });
 
 // Instant shifted by a number of milliseconds
 function shift(date, ms) {
@@ -162,7 +162,7 @@ describe('student feedback response window', () => {
 
       const config = await updateConfig(world.prisma, TRAINER_ID, { d21: false }, NOW);
 
-      expect(config).toEqual({ autoSendEnabled: true, d7: true, d15: true, d21: false, d30: true, recurring: true, responseWindowDays: CHOSEN_WINDOW_DAYS });
+      expect(config).toEqual({ autoSendEnabled: true, d7: true, d15: true, d21: false, d30: true, recurring: true, photosEnabled: false, responseWindowDays: CHOSEN_WINDOW_DAYS });
       expect(storedConfig(world).responseWindowDays).toBe(CHOSEN_WINDOW_DAYS);
     });
 
@@ -188,7 +188,7 @@ describe('student feedback response window', () => {
 
       const config = await updateConfig(world.prisma, TRAINER_ID, { responseWindowDays: CHOSEN_WINDOW_DAYS }, NOW);
 
-      expect(config).toEqual({ autoSendEnabled: true, d7: true, d15: false, d21: true, d30: true, recurring: false, responseWindowDays: CHOSEN_WINDOW_DAYS });
+      expect(config).toEqual({ autoSendEnabled: true, d7: true, d15: false, d21: true, d30: true, recurring: false, photosEnabled: false, responseWindowDays: CHOSEN_WINDOW_DAYS });
     });
 
     it('does not stamp a new enabledAt when only the window changes', async () => {
@@ -200,7 +200,7 @@ describe('student feedback response window', () => {
     });
 
     it('accepts the window together with the switches', async () => {
-      const input = { autoSendEnabled: true, d7: false, d15: false, d21: false, d30: false, recurring: false, responseWindowDays: RESPONSE_WINDOW_MAX_DAYS };
+      const input = { autoSendEnabled: true, d7: false, d15: false, d21: false, d30: false, recurring: false, photosEnabled: true, responseWindowDays: RESPONSE_WINDOW_MAX_DAYS };
 
       expect(await updateConfig(world.prisma, TRAINER_ID, input, NOW)).toEqual(input);
     });

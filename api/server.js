@@ -85,7 +85,7 @@ import { languageOnRequestHook, applyLabelsPreSerializationHook } from './hooks/
 import { createSignedFileHook } from './hooks/signed-file-hook.js';
 import s3BucketHandler from '../src/config/s3-bucket-handler.js';
 import emailHandler from '../src/config/email-handler.js';
-import { resolveExerciseVideoUrl } from '../src/helpers/exercise-video-key.js';
+import { resolveSignedFileUrl } from '../src/helpers/signed-file-walker.js';
 import { healthRoutes } from './routes/health-route.js';
 import { checkLlmConfiguration } from '../src/llm/config.js';
 import { assertAsaasWebhookSecretConfigured } from '../src/helpers/asaas-webhook-helpers.js';
@@ -267,7 +267,7 @@ export async function buildServer(options = {}) {
   //    Early-returns for statusCode >= 400 (errors are handled above).
   fastify.addHook('preSerialization', applyLabelsPreSerializationHook);
 
-  fastify.addHook('preSerialization', createSignedFileHook((key) => resolveExerciseVideoUrl(s3BucketHandler, key)));
+  fastify.addHook('preSerialization', createSignedFileHook((key) => resolveSignedFileUrl(s3BucketHandler, key)));
 
   // 4. Structured per-request access log (one line per completed request).
   //    Skipped for /health to avoid monitor-polling noise.

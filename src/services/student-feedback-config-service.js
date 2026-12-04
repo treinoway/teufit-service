@@ -27,11 +27,11 @@ function enabledAtAfter(stored, next, now) {
 }
 
 /**
- * Feedback settings of the trainer; the defaults (auto-send off, every milestone on, default response window) when nothing was saved.
+ * Feedback settings of the trainer; the defaults (auto-send off, every milestone on, default response window, photos off) when nothing was saved.
  *
  * @param {object} prisma
  * @param {string} trainerId - Trainer.id
- * @returns {Promise<{ autoSendEnabled: boolean, d7: boolean, d15: boolean, d21: boolean, d30: boolean, recurring: boolean, responseWindowDays: number }>}
+ * @returns {Promise<{ autoSendEnabled: boolean, d7: boolean, d15: boolean, d21: boolean, d30: boolean, recurring: boolean, responseWindowDays: number, photosEnabled: boolean }>}
  */
 export async function getConfig(prisma, trainerId) {
   const stored = await prisma.studentFeedbackConfig.findUnique({ where: { trainerId } });
@@ -55,7 +55,7 @@ async function saveConfig(prisma, trainerId, changes, now) {
  *
  * @param {object} prisma
  * @param {string} trainerId - Trainer.id
- * @param {object} changes - any subset of the config booleans and responseWindowDays (used by the sends made from now on)
+ * @param {object} changes - any subset of the config booleans (photosEnabled included) and responseWindowDays, both used by the sends made from now on
  * @param {Date} [now]
  * @returns {Promise<object>} full config
  */

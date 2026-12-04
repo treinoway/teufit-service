@@ -210,6 +210,13 @@ export default {
       report: 'Relato',
       other: 'Outro',
     },
+    studentFeedbackPhotoPose: {
+      left: 'Lado esquerdo',
+      right: 'Lado direito',
+      front: 'Frente',
+      back: 'Costas',
+      free: 'Pose livre',
+    },
   },
 
   errors: {
@@ -305,6 +312,9 @@ export default {
     'studentFeedback.alreadyPending': 'Este aluno já tem um feedback pendente.',
     'studentFeedback.requiredAnswerMissing': 'Responda todas as perguntas obrigatórias antes de enviar.',
     'studentFeedback.invalidAnswer': 'Uma das respostas é inválida.',
+    'studentFeedback.photosNotRequested': 'Este feedback não pede fotos.',
+    'studentFeedback.photoInvalidKey': 'Foto inválida. Envie a foto novamente.',
+    'studentFeedback.photoNotFound': 'Foto não encontrada.',
     'studentFeedbackTemplate.notFound': 'Modelo de feedback não encontrado.',
     'studentFeedbackTemplate.readOnly': 'O modelo padrão do TeuFit não pode ser alterado. Crie o seu a partir dele.',
     'studentFeedbackTemplate.invalid': 'O modelo de feedback tem dados inválidos.',

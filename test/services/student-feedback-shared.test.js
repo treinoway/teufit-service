@@ -336,6 +336,7 @@ describe('createRequest', () => {
         milestone: StudentFeedbackMilestone.D15,
         status: StudentFeedbackStatus.PENDING,
         hasMealPlan: false,
+        requestsPhotos: false,
         dueAt,
         sentAt: NOW,
         expiresAt: new Date(NOW.getTime() + RESPONSE_WINDOW_DAYS * DAY_MS),
