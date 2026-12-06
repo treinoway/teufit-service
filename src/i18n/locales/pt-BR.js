@@ -217,6 +217,33 @@ export default {
       back: 'Costas',
       free: 'Pose livre',
     },
+    consistencyPillar: {
+      workouts: 'Treinos',
+      diet: 'Dieta',
+      cardio: 'Cardio',
+      feedback: 'Feedback',
+      hydration: 'Hidratação',
+    },
+    consistencyFaixa: {
+      full: '100%',
+      constant: 'Constante',
+      steady: 'Firme',
+      restarting: 'Retomando',
+      entering: 'Entrando',
+    },
+    consistencyWeekStatus: {
+      valid: 'Válida',
+      neutral: 'Neutra',
+      paused: 'Pausada',
+    },
+    consistencyWeekStripStatus: {
+      full: 'Completa',
+      below: 'Abaixo',
+      paused: 'Pausada',
+      neutral: 'Neutra',
+      live: 'Em andamento',
+      future: 'A seguir',
+    },
   },
 
   errors: {

@@ -1,6 +1,7 @@
 import { Roles } from '../../src/constants/roles.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
 import { prisma } from '../../src/db.js';
+import s3BucketHandler from '../../src/config/s3-bucket-handler.js';
 import {
   createChallenge,
   listChallenges,
@@ -318,7 +319,7 @@ export async function challengeRoutes(fastify) {
       schema: getMyChallengeConsistencySchema,
     },
     async (request, reply) => {
-      const board = await getStudentBoard(prisma, request.user.id, request.params.id, { page: request.query.page });
+      const board = await getStudentBoard(prisma, request.user.id, request.params.id, { page: request.query.page, s3BucketHandler });
       return reply.send(board);
     },
   );

@@ -92570,6 +92570,11 @@
                               "restarting",
                               "entering"
                             ],
+                            "nullable": true,
+                            "x-i18n": "consistencyFaixa"
+                          },
+                          "faixaLabel": {
+                            "type": "string",
                             "nullable": true
                           },
                           "average": {
@@ -93387,13 +93392,18 @@
                         },
                         "faixa": {
                           "type": "string",
+                          "nullable": true,
+                          "x-i18n": "consistencyFaixa",
                           "enum": [
                             "full",
                             "constant",
                             "steady",
                             "restarting",
                             "entering"
-                          ],
+                          ]
+                        },
+                        "faixaLabel": {
+                          "type": "string",
                           "nullable": true
                         },
                         "average": {
@@ -93449,11 +93459,15 @@
                             },
                             "status": {
                               "type": "string",
+                              "x-i18n": "consistencyWeekStatus",
                               "enum": [
                                 "valid",
                                 "neutral",
                                 "paused"
                               ]
+                            },
+                            "statusLabel": {
+                              "type": "string"
                             },
                             "paused": {
                               "type": "boolean"
@@ -93469,6 +93483,7 @@
                                 "properties": {
                                   "pillar": {
                                     "type": "string",
+                                    "x-i18n": "consistencyPillar",
                                     "enum": [
                                       "workouts",
                                       "diet",
@@ -93476,6 +93491,9 @@
                                       "feedback",
                                       "hydration"
                                     ]
+                                  },
+                                  "pillarLabel": {
+                                    "type": "string"
                                   },
                                   "done": {
                                     "type": "integer"
@@ -93513,6 +93531,7 @@
                               },
                               "status": {
                                 "type": "string",
+                                "x-i18n": "consistencyWeekStripStatus",
                                 "enum": [
                                   "full",
                                   "below",
@@ -93521,6 +93540,9 @@
                                   "live",
                                   "future"
                                 ]
+                              },
+                              "statusLabel": {
+                                "type": "string"
                               },
                               "score": {
                                 "type": "number",
@@ -93536,6 +93558,7 @@
                             "properties": {
                               "pillar": {
                                 "type": "string",
+                                "x-i18n": "consistencyPillar",
                                 "enum": [
                                   "workouts",
                                   "diet",
@@ -93543,6 +93566,9 @@
                                   "feedback",
                                   "hydration"
                                 ]
+                              },
+                              "pillarLabel": {
+                                "type": "string"
                               },
                               "weight": {
                                 "type": "integer"
@@ -93592,13 +93618,18 @@
                               },
                               "faixa": {
                                 "type": "string",
+                                "nullable": true,
+                                "x-i18n": "consistencyFaixa",
                                 "enum": [
                                   "full",
                                   "constant",
                                   "steady",
                                   "restarting",
                                   "entering"
-                                ],
+                                ]
+                              },
+                              "faixaLabel": {
+                                "type": "string",
                                 "nullable": true
                               },
                               "streak": {
@@ -93652,13 +93683,18 @@
                                   },
                                   "faixa": {
                                     "type": "string",
+                                    "nullable": true,
+                                    "x-i18n": "consistencyFaixa",
                                     "enum": [
                                       "full",
                                       "constant",
                                       "steady",
                                       "restarting",
                                       "entering"
-                                    ],
+                                    ]
+                                  },
+                                  "faixaLabel": {
+                                    "type": "string",
                                     "nullable": true
                                   },
                                   "streak": {
@@ -93706,13 +93742,18 @@
                               },
                               "faixa": {
                                 "type": "string",
+                                "nullable": true,
+                                "x-i18n": "consistencyFaixa",
                                 "enum": [
                                   "full",
                                   "constant",
                                   "steady",
                                   "restarting",
                                   "entering"
-                                ],
+                                ]
+                              },
+                              "faixaLabel": {
+                                "type": "string",
                                 "nullable": true
                               },
                               "streak": {
@@ -93755,13 +93796,18 @@
                               },
                               "faixa": {
                                 "type": "string",
+                                "nullable": true,
+                                "x-i18n": "consistencyFaixa",
                                 "enum": [
                                   "full",
                                   "constant",
                                   "steady",
                                   "restarting",
                                   "entering"
-                                ],
+                                ]
+                              },
+                              "faixaLabel": {
+                                "type": "string",
                                 "nullable": true
                               },
                               "streak": {
@@ -93826,13 +93872,18 @@
                               },
                               "faixa": {
                                 "type": "string",
+                                "nullable": true,
+                                "x-i18n": "consistencyFaixa",
                                 "enum": [
                                   "full",
                                   "constant",
                                   "steady",
                                   "restarting",
                                   "entering"
-                                ],
+                                ]
+                              },
+                              "faixaLabel": {
+                                "type": "string",
                                 "nullable": true
                               },
                               "streak": {
@@ -131619,11 +131670,15 @@
                         },
                         "status": {
                           "type": "string",
+                          "x-i18n": "consistencyWeekStatus",
                           "enum": [
                             "valid",
                             "neutral",
                             "paused"
                           ]
+                        },
+                        "statusLabel": {
+                          "type": "string"
                         },
                         "paused": {
                           "type": "boolean"
@@ -131639,6 +131694,7 @@
                             "properties": {
                               "pillar": {
                                 "type": "string",
+                                "x-i18n": "consistencyPillar",
                                 "enum": [
                                   "workouts",
                                   "diet",
@@ -131646,6 +131702,9 @@
                                   "feedback",
                                   "hydration"
                                 ]
+                              },
+                              "pillarLabel": {
+                                "type": "string"
                               },
                               "done": {
                                 "type": "integer"
@@ -131700,13 +131759,18 @@
                         },
                         "faixa": {
                           "type": "string",
+                          "nullable": true,
+                          "x-i18n": "consistencyFaixa",
                           "enum": [
                             "full",
                             "constant",
                             "steady",
                             "restarting",
                             "entering"
-                          ],
+                          ]
+                        },
+                        "faixaLabel": {
+                          "type": "string",
                           "nullable": true
                         },
                         "average": {

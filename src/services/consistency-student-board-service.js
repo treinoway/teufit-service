@@ -139,11 +139,12 @@ async function weekStripOf(prisma, challenge, studentId, ctx) {
   }));
 }
 
-// Users (names, photo, birth date) of the listed participants, keyed by id
-async function usersById(prisma, studentIds) {
+// Users (names, birth date, photo resolved from its S3 key to a URL) of the listed participants, keyed by id
+async function usersById(prisma, s3BucketHandler, studentIds) {
   if (studentIds.length === 0) return new Map();
   const users = await prisma.user.findMany({ where: { id: { in: studentIds } }, select: USER_SELECT });
-  return new Map(users.map((user) => [user.id, user]));
+  const avatarUrls = await Promise.all(users.map((user) => s3BucketHandler.resolveUrl(user.avatarUrl)));
+  return new Map(users.map((user, index) => [user.id, { ...user, avatarUrl: avatarUrls[index] ?? null }]));
 }
 
 // Function turning a standings row into what the viewer sees (opaque key per response, APP-41)
@@ -230,9 +231,9 @@ async function liveWeekOf(prisma, studentId, link, scoring, timeZone, status, no
 }
 
 // Full anonymized classification for a championship with visibility "full"
-async function fullBoard(prisma, standings, studentId, challenge, today, page) {
+async function fullBoard(prisma, s3BucketHandler, standings, studentId, challenge, today, page) {
   const ids = [...standings.rows, ...standings.entering].map((row) => row.studentId);
-  const [users, privacies] = await Promise.all([usersById(prisma, ids), privacyByStudent(prisma, ids)]);
+  const [users, privacies] = await Promise.all([usersById(prisma, s3BucketHandler, ids), privacyByStudent(prisma, ids)]);
   const viewer = peerViewer({ viewerId: studentId, users, privacies, today, anonymousRanking: challenge.anonymousRanking });
   return boardOf(standings, viewer, studentId, page);
 }
@@ -277,11 +278,11 @@ async function viewerOf(prisma, studentId, today) {
  * @param {object} prisma
  * @param {string} studentId - User.id of the viewer
  * @param {string} challengeId
- * @param {{ page?: number }} [options] - 1-based page of the full list
+ * @param {{ page?: number, s3BucketHandler: { resolveUrl: (storedValue: string|null) => Promise<string|null> } }} [options] - 1-based page of the full list and the resolver of stored photos
  * @param {Date} [now]
  * @returns {Promise<{ challenge: object, visibility: string, closesAt: Date|null, me: object|null, board: object|null, privacy: object }>}
  */
-export async function getStudentBoard(prisma, studentId, challengeId, { page = 1 } = {}, now = new Date()) {
+export async function getStudentBoard(prisma, studentId, challengeId, { page = 1, s3BucketHandler } = {}, now = new Date()) {
   const { challenge, participant } = await readableChampionship(prisma, studentId, challengeId);
   const { timeZone } = await getConfig(prisma, challenge.trainerId, now);
   const status = weeklyStatus(challenge, { now, timeZone });
@@ -298,6 +299,6 @@ export async function getStudentBoard(prisma, studentId, challengeId, { page = 1
 
   const standings = await standingsOf(prisma, challenge, status, now);
   const me = await meOf(prisma, { challenge, participant, viewer, standings, status, timeZone, visibility }, now);
-  const board = visibility === ChallengeVisibility.FULL ? await fullBoard(prisma, standings, studentId, challenge, today, Math.max(1, page)) : null;
+  const board = visibility === ChallengeVisibility.FULL ? await fullBoard(prisma, s3BucketHandler, standings, studentId, challenge, today, Math.max(1, page)) : null;
   return { challenge: challengeBlock(challenge, status, standings.currentWeek, participantCount), ...base, closesAt: standings.closesAt, me, board };
 }
