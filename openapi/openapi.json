@@ -92570,11 +92570,6 @@
                               "restarting",
                               "entering"
                             ],
-                            "nullable": true,
-                            "x-i18n": "consistencyFaixa"
-                          },
-                          "faixaLabel": {
-                            "type": "string",
                             "nullable": true
                           },
                           "average": {
@@ -93392,18 +93387,13 @@
                         },
                         "faixa": {
                           "type": "string",
-                          "nullable": true,
-                          "x-i18n": "consistencyFaixa",
                           "enum": [
                             "full",
                             "constant",
                             "steady",
                             "restarting",
                             "entering"
-                          ]
-                        },
-                        "faixaLabel": {
-                          "type": "string",
+                          ],
                           "nullable": true
                         },
                         "average": {
@@ -93618,18 +93608,13 @@
                               },
                               "faixa": {
                                 "type": "string",
-                                "nullable": true,
-                                "x-i18n": "consistencyFaixa",
                                 "enum": [
                                   "full",
                                   "constant",
                                   "steady",
                                   "restarting",
                                   "entering"
-                                ]
-                              },
-                              "faixaLabel": {
-                                "type": "string",
+                                ],
                                 "nullable": true
                               },
                               "streak": {
@@ -93683,18 +93668,13 @@
                                   },
                                   "faixa": {
                                     "type": "string",
-                                    "nullable": true,
-                                    "x-i18n": "consistencyFaixa",
                                     "enum": [
                                       "full",
                                       "constant",
                                       "steady",
                                       "restarting",
                                       "entering"
-                                    ]
-                                  },
-                                  "faixaLabel": {
-                                    "type": "string",
+                                    ],
                                     "nullable": true
                                   },
                                   "streak": {
@@ -93742,18 +93722,13 @@
                               },
                               "faixa": {
                                 "type": "string",
-                                "nullable": true,
-                                "x-i18n": "consistencyFaixa",
                                 "enum": [
                                   "full",
                                   "constant",
                                   "steady",
                                   "restarting",
                                   "entering"
-                                ]
-                              },
-                              "faixaLabel": {
-                                "type": "string",
+                                ],
                                 "nullable": true
                               },
                               "streak": {
@@ -93796,18 +93771,13 @@
                               },
                               "faixa": {
                                 "type": "string",
-                                "nullable": true,
-                                "x-i18n": "consistencyFaixa",
                                 "enum": [
                                   "full",
                                   "constant",
                                   "steady",
                                   "restarting",
                                   "entering"
-                                ]
-                              },
-                              "faixaLabel": {
-                                "type": "string",
+                                ],
                                 "nullable": true
                               },
                               "streak": {
@@ -93872,18 +93842,13 @@
                               },
                               "faixa": {
                                 "type": "string",
-                                "nullable": true,
-                                "x-i18n": "consistencyFaixa",
                                 "enum": [
                                   "full",
                                   "constant",
                                   "steady",
                                   "restarting",
                                   "entering"
-                                ]
-                              },
-                              "faixaLabel": {
-                                "type": "string",
+                                ],
                                 "nullable": true
                               },
                               "streak": {
@@ -131759,18 +131724,13 @@
                         },
                         "faixa": {
                           "type": "string",
-                          "nullable": true,
-                          "x-i18n": "consistencyFaixa",
                           "enum": [
                             "full",
                             "constant",
                             "steady",
                             "restarting",
                             "entering"
-                          ]
-                        },
-                        "faixaLabel": {
-                          "type": "string",
+                          ],
                           "nullable": true
                         },
                         "average": {

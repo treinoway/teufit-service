@@ -3,7 +3,7 @@ import ptBR from '../../src/i18n/locales/pt-BR.js';
 import enUS from '../../src/i18n/locales/en-US.js';
 import { LANGUAGE_HEADER } from '../../src/i18n/constants.js';
 import { languageOnRequestHook, applyLabelsPreSerializationHook } from '../../api/hooks/i18n-hook.js';
-import { getMyChallengeConsistencySchema } from '../../api/schemas/my-consistency-ranking-route.schema.js';
+import { getMyChallengeConsistencySchema, getMyConsistencyOverviewSchema } from '../../api/schemas/my-consistency-ranking-route.schema.js';
 import { listMyChallengesSchema } from '../../api/schemas/challenge-route.schema.js';
 import { ChallengeFormat, ChallengeStatus, ChallengeVisibility } from '../../src/constants/challenge.js';
 import {
@@ -11,18 +11,17 @@ import {
   CONSISTENCY_PRIVACY_TERM_VERSION,
   Faixa,
   Pillar,
+  StudentOverviewState,
   WeekStatus,
   WeekStripStatus,
 } from '../../src/constants/consistency-ranking.js';
 
 const PILLAR_NAMESPACE = 'consistencyPillar';
-const FAIXA_NAMESPACE = 'consistencyFaixa';
 const WEEK_STATUS_NAMESPACE = 'consistencyWeekStatus';
 const WEEK_STRIP_STATUS_NAMESPACE = 'consistencyWeekStripStatus';
 
 const NAMESPACE_ENUMS = [
   [PILLAR_NAMESPACE, Pillar],
-  [FAIXA_NAMESPACE, Faixa],
   [WEEK_STATUS_NAMESPACE, WeekStatus],
   [WEEK_STRIP_STATUS_NAMESPACE, WeekStripStatus],
 ];
@@ -38,6 +37,8 @@ const LOCALES = [
 const HTTP_OK = 200;
 const BOARD_SCHEMA = getMyChallengeConsistencySchema.response[HTTP_OK];
 const LIST_SCHEMA = listMyChallengesSchema.response[HTTP_OK];
+const OVERVIEW_SCHEMA = getMyConsistencyOverviewSchema.response[HTTP_OK];
+const FAIXA_LABEL_KEY = 'faixaLabel';
 
 // Runs the two i18n hooks of the server over a payload, as a 200 answer of a route with this response schema
 function respond(responseSchema, payload, headers = {}) {
@@ -171,6 +172,25 @@ function listConsistency(faixa) {
   return { visibility: ChallengeVisibility.FULL, position: 3, total: 5, faixa, average: 80 };
 }
 
+// Body of GET /my/consistency-ranking with a highlighted championship in the given faixa
+function overviewPayload(faixa) {
+  return {
+    state: StudentOverviewState.OK,
+    week: meBlock().week,
+    highlight: {
+      challengeId: '0b0f6a52-6f0e-4c58-9d0e-2f1f5a7b9c03',
+      name: 'Verão 2027',
+      visibility: ChallengeVisibility.FULL,
+      position: 3,
+      total: 5,
+      faixa,
+      average: 80,
+    },
+    othersCount: 0,
+    privacy: { appearAs: AppearAs.NAME, termVersion: CONSISTENCY_PRIVACY_TERM_VERSION, acceptedAt: '2026-12-01T10:00:00.000Z' },
+  };
+}
+
 describe('consistency labels of the student championship responses', () => {
   describe.each(LOCALES)('%s locale file', (_language, locale) => {
     it.each(NAMESPACE_ENUMS)('should hold a non-empty label for every value of categorical.%s', (namespace, enumeration) => {
@@ -228,14 +248,14 @@ describe('consistency labels of the student championship responses', () => {
       }
     });
 
-    it.each(Object.values(Faixa))('should add faixaLabel to me when the faixa is %s', (faixa) => {
+    it.each(Object.values(Faixa))('should keep the raw faixa %s on me without a faixaLabel', (faixa) => {
       const payload = boardPayload();
       payload.me.faixa = faixa;
 
       const body = respond(BOARD_SCHEMA, payload, languageHeader(language));
 
-      expect(body.me.faixaLabel).toEqual(expect.any(String));
-      expect(body.me.faixaLabel).toBe(labelIn(locale, FAIXA_NAMESPACE, faixa));
+      expect(body.me.faixa).toBe(faixa);
+      expect(body.me).not.toHaveProperty(FAIXA_LABEL_KEY);
     });
 
     it.each([
@@ -244,14 +264,14 @@ describe('consistency labels of the student championship responses', () => {
       ['board.neighbors', (board) => board.neighbors],
       ['board.entering', (board) => board.entering],
       ['board.items', (board) => board.items],
-    ])('should add faixaLabel to every row of %s', (_path, rowsOf) => {
+    ])('should keep the raw faixa on every row of %s without a faixaLabel', (_path, rowsOf) => {
       const body = respond(BOARD_SCHEMA, boardPayload(), languageHeader(language));
       const rows = rowsOf(body.board);
 
       expect(rows.length).toBeGreaterThan(0);
       for (const row of rows) {
-        expect(row.faixaLabel, row.faixa).toEqual(expect.any(String));
-        expect(row.faixaLabel, row.faixa).toBe(labelIn(locale, FAIXA_NAMESPACE, row.faixa));
+        expect(Object.values(Faixa), row.key).toContain(row.faixa);
+        expect(row, row.key).not.toHaveProperty(FAIXA_LABEL_KEY);
       }
     });
   });
@@ -260,45 +280,47 @@ describe('consistency labels of the student championship responses', () => {
     it('should answer the pt-BR labels when the app-language header is missing', () => {
       const body = respond(BOARD_SCHEMA, boardPayload());
 
-      expect(body.me.faixaLabel).toEqual(expect.any(String));
-      expect(body.me.faixaLabel).toBe(labelIn(ptBR, FAIXA_NAMESPACE, Faixa.STEADY));
       expect(body.me.week.statusLabel).toBe(labelIn(ptBR, WEEK_STATUS_NAMESPACE, WeekStatus.VALID));
+      expect(body.me.week.pillars[0].pillarLabel).toBe(labelIn(ptBR, PILLAR_NAMESPACE, body.me.week.pillars[0].pillar));
     });
 
     it('should answer the pt-BR labels for an unknown app-language', () => {
       const body = respond(BOARD_SCHEMA, boardPayload(), languageHeader('xx-XX'));
 
-      expect(body.me.faixaLabel).toEqual(expect.any(String));
-      expect(body.me.faixaLabel).toBe(labelIn(ptBR, FAIXA_NAMESPACE, Faixa.STEADY));
+      expect(body.me.week.statusLabel).toEqual(expect.any(String));
+      expect(body.me.week.statusLabel).toBe(labelIn(ptBR, WEEK_STATUS_NAMESPACE, WeekStatus.VALID));
     });
 
-    it('should answer a null faixaLabel on me when the faixa is null', () => {
+    it('should keep a null faixa on me without a faixaLabel', () => {
       const payload = boardPayload();
       payload.me.faixa = null;
 
       const body = respond(BOARD_SCHEMA, payload);
 
-      expect(body.me).toHaveProperty('faixaLabel', null);
+      expect(body.me).toHaveProperty('faixa', null);
+      expect(body.me).not.toHaveProperty(FAIXA_LABEL_KEY);
     });
 
-    it('should answer a null faixaLabel on a peer row whose faixa is null', () => {
+    it('should keep a null faixa on a peer row without a faixaLabel', () => {
       const payload = boardPayload();
       payload.board.items = [peerRow(null, null)];
       payload.board.neighbors = [peerRow(null, null)];
 
       const body = respond(BOARD_SCHEMA, payload);
 
-      expect(body.board.items[0]).toHaveProperty('faixaLabel', null);
-      expect(body.board.neighbors[0]).toHaveProperty('faixaLabel', null);
+      for (const row of [body.board.items[0], body.board.neighbors[0]]) {
+        expect(row).toHaveProperty('faixa', null);
+        expect(row).not.toHaveProperty(FAIXA_LABEL_KEY);
+      }
     });
 
-    it('should label the remaining peer lists when the podium and the Clube 100% are null', () => {
+    it('should keep the raw faixa without a faixaLabel when the podium and the Clube 100% are null', () => {
       const body = respond(BOARD_SCHEMA, boardPayload({ board: { ...boardBlock(), podium: null, club100: null } }));
 
       expect(body.board.podium).toBeNull();
       expect(body.board.club100).toBeNull();
-      expect(body.board.items[0].faixaLabel).toEqual(expect.any(String));
-      expect(body.board.items[0].faixaLabel).toBe(labelIn(ptBR, FAIXA_NAMESPACE, Faixa.FULL));
+      expect(body.board.items[0].faixa).toBe(Faixa.FULL);
+      expect(body.board.items[0]).not.toHaveProperty(FAIXA_LABEL_KEY);
     });
 
     it('should label the strip and the weights when there is no live week', () => {
@@ -342,29 +364,22 @@ describe('consistency labels of the student championship responses', () => {
   });
 
   describe('GET /my/challenges (challenge-route.schema.js)', () => {
-    it.each(LOCALES)('should add faixaLabel to the consistency of every item in %s', (language, locale) => {
+    it.each(LOCALES)('should keep the raw faixa of every item without a faixaLabel in %s', (language) => {
       const payload = Object.values(Faixa).map((faixa) => listItem(`Campeonato ${faixa}`, listConsistency(faixa)));
 
       const body = respond(LIST_SCHEMA, payload, languageHeader(language));
 
-      expect(body).toHaveLength(Object.values(Faixa).length);
+      expect(body.map((item) => item.consistency.faixa)).toEqual(Object.values(Faixa));
       for (const item of body) {
-        expect(item.consistency.faixaLabel, item.consistency.faixa).toEqual(expect.any(String));
-        expect(item.consistency.faixaLabel, item.consistency.faixa).toBe(labelIn(locale, FAIXA_NAMESPACE, item.consistency.faixa));
+        expect(item.consistency, item.consistency.faixa).not.toHaveProperty(FAIXA_LABEL_KEY);
       }
     });
 
-    it('should answer the pt-BR faixaLabel when the app-language header is missing', () => {
-      const [item] = respond(LIST_SCHEMA, [listItem('Verão 2027', listConsistency(Faixa.CONSTANT))]);
-
-      expect(item.consistency.faixaLabel).toEqual(expect.any(String));
-      expect(item.consistency.faixaLabel).toBe(labelIn(ptBR, FAIXA_NAMESPACE, Faixa.CONSTANT));
-    });
-
-    it('should answer a null faixaLabel when the faixa is null', () => {
+    it('should keep a null faixa without a faixaLabel', () => {
       const [item] = respond(LIST_SCHEMA, [listItem('Verão 2027', { ...listConsistency(null), visibility: ChallengeVisibility.OFF })]);
 
-      expect(item.consistency).toHaveProperty('faixaLabel', null);
+      expect(item.consistency).toHaveProperty('faixa', null);
+      expect(item.consistency).not.toHaveProperty(FAIXA_LABEL_KEY);
     });
 
     it('should keep a null consistency null', () => {
@@ -377,6 +392,22 @@ describe('consistency labels of the student championship responses', () => {
       const [item] = respond(LIST_SCHEMA, [listItem('Verão 2027', listConsistency(Faixa.STEADY))], languageHeader(EN_US));
 
       expect(item.consistency).not.toHaveProperty('visibilityLabel');
+    });
+  });
+
+  describe('GET /my/consistency-ranking highlight (my-consistency-ranking-route.schema.js)', () => {
+    it.each(LOCALES)('should keep the raw faixa of the highlight without a faixaLabel in %s', (language) => {
+      const body = respond(OVERVIEW_SCHEMA, overviewPayload(Faixa.STEADY), languageHeader(language));
+
+      expect(body.highlight.faixa).toBe(Faixa.STEADY);
+      expect(body.highlight).not.toHaveProperty(FAIXA_LABEL_KEY);
+    });
+
+    it('should keep a null faixa of the highlight without a faixaLabel', () => {
+      const body = respond(OVERVIEW_SCHEMA, overviewPayload(null));
+
+      expect(body.highlight).toHaveProperty('faixa', null);
+      expect(body.highlight).not.toHaveProperty(FAIXA_LABEL_KEY);
     });
   });
 });

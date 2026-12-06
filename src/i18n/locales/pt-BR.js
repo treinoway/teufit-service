@@ -224,13 +224,6 @@ export default {
       feedback: 'Feedback',
       hydration: 'Hidratação',
     },
-    consistencyFaixa: {
-      full: '100%',
-      constant: 'Constante',
-      steady: 'Firme',
-      restarting: 'Retomando',
-      entering: 'Entrando',
-    },
     consistencyWeekStatus: {
       valid: 'Válida',
       neutral: 'Neutra',

@@ -33,7 +33,9 @@ const e2eDescribe = hasDatabaseUrl ? describe : describe.skip;
 
 const MS_PER_DAY = 86400000;
 const MS_PER_WEEK = 7 * MS_PER_DAY;
-const PEER_KEYS = ['key', 'displayName', 'initials', 'avatarUrl', 'position', 'average', 'faixa', 'faixaLabel', 'streak', 'isMe'];
+const PEER_KEYS = ['key', 'displayName', 'initials', 'avatarUrl', 'position', 'average', 'faixa', 'streak', 'isMe'];
+const FAIXA_LABEL_KEY = 'faixaLabel';
+const FAIXA_VALUES = [...Object.values(Faixa), null];
 const EN_US = 'en-US';
 const FORBIDDEN_KEYS = ['studentId', 'id', 'email', 'phone', 'pillars', 'name', 'userId', 'firstName', 'lastName', 'birthDate'];
 
@@ -50,8 +52,8 @@ function labelOf(locale, namespace, value) {
 
 // Asserts every consistency label of a board response against the locale file of the language asked
 function expectBoardLabels(body, locale) {
-  expect(body.me.faixaLabel).toEqual(expect.any(String));
-  expect(body.me.faixaLabel).toBe(labelOf(locale, 'consistencyFaixa', body.me.faixa));
+  expect(FAIXA_VALUES).toContain(body.me.faixa);
+  expect(body.me).not.toHaveProperty(FAIXA_LABEL_KEY);
   expect(body.me.week.statusLabel).toEqual(expect.any(String));
   expect(body.me.week.statusLabel).toBe(labelOf(locale, 'consistencyWeekStatus', body.me.week.status));
   for (const row of [...body.me.week.pillars, ...body.me.effectiveWeights]) {
@@ -65,12 +67,13 @@ function expectBoardLabels(body, locale) {
   for (const list of [body.board.podium, body.board.neighbors, body.board.entering, body.board.items]) {
     expect(list.length).toBeGreaterThan(0);
     for (const row of list) {
-      expect(row).toHaveProperty('faixaLabel');
-      expect(row.faixaLabel).toBe(labelOf(locale, 'consistencyFaixa', row.faixa));
+      expect(FAIXA_VALUES).toContain(row.faixa);
+      expect(row).not.toHaveProperty(FAIXA_LABEL_KEY);
     }
   }
   for (const row of body.board.club100?.members ?? []) {
-    expect(row.faixaLabel).toBe(labelOf(locale, 'consistencyFaixa', row.faixa));
+    expect(FAIXA_VALUES).toContain(row.faixa);
+    expect(row).not.toHaveProperty(FAIXA_LABEL_KEY);
   }
 }
 
@@ -226,6 +229,7 @@ e2eDescribe('my consistency ranking', () => {
       othersCount: 1,
       privacy: { appearAs: AppearAs.PENDING, termVersion: CONSISTENCY_PRIVACY_TERM_VERSION, acceptedAt: null },
     });
+    expect(before.json().highlight).not.toHaveProperty(FAIXA_LABEL_KEY);
     expect(chosen.statusCode).toBe(200);
     expect(chosen.json()).toEqual({ appearAs: AppearAs.NAME, termVersion: CONSISTENCY_PRIVACY_TERM_VERSION, acceptedAt: expect.any(String) });
     expect(after.json().privacy).toMatchObject({ appearAs: AppearAs.NAME, termVersion: CONSISTENCY_PRIVACY_TERM_VERSION });
@@ -351,14 +355,14 @@ e2eDescribe('my consistency ranking', () => {
     expect(offOverview.highlight).toMatchObject({ visibility: ChallengeVisibility.OFF, position: null, total: null, faixa: null, average: null });
     expect(offOverview.week).toMatchObject({ closesAt: expect.any(String) });
     expect(offList.find((item) => item.id === verao.id).consistency).toEqual({
-      visibility: ChallengeVisibility.OFF, position: null, total: null, faixa: null, faixaLabel: null, average: null,
+      visibility: ChallengeVisibility.OFF, position: null, total: null, faixa: null, average: null,
     });
 
     expect(other).toMatchObject({ visibility: ChallengeVisibility.FULL, me: { position: 2 } });
     expect(other.board.items.length).toBe(2);
   });
 
-  it('labels the pillars, faixas and week statuses of the championship board in the language asked', async () => {
+  it('labels the pillars and week statuses of the championship board, keeping the raw faixa unlabelled, in the language asked', async () => {
     const { ana, camila, verao } = await seedTeam();
     await choose(ana, AppearAs.NAME);
     const url = `/my/challenges/${verao.id}/consistency`;
@@ -372,12 +376,12 @@ e2eDescribe('my consistency ranking', () => {
     expect(inPortuguese.json().me.weekStrip).toHaveLength(4);
     expectBoardLabels(inPortuguese.json(), ptBR);
     expectBoardLabels(inEnglish.json(), enUS);
-    expect(inEnglish.json().me.faixaLabel).not.toBe(inPortuguese.json().me.faixaLabel);
+    expect(inEnglish.json().me.faixa).toBe(inPortuguese.json().me.faixa);
     expect(inEnglish.json()).not.toHaveProperty('visibilityLabel');
     expect(inEnglish.json().privacy).not.toHaveProperty('appearAsLabel');
   });
 
-  it('labels the faixa of each championship of the student list in the language asked', async () => {
+  it('keeps the raw faixa of each championship of the student list without a faixaLabel in every language', async () => {
     const { camila, verao } = await seedTeam();
     const url = `/my/challenges?format=${ChallengeFormat.WEEKS}`;
 
@@ -386,15 +390,15 @@ e2eDescribe('my consistency ranking', () => {
 
     expect(inPortuguese.statusCode).toBe(200);
     expect(inEnglish.statusCode).toBe(200);
-    for (const [response, locale] of [[inPortuguese, ptBR], [inEnglish, enUS]]) {
+    for (const response of [inPortuguese, inEnglish]) {
       const items = response.json();
       expect(items.length).toBeGreaterThan(0);
       for (const item of items) {
-        expect(item.consistency).toHaveProperty('faixaLabel');
-        expect(item.consistency.faixaLabel).toBe(labelOf(locale, 'consistencyFaixa', item.consistency.faixa));
+        expect(FAIXA_VALUES).toContain(item.consistency.faixa);
+        expect(item.consistency).not.toHaveProperty(FAIXA_LABEL_KEY);
       }
       const mine = items.find((item) => item.id === verao.id).consistency;
-      expect(mine).toMatchObject({ faixa: Faixa.STEADY, faixaLabel: expect.any(String) });
+      expect(mine).toMatchObject({ faixa: Faixa.STEADY });
     }
   });
 

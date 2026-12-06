@@ -30,7 +30,7 @@ function enumI18nField(fieldName, namespace, values, extras = {}) {
   return { ...fields, [fieldName]: { ...fields[fieldName], enum: values } };
 }
 
-const faixaFields = enumI18nField('faixa', 'consistencyFaixa', Object.values(Faixa), { nullable: true });
+const faixaFields = { faixa: { type: 'string', enum: Object.values(Faixa), nullable: true } };
 
 const pillarFields = enumI18nField('pillar', 'consistencyPillar', pillarValues);
 

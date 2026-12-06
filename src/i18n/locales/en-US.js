@@ -220,13 +220,6 @@ export default {
       feedback: 'Feedback',
       hydration: 'Hydration',
     },
-    consistencyFaixa: {
-      full: '100%',
-      constant: 'Consistent',
-      steady: 'Steady',
-      restarting: 'Restarting',
-      entering: 'Entering',
-    },
     consistencyWeekStatus: {
       valid: 'Valid',
       neutral: 'Neutral',
