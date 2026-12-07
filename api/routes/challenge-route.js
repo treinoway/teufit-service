@@ -73,6 +73,7 @@ export async function challengeRoutes(fastify) {
         prisma,
         trainerUserId: request.user.id,
         status: request.query.status ?? null,
+        s3BucketHandler,
       });
       return reply.send(challenges);
     },
@@ -185,6 +186,7 @@ export async function challengeRoutes(fastify) {
         prisma,
         trainerUserId: request.user.id,
         challengeId: request.params.id,
+        s3BucketHandler,
       });
       return reply.send(ranking);
     },
@@ -201,6 +203,7 @@ export async function challengeRoutes(fastify) {
         prisma,
         trainerUserId: request.user.id,
         challengeId: request.params.id,
+        s3BucketHandler,
       });
       return reply.send(participants);
     },
@@ -307,6 +310,7 @@ export async function challengeRoutes(fastify) {
         prisma,
         studentId: request.user.id,
         challengeId: request.params.id,
+        s3BucketHandler,
       });
       return reply.send(result);
     },

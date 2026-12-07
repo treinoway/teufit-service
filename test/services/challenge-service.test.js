@@ -68,6 +68,15 @@ import {
 import { assertCanCreateChallenge } from '../../src/services/platform-plan-service.js';
 import { joinAllModeChallenges } from '../../src/services/challenge-participant-sync.js';
 
+// Stand-in for s3BucketHandler.resolveUrl: null stays null, a full URL passes through, an S3 key becomes a signed URL
+async function fakeResolveUrl(storedValue) {
+  if (!storedValue) return null;
+  if (storedValue.startsWith('http://') || storedValue.startsWith('https://')) return storedValue;
+  return `https://signed.example/${storedValue}?sig=test`;
+}
+
+const s3BucketHandler = { resolveUrl: vi.fn(fakeResolveUrl) };
+
 const TRAINER_ID = 'trainer-record-uuid';
 const TRAINER_USER_ID = 'trainer-user-uuid';
 const STUDENT_ID_1 = 'student-uuid-1';
@@ -1180,7 +1189,7 @@ describe('challenge-service', () => {
       );
 
       const sundayNightSp = new Date('2026-11-23T02:00:00.000Z');
-      const result = await listChallenges({ prisma: mockPrisma, trainerUserId: TRAINER_USER_ID, now: sundayNightSp });
+      const result = await listChallenges({ prisma: mockPrisma, trainerUserId: TRAINER_USER_ID, s3BucketHandler, now: sundayNightSp });
 
       const byId = Object.fromEntries(result.map((c) => [c.id, c]));
       expect(byId['weekly-running']).toMatchObject({ status: ChallengeStatus.ACTIVE, currentWeek: 2, weeks: 4 });
@@ -1198,6 +1207,7 @@ describe('challenge-service', () => {
         prisma: mockPrisma,
         trainerUserId: TRAINER_USER_ID,
         status: ChallengeStatus.COMPLETED,
+        s3BucketHandler,
         now: WEDNESDAY_SP,
       });
 
