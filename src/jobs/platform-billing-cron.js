@@ -3,8 +3,8 @@
  * checkouts at Asaas and sends the billing emails (trial ending, beta ending, payment failed, downgraded).
  *
  * Schedule: every hour at minute 7, UTC (every step is driven by "due" rows, so a late or missed tick catches up).
- * Enabled: (NODE_ENV=production AND PLATFORM_BILLING_ENABLED=true) OR ENABLE_PLATFORM_BILLING_CRON=true.
- *          The job itself does nothing while PLATFORM_BILLING_ENABLED is off.
+ * Enabled: (NODE_ENV=production AND PLATFORM_BILLING_ENABLED=true|admins) OR ENABLE_PLATFORM_BILLING_CRON=true.
+ *          The job itself does nothing while PLATFORM_BILLING_ENABLED is off, and only acts on admin trainers with admins.
  * Safe with multiple instances: the job takes a DB advisory lock and emails are claimed through a unique key.
  * Ticks of one process never overlap: a tick that starts while the previous one still runs is skipped.
  */

@@ -1,5 +1,6 @@
 import { parseBool } from '../../src/helpers/env.js';
 import { LANGFUSE_CONTENT_MODES, LANGFUSE_DEFAULTS } from '../../src/constants/ai-tracing.js';
+import { PLATFORM_BILLING_MODES } from '../../src/constants/platform-plan.js';
 
 const DEFAULT_EMAIL_VERIFICATION_ENFORCED_FROM = '2026-11-18T00:00:00.000Z';
 
@@ -11,6 +12,13 @@ function parseEmailAllowlist(raw) {
     .split(',')
     .map((email) => email.trim().toLowerCase())
     .filter(Boolean);
+}
+
+// Parses PLATFORM_BILLING_ENABLED: `admins` (trimmed, any case) bills only the admin trainers; anything else is read as a boolean switch.
+function parseBillingMode(raw) {
+  const normalized = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  if (normalized === PLATFORM_BILLING_MODES.ADMINS) return PLATFORM_BILLING_MODES.ADMINS;
+  return parseBool(raw, false);
 }
 
 // Parses a positive integer env var, falling back when unset, blank or invalid.
@@ -112,8 +120,8 @@ export default {
   },
   // Platform subscriptions of trainers. Read at call time by the services, never captured at import.
   platformBilling: {
-    // Master switch: off keeps every trainer on the free beta behaviour.
-    enabled: parseBool(process.env.PLATFORM_BILLING_ENABLED, false),
+    // Master switch: true bills every trainer, false keeps every trainer on the free beta behaviour, 'admins' bills only the trainers whose user holds the admin role.
+    enabled: parseBillingMode(process.env.PLATFORM_BILLING_ENABLED),
     // ISO instant the beta ends (e.g. 2027-02-15T23:59:59-03:00); null means the beta has no end.
     betaEndDate: parseBetaEndDate(process.env.BETA_END_DATE),
     trialDays: parsePositiveInt(process.env.PLATFORM_TRIAL_DAYS, 14),

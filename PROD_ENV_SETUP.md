@@ -134,14 +134,25 @@ Railway's deployment draining time (`RAILWAY_DEPLOYMENT_DRAINING_SECONDS` / the 
   only with `ASAAS_API_KEY`, `ASAAS_WEBHOOK_SECRET` and `ASAAS_ENV=production` set and the
   Asaas webhook subscribed to `PAYMENT_*` (including `PAYMENT_CHARGEBACK_REQUESTED` and `PAYMENT_DELETED`) and
   `SUBSCRIPTION_*` (including `SUBSCRIPTION_INACTIVATED`) events.
+  `admins` (trimmed, any case) turns billing on only for the trainers whose user holds the
+  `admin` role in `users.roles` (read from the database on every decision, never from the JWT);
+  every other trainer keeps exactly the `false` behaviour (BETA on signup, legacy checkout, the
+  billing-only routes answer 404, the billing job skips their rows). **Recommended for the first
+  production rollout**: bill the admins end to end with real Asaas charges, then switch to `true`.
+  Granting or removing the `admin` role switches billing for that trainer from the next request on.
+  Do not remove the role (or go from `admins` to `false`) while that trainer has billed state — a
+  trial, a paid plan or a scheduled cancellation: nothing records which regime created it, so the job
+  stops ending it and renewals fall into the legacy path (same freeze as switching `true` → `false`).
+  Cancel or let it end first.
 - `BETA_END_DATE` — ISO instant the beta ends, with offset (e.g. `2027-02-15T23:59:59-03:00`;
   a bare date is read as 00:00 UTC, i.e. 21:00 of the previous day in Brazil). Unset: the
-  beta never ends. Only read while `PLATFORM_BILLING_ENABLED` is on. Notices go out 45, 30,
+  beta never ends. Only read while `PLATFORM_BILLING_ENABLED` is on (or `admins`, for the admin trainers). Notices go out 45, 30,
   14, 7, 3 and 1 days before it, so set it at least 45 days ahead.
 - `PLATFORM_TRIAL_DAYS` (14) / `FOUNDER_DISCOUNT_PERCENT` (40) / `FOUNDER_GRACE_DAYS` (30) —
   optional overrides. Changing the discount does not re-price existing subscriptions.
 - `ENABLE_PLATFORM_BILLING_CRON` — the hourly platform-billing job auto-enables when
-  `NODE_ENV=production` AND `PLATFORM_BILLING_ENABLED` is on; set `true` to run it elsewhere.
+  `NODE_ENV=production` AND `PLATFORM_BILLING_ENABLED` is `true` or `admins` (in `admins` it only
+  acts on the subscriptions of admin trainers); set `true` to run it elsewhere.
   Takes a DB advisory lock, safe with multiple instances.
 - Trial daily iArnold message cap (30/day, `platformPlan.aiTrialDailyLimit`) counts today's `ai_interaction_logs`
   rows: keep `AI_INTERACTION_LOG_ENABLED` on and never purge the rows of the current day (America/Sao_Paulo), or the cap stops working.

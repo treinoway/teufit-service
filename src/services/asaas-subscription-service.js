@@ -26,7 +26,7 @@ import {
 } from './platform-plan-service.js';
 import { refundUnderGuarantee } from './platform-refund-service.js';
 import * as asaasClient from '../billing/asaas-client.js';
-import { isBillingEnabled } from '../helpers/platform-billing.js';
+import { isBillingEnabledForTrainer } from '../helpers/platform-billing.js';
 import {
   assertHasPaidSubscription,
   buildExternalReference,
@@ -96,7 +96,7 @@ export async function createOrGetAsaasCustomer(prisma, asaasConfig, httpClient, 
 
 // Starts the checkout of a paid tier; the tier only flips on the PAYMENT_CONFIRMED webhook.
 export async function createCheckout(prisma, asaasConfig, httpClient, checkout) {
-  if (isBillingEnabled()) return createBillingCheckout(prisma, asaasConfig, httpClient, checkout);
+  if (await isBillingEnabledForTrainer(prisma, checkout.trainerId)) return createBillingCheckout(prisma, asaasConfig, httpClient, checkout);
   return createLegacyCheckout(prisma, asaasConfig, httpClient, checkout);
 }
 
@@ -146,9 +146,9 @@ async function createLegacyCheckout(prisma, asaasConfig, httpClient, { trainerId
   };
 }
 
-// Stores the scheduled cancellation; with platform billing on only while the row still is the paid plan that was read, else 409.
-async function storeCancellation(prisma, trainerId, subscription) {
-  if (!isBillingEnabled()) {
+// Stores the scheduled cancellation; with platform billing on (`billed`) only while the row still is the paid plan that was read, else 409.
+async function storeCancellation(prisma, trainerId, subscription, billed) {
+  if (!billed) {
     await prisma.platformSubscription.update({
       where: { trainerId },
       data: { cancelAtPeriodEnd: true },
@@ -174,9 +174,9 @@ async function storeCancellation(prisma, trainerId, subscription) {
   });
 }
 
-// Stores the scheduled cancellation and tells Asaas to stop billing at the next cycle.
-async function scheduleCancellation(prisma, asaasConfig, httpClient, subscription) {
-  await storeCancellation(prisma, subscription.trainerId, subscription);
+// Stores the scheduled cancellation and tells Asaas to stop billing at the next cycle; `billed` says whether platform billing is on for the trainer.
+async function scheduleCancellation(prisma, asaasConfig, httpClient, subscription, billed) {
+  await storeCancellation(prisma, subscription.trainerId, subscription, billed);
   await asaasClient.cancelSubscriptionAtNextCycle(httpClient, asaasConfig, subscription.asaasSubscriptionId);
 }
 
@@ -191,7 +191,7 @@ async function cancelBilledPlan(prisma, asaas, subscription, logger) {
     await refundUnderGuarantee(prisma, asaas, { subscription, paymentRow: guarantee.payment }, logger);
     return { cancelAtPeriodEnd: false, refunded: true };
   }
-  await scheduleCancellation(prisma, asaas.config, asaas.httpClient, subscription);
+  await scheduleCancellation(prisma, asaas.config, asaas.httpClient, subscription, true);
   return { cancelAtPeriodEnd: true, refunded: false };
 }
 
@@ -206,15 +206,17 @@ async function cancelBilledPlan(prisma, asaas, subscription, logger) {
  */
 export async function cancelAtPeriodEnd(prisma, asaasConfig, httpClient, trainerId, logger = console) {
   const subscription = await requireActiveSubscription(prisma, trainerId);
-  if (isBillingEnabled()) return cancelBilledPlan(prisma, { config: asaasConfig, httpClient }, subscription, logger);
+  if (await isBillingEnabledForTrainer(prisma, trainerId)) {
+    return cancelBilledPlan(prisma, { config: asaasConfig, httpClient }, subscription, logger);
+  }
   assertHasPaidSubscription(subscription);
-  await scheduleCancellation(prisma, asaasConfig, httpClient, subscription);
+  await scheduleCancellation(prisma, asaasConfig, httpClient, subscription, false);
   return { cancelAtPeriodEnd: true };
 }
 
 // Upgrades or downgrades the paid tier: prorated and scheduled with platform billing on, immediate with it off.
 export async function changeTier(prisma, asaasConfig, httpClient, trainerId, newTier) {
-  if (isBillingEnabled()) return changeBillingTier(prisma, asaasConfig, httpClient, trainerId, newTier);
+  if (await isBillingEnabledForTrainer(prisma, trainerId)) return changeBillingTier(prisma, asaasConfig, httpClient, trainerId, newTier);
   return changeTierLegacy(prisma, asaasConfig, httpClient, trainerId, newTier);
 }
 

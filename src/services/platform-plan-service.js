@@ -23,7 +23,7 @@ import {
 import {
   getBillingSettings,
   getPlanPrice,
-  isBillingEnabled,
+  isBillingEnabledForTrainer,
   nextFounderEligibleUntil,
   resolveFounderState,
 } from '../helpers/platform-billing.js';
@@ -148,9 +148,9 @@ export async function getTrainerPlan(prisma, trainerId) {
 
   // why: with platform billing on, the billing job owns the past-due downgrade (it also emails, deletes the Asaas subscription and starts the founder countdown).
   if (
-    !isBillingEnabled() &&
     subscription.status === PLATFORM_SUBSCRIPTION_STATUSES.PAST_DUE &&
-    subscription.pastDueSince !== null
+    subscription.pastDueSince !== null &&
+    !(await isBillingEnabledForTrainer(prisma, trainerId))
   ) {
     const daysPastDue = (Date.now() - subscription.pastDueSince.getTime()) / MS_PER_DAY;
     if (daysPastDue >= PAST_DUE_GRACE_DAYS) {
@@ -344,7 +344,7 @@ export async function buildPlatformPlanForMe(prisma, trainerId) {
   ]);
 
   const totalAiActions = aiUsageByStudent.reduce((sum, row) => sum + row._count._all, 0);
-  const billingFields = await buildPlanBillingFields(prisma, subscription);
+  const billingFields = await buildPlanBillingFields(prisma, subscription, trainerId);
 
   return {
     tier,
@@ -455,11 +455,11 @@ export function holdsRevocablePlan(subscription) {
 const NO_GUARANTEE = Object.freeze({ eligible: false, endsAt: null, payment: null, reason: null });
 const EVER_PAID_STATUSES = Object.freeze([ASAAS_PAYMENT_STATUSES.CONFIRMED, ASAAS_PAYMENT_STATUSES.REFUNDED]);
 
-// Whether the row is a paid plan the guarantee could give the money back for: billed through Asaas, already paid, and revocable.
-function canHoldGuarantee(subscription) {
-  if (!isBillingEnabled() || !subscription) return false;
-  if (!subscription.asaasSubscriptionId || subscription.checkoutPendingSince) return false;
-  return holdsRevocablePlan(subscription);
+// Whether the row is a paid plan the guarantee could give the money back for: billed through Asaas, already paid, revocable, and of a trainer billing is on for.
+async function canHoldGuarantee(prisma, subscription) {
+  if (!subscription?.asaasSubscriptionId || subscription.checkoutPendingSince) return false;
+  if (!holdsRevocablePlan(subscription)) return false;
+  return isBillingEnabledForTrainer(prisma, subscription.trainerId);
 }
 
 // Every payment the subscription ever had paid, refunded ones included.
@@ -497,7 +497,7 @@ async function aiUseBeyondGuarantee(prisma, trainerId, paidAt) {
  *   eligible; `reason` (GUARANTEE_REASONS) says why a plan that paid is not eligible, null while eligible or when nothing was paid
  */
 export async function resolveGuarantee(prisma, subscription, now = new Date()) {
-  if (!canHoldGuarantee(subscription)) return NO_GUARANTEE;
+  if (!(await canHoldGuarantee(prisma, subscription))) return NO_GUARANTEE;
   const everPaid = await findEverPaidPayments(prisma, subscription);
   if (everPaid.length > 1) return { ...NO_GUARANTEE, reason: GUARANTEE_REASONS.OTHER_PAYMENT };
   const payment = onlyConfirmedPayment(everPaid);
@@ -514,15 +514,16 @@ export async function getGuarantee(prisma, subscription, now = new Date()) {
   return { eligible, endsAt };
 }
 
-// Billing fields of the plan from the subscription row (or null), with the reason the guarantee does not apply kept apart.
-async function resolvePlanBilling(prisma, subscription) {
+// Billing fields of the plan of the trainer from its subscription row (or null), with the reason the guarantee does not apply kept apart.
+async function resolvePlanBilling(prisma, subscription, trainerId) {
   const settings = getBillingSettings();
+  const billingEnabled = await isBillingEnabledForTrainer(prisma, trainerId);
   const founder = resolveFounderState(subscription, new Date(), settings);
   const isBeta = subscription?.tier === PLATFORM_PLAN_TIERS.BETA;
   const priceAmount = subscription?.priceAmount ?? null;
   const guarantee = await resolveGuarantee(prisma, subscription);
   const fields = {
-    billingEnabled: settings.enabled,
+    billingEnabled,
     billingCycle: subscription?.billingCycle ?? null,
     priceAmount: priceAmount === null ? null : Number(priceAmount),
     trialEndsAt: toIsoOrNull(subscription?.trialEndsAt),
@@ -535,15 +536,15 @@ async function resolvePlanBilling(prisma, subscription) {
   return { fields, guaranteeReason: guarantee.reason };
 }
 
-// Builds the billing fields shared by GET /trainer/platform-plan and /me.platformPlan from the subscription row (or null).
-export async function buildPlanBillingFields(prisma, subscription) {
-  const { fields } = await resolvePlanBilling(prisma, subscription);
+// Builds the billing fields shared by GET /trainer/platform-plan and /me.platformPlan from the subscription row (or null) of the trainer.
+export async function buildPlanBillingFields(prisma, subscription, trainerId = subscription?.trainerId) {
+  const { fields } = await resolvePlanBilling(prisma, subscription, trainerId);
   return fields;
 }
 
 // Builds the billing fields of GET /trainer/platform-plan: those of /me plus whether a checkout is still open and why the guarantee does not apply.
-export async function buildTrainerPlanBillingFields(prisma, subscription) {
-  const { fields, guaranteeReason } = await resolvePlanBilling(prisma, subscription);
+export async function buildTrainerPlanBillingFields(prisma, subscription, trainerId = subscription?.trainerId) {
+  const { fields, guaranteeReason } = await resolvePlanBilling(prisma, subscription, trainerId);
   return { ...fields, checkoutPending: Boolean(subscription?.checkoutPendingSince), guaranteeReason };
 }
 

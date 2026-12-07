@@ -241,6 +241,11 @@ export const BETA_NOTICE_DAYS = Object.freeze([45, 30, 14, 7, 3, 1]);
 // Smallest charge Asaas accepts, in BRL; a prorated upgrade below it is applied without a charge.
 export const ASAAS_MINIMUM_CHARGE = 5;
 
+// Value of PLATFORM_BILLING_ENABLED (and of config.platformBilling.enabled) that turns platform billing on only for the trainers whose user holds the admin role.
+export const PLATFORM_BILLING_MODES = Object.freeze({
+  ADMINS: 'admins',
+});
+
 export const PLATFORM_BILLING_EVENTS = Object.freeze({
   TRIAL_ENDING: 'TRIAL_ENDING',
   BETA_ENDING: 'BETA_ENDING',

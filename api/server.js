@@ -90,6 +90,7 @@ import { resolveSignedFileUrl } from '../src/helpers/signed-file-walker.js';
 import { healthRoutes } from './routes/health-route.js';
 import { checkLlmConfiguration } from '../src/llm/config.js';
 import { assertAsaasWebhookSecretConfigured } from '../src/helpers/asaas-webhook-helpers.js';
+import { isBillingSwitchedOn } from '../src/helpers/platform-billing.js';
 
 // Sentry is initialised in the `./instrument.js` preload (loaded via
 // `node --import ./instrument.js`), which MUST run before this module so OpenTelemetry
@@ -505,9 +506,9 @@ export async function buildServer(options = {}) {
     fastify.log.info('[cron:student-feedback] every-15-minutes UTC tick scheduled');
   }
 
-  // why: the platform-billing job only runs in production while PLATFORM_BILLING_ENABLED is on; ENABLE_PLATFORM_BILLING_CRON forces it elsewhere.
+  // why: the platform-billing job only runs in production while PLATFORM_BILLING_ENABLED is on (or admins); ENABLE_PLATFORM_BILLING_CRON forces it elsewhere.
   const platformBillingCronEnabled =
-    (process.env.NODE_ENV === 'production' && config.platformBilling.enabled) ||
+    (process.env.NODE_ENV === 'production' && isBillingSwitchedOn()) ||
     parseBool(process.env.ENABLE_PLATFORM_BILLING_CRON, false);
   if (platformBillingCronEnabled) {
     startPlatformBillingCron(prisma, fastify.log, { asaasConfig: config.asaas, httpClient: fetch, emailHandler });

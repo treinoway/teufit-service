@@ -15,7 +15,7 @@ import {
   PURCHASABLE_TIERS,
   TRIAL_NOTICE_DAYS,
 } from '../constants/platform-plan.js';
-import { addDays, getBillingSettings } from '../helpers/platform-billing.js';
+import { addDays, billedSubscriptionsWhere, getBillingSettings, isBillingSwitchedOn } from '../helpers/platform-billing.js';
 import { formatDateOnly, todayInBusinessTz } from '../helpers/date-helpers.js';
 import { downgradeSubscriptionToFree, enforceStudentCapAfterDowngrade } from './platform-plan-service.js';
 import { deleteAsaasSubscription, dropUnpaidUpgradeCharge, releasePendingCheckout } from './platform-checkout-service.js';
@@ -159,6 +159,7 @@ async function releaseAbandonedCheckouts(prisma, context) {
       asaasSubscriptionId: { not: null },
       checkoutPendingSince: { lt: cutoff },
       tier: { not: PLATFORM_PLAN_TIERS.BETA },
+      ...context.billedOnly,
     },
   });
   let released = 0;
@@ -173,7 +174,7 @@ async function releaseAbandonedCheckouts(prisma, context) {
 // Ends the trials that ran out without a confirmed payment.
 async function endExpiredTrials(prisma, context) {
   const expired = await prisma.platformSubscription.findMany({
-    where: { status: PLATFORM_SUBSCRIPTION_STATUSES.TRIALING, trialEndsAt: { lte: context.now } },
+    where: { status: PLATFORM_SUBSCRIPTION_STATUSES.TRIALING, trialEndsAt: { lte: context.now }, ...context.billedOnly },
     include: WITH_RECIPIENT,
   });
   return forEachSubscription(context, expired, 'trial end', (subscription) =>
@@ -190,7 +191,7 @@ async function endBeta(prisma, context) {
   const { betaEndsAt } = context.settings;
   if (!betaEndsAt || context.now.getTime() < betaEndsAt.getTime()) return 0;
   const betaTrainers = await prisma.platformSubscription.findMany({
-    where: { tier: PLATFORM_PLAN_TIERS.BETA, asaasSubscriptionId: null },
+    where: { tier: PLATFORM_PLAN_TIERS.BETA, asaasSubscriptionId: null, ...context.billedOnly },
     include: WITH_RECIPIENT,
   });
   return forEachSubscription(context, betaTrainers, 'beta end', (subscription) =>
@@ -233,7 +234,7 @@ async function startPaidBetaPlan(prisma, context, subscription) {
 // Starts the plans BETA trainers paid for before their first due date, once the paid period has begun; returns how many started.
 async function startPaidBetaPlans(prisma, context) {
   const waiting = await prisma.platformSubscription.findMany({
-    where: { ...BETA_WITH_PAID_PLAN_WAITING, currentPeriodStart: { lte: context.now } },
+    where: { ...BETA_WITH_PAID_PLAN_WAITING, currentPeriodStart: { lte: context.now }, ...context.billedOnly },
   });
   let started = 0;
   await forEachSubscription(context, waiting, 'paid beta plan start', async (subscription) => {
@@ -249,6 +250,7 @@ async function endCancelledPeriods(prisma, context) {
       cancelAtPeriodEnd: true,
       currentPeriodEnd: { lte: context.now },
       tier: { not: PLATFORM_PLAN_TIERS.FREE },
+      ...context.billedOnly,
     },
     include: WITH_RECIPIENT,
   });
@@ -270,7 +272,7 @@ async function endCancelledPeriods(prisma, context) {
 async function endPastDueGrace(prisma, context) {
   const graceCutoff = addDays(context.now, -PAST_DUE_GRACE_DAYS);
   const overdue = await prisma.platformSubscription.findMany({
-    where: { status: PLATFORM_SUBSCRIPTION_STATUSES.PAST_DUE, pastDueSince: { lte: graceCutoff } },
+    where: { status: PLATFORM_SUBSCRIPTION_STATUSES.PAST_DUE, pastDueSince: { lte: graceCutoff }, ...context.billedOnly },
     include: WITH_RECIPIENT,
   });
   return forEachSubscription(context, overdue, 'past-due downgrade', (subscription) =>
@@ -315,6 +317,7 @@ async function endUnbilledPaidTiers(prisma, context) {
       ...UNBILLED_PAID_TIER,
       tier: { in: [...PURCHASABLE_TIERS] },
       OR: [{ billingCycle: { not: null } }, { priceAmount: { not: null } }],
+      ...context.billedOnly,
     },
   });
   return forEachSubscription(context, unbilled, 'unbilled paid tier', (subscription) => endUnbilledPaidTier(prisma, context, subscription));
@@ -323,7 +326,7 @@ async function endUnbilledPaidTiers(prisma, context) {
 // Emails the trainers whose trial ends in one of the notice days.
 async function sendTrialEndingNotices(prisma, context) {
   const trialing = await prisma.platformSubscription.findMany({
-    where: { status: PLATFORM_SUBSCRIPTION_STATUSES.TRIALING, trialEndsAt: { gt: context.now } },
+    where: { status: PLATFORM_SUBSCRIPTION_STATUSES.TRIALING, trialEndsAt: { gt: context.now }, ...context.billedOnly },
     include: WITH_RECIPIENT,
   });
   const due = trialing.filter((subscription) => TRIAL_NOTICE_DAYS.includes(daysLeftUntil(subscription.trialEndsAt, context.now)));
@@ -344,7 +347,7 @@ async function sendBetaEndingNotices(prisma, context) {
   const daysLeft = daysLeftUntil(betaEndsAt, context.now);
   if (!BETA_NOTICE_DAYS.includes(daysLeft)) return 0;
   const betaTrainers = await prisma.platformSubscription.findMany({
-    where: { tier: PLATFORM_PLAN_TIERS.BETA, asaasSubscriptionId: null },
+    where: { tier: PLATFORM_PLAN_TIERS.BETA, asaasSubscriptionId: null, ...context.billedOnly },
     include: WITH_RECIPIENT,
   });
   return forEachSubscription(context, betaTrainers, 'beta-ending email', (subscription) =>
@@ -359,7 +362,7 @@ async function sendBetaEndingNotices(prisma, context) {
 // Emails, once per overdue episode, the trainers whose plan is past due and still inside the grace period.
 async function sendPaymentFailedNotices(prisma, context) {
   const pastDue = await prisma.platformSubscription.findMany({
-    where: { status: PLATFORM_SUBSCRIPTION_STATUSES.PAST_DUE, pastDueSince: { not: null } },
+    where: { status: PLATFORM_SUBSCRIPTION_STATUSES.PAST_DUE, pastDueSince: { not: null }, ...context.billedOnly },
     include: WITH_RECIPIENT,
   });
   return forEachSubscription(context, pastDue, 'payment-failed email', (subscription) =>
@@ -385,8 +388,13 @@ function deferredBetaFirstCharge(betaEndsAt) {
   ];
 }
 
+// Where clause that keeps the charges of the subscriptions the job bills: all of them, or only those of admin trainers in the admins mode.
+function billedChargesWhere(billedOnly) {
+  return Object.keys(billedOnly).length === 0 ? {} : { subscription: billedOnly };
+}
+
 // Unpaid Pix charges, upgrade charges aside, due from the São Paulo day `today` to `lastDueDay`, of a reminded plan or the deferred first charge of a BETA checkout.
-function findUnpaidPixCharges(prisma, { today, lastDueDay, betaEndsAt }) {
+function findUnpaidPixCharges(prisma, { today, lastDueDay, betaEndsAt, billedOnly }) {
   return prisma.platformSubscriptionPayment.findMany({
     where: {
       status: ASAAS_PAYMENT_STATUSES.PENDING,
@@ -395,6 +403,7 @@ function findUnpaidPixCharges(prisma, { today, lastDueDay, betaEndsAt }) {
       asaasPaymentId: { not: null },
       dueDate: { gte: today, lte: lastDueDay },
       OR: [{ subscription: REMINDED_PLAN }, ...deferredBetaFirstCharge(betaEndsAt)],
+      ...billedChargesWhere(billedOnly),
     },
     include: { subscription: { include: WITH_RECIPIENT } },
   });
@@ -446,7 +455,7 @@ function notifyPixCharge(prisma, context, charge, { event, send }) {
 async function sendPixChargeAvailableNotices(prisma, context) {
   const today = todayInBusinessTz(context.now);
   const lastDueDay = addDays(today, PIX_CHARGE_AVAILABLE_DAYS_BEFORE_DUE);
-  const charges = await findUnpaidPixCharges(prisma, { today, lastDueDay, betaEndsAt: context.settings.betaEndsAt });
+  const charges = await findUnpaidPixCharges(prisma, { today, lastDueDay, betaEndsAt: context.settings.betaEndsAt, billedOnly: context.billedOnly });
   const announced = charges.filter((charge) => isChargeAvailableEmailDue(charge, today));
   return forEachSubscription(context, announced, 'Pix charge-available email', (charge) =>
     notifyPixCharge(prisma, context, charge, {
@@ -460,7 +469,7 @@ async function sendPixChargeAvailableNotices(prisma, context) {
 async function sendPixDueSoonNotices(prisma, context) {
   const today = todayInBusinessTz(context.now);
   const lastDueDay = addDays(today, PIX_DUE_SOON_DAYS_BEFORE_DUE);
-  const charges = await findUnpaidPixCharges(prisma, { today, lastDueDay, betaEndsAt: context.settings.betaEndsAt });
+  const charges = await findUnpaidPixCharges(prisma, { today, lastDueDay, betaEndsAt: context.settings.betaEndsAt, billedOnly: context.billedOnly });
   const reminded = charges.filter((charge) => !isAnnouncedOnlyOnCreation(charge));
   return forEachSubscription(context, reminded, 'Pix due-soon email', (charge) =>
     notifyPixCharge(prisma, context, charge, {
@@ -503,12 +512,21 @@ async function runJobSteps(prisma, context) {
  * Runs the platform billing job: starts the plans paid during the beta, ends trials, the beta, cancelled periods, past-due graces and paid tiers left without billing, deletes abandoned checkouts and sends the billing emails.
  * @param {import('@prisma/client').PrismaClient} prisma
  * @param {{ now?: Date, asaasConfig: object, httpClient: Function, emailHandler: object, logger: object }} dependencies
- * @returns {Promise<object|null>} how many subscriptions each step handled; null when billing is off or another instance holds the lock
+ * @returns {Promise<object|null>} how many subscriptions each step handled; null when billing is off or another instance holds the lock.
+ *   In the admins mode every step only reads the subscriptions of admin trainers (`context.billedOnly`).
  */
 export async function runPlatformBillingJob(prisma, { now = new Date(), asaasConfig, httpClient, emailHandler, logger }) {
-  const settings = getBillingSettings();
-  if (!settings.enabled) return null;
-  const context = { now, settings, asaasConfig, httpClient, emailHandler, logger, stopStartingWorkAt: Date.now() + JOB_RUN_BUDGET_MS };
+  if (!isBillingSwitchedOn()) return null;
+  const context = {
+    now,
+    settings: getBillingSettings(),
+    billedOnly: billedSubscriptionsWhere(),
+    asaasConfig,
+    httpClient,
+    emailHandler,
+    logger,
+    stopStartingWorkAt: Date.now() + JOB_RUN_BUDGET_MS,
+  };
 
   // why: the transaction only pins the connection that holds the advisory lock; the steps write through the pool, each on its own.
   // why: the lock is transaction-level so a crash can never leave it held; the run budget ends the work before the transaction can time out.

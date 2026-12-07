@@ -10,7 +10,7 @@ import {
   listPlatformPayments,
   setActiveStudents,
 } from '../../src/services/platform-plan-service.js';
-import { isBillingEnabled } from '../../src/helpers/platform-billing.js';
+import { isBillingEnabledForUser } from '../../src/helpers/platform-billing.js';
 import {
   createCheckout,
   cancelAtPeriodEnd,
@@ -42,9 +42,11 @@ async function ignoreEmptyJsonContentType(request) {
   if (hasNoBody(request.headers)) delete request.headers['content-type'];
 }
 
-// Answers 404 for the billing-only routes while platform billing is off, as if they did not exist yet.
-async function requireBillingEnabled() {
-  if (!isBillingEnabled()) throw new NotFoundAppError({ message: 'Platform billing is not available.' });
+// Answers 404 for the billing-only routes while platform billing is off for the caller (roles read from the database), as if they did not exist yet.
+async function requireBillingEnabled(request) {
+  if (!(await isBillingEnabledForUser(prisma, request.user.id))) {
+    throw new NotFoundAppError({ message: 'Platform billing is not available.' });
+  }
 }
 
 export async function platformPlanRoutes(fastify) {
@@ -74,7 +76,7 @@ export async function platformPlanRoutes(fastify) {
       ]);
 
       const totalAiActions = aiUsageByStudent.reduce((sum, row) => sum + row._count._all, 0);
-      const billingFields = await buildTrainerPlanBillingFields(prisma, subscription);
+      const billingFields = await buildTrainerPlanBillingFields(prisma, subscription, trainer.id);
 
       return reply.send({
         tier,

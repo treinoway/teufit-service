@@ -4,8 +4,10 @@ import {
   FOUNDER_DISCOUNT_TIERS,
   FOUNDER_MONTHLY_CENTS,
   PLAN_PRICES,
+  PLATFORM_BILLING_MODES,
   PLATFORM_PLAN_TIERS,
 } from '../constants/platform-plan.js';
+import { Roles } from '../constants/roles.js';
 import { addMonthsClamped } from './date-helpers.js';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -38,9 +40,63 @@ export function getBillingSettings() {
   };
 }
 
-// Whether platform billing is switched on right now.
+// Whether platform billing is switched on right now for every trainer (the admins mode does not count).
 export function isBillingEnabled() {
   return getBillingSettings().enabled;
+}
+
+// Billing mode configured right now: true (every trainer), the admins mode (admin trainers only) or false.
+function getBillingMode() {
+  const enabled = config.platformBilling?.enabled;
+  return enabled === true || enabled === PLATFORM_BILLING_MODES.ADMINS ? enabled : false;
+}
+
+// Whether billing is in the admins mode, where it applies only to the trainers whose user holds the admin role.
+function isAdminsMode() {
+  return getBillingMode() === PLATFORM_BILLING_MODES.ADMINS;
+}
+
+// Whether platform billing applies to any trainer right now: on for everyone or for the admin trainers only.
+export function isBillingSwitchedOn() {
+  return getBillingMode() !== false;
+}
+
+// Whether platform billing is on for a user holding the given roles; the roles must come from the database, never from a token.
+export function isBillingEnabledForRoles(roles) {
+  if (!isAdminsMode()) return getBillingMode() === true;
+  return Array.isArray(roles) && roles.includes(Roles.ADMIN);
+}
+
+/**
+ * Whether platform billing is on for the trainer the lookup names; the lookup (and the read of the roles) only runs in the admins mode.
+ * @param {object} prisma
+ * @param {() => Promise<string | null> | string | null} findTrainerId - answers the Trainer.id, or null when there is none
+ * @returns {Promise<boolean>} false in the admins mode when no trainer is found
+ */
+export async function isBillingEnabledForTrainerOf(prisma, findTrainerId) {
+  if (!isAdminsMode()) return getBillingMode() === true;
+  const trainerId = await findTrainerId();
+  if (!trainerId) return false;
+  const trainer = await prisma.trainer.findUnique({ where: { id: trainerId }, select: { user: { select: { roles: true } } } });
+  return isBillingEnabledForRoles(trainer?.user?.roles);
+}
+
+// Whether platform billing is on for the trainer, judged by the roles stored for its user.
+export function isBillingEnabledForTrainer(prisma, trainerId) {
+  return isBillingEnabledForTrainerOf(prisma, () => trainerId);
+}
+
+// Whether platform billing is on for the user, judged by the roles stored for it (a token may carry stale roles).
+export async function isBillingEnabledForUser(prisma, userId) {
+  if (!isAdminsMode()) return getBillingMode() === true;
+  if (!userId) return false;
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { roles: true } });
+  return isBillingEnabledForRoles(user?.roles);
+}
+
+// Where clause that keeps the subscriptions billing applies to: every one, or in the admins mode those of admin trainers.
+export function billedSubscriptionsWhere() {
+  return isAdminsMode() ? { trainer: { user: { roles: { has: Roles.ADMIN } } } } : {};
 }
 
 // Returns the instant `days` after the given date (fractions allowed).

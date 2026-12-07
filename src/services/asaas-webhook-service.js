@@ -39,7 +39,7 @@ import {
   undoRefundedUpgrade,
   utcDay,
 } from './platform-refund-service.js';
-import { addBillingCycle, getPlanPrice, isBillingEnabled } from '../helpers/platform-billing.js';
+import { addBillingCycle, getPlanPrice, isBillingEnabledForTrainer, isBillingEnabledForTrainerOf, isBillingSwitchedOn } from '../helpers/platform-billing.js';
 
 const FREE_TIER = PLATFORM_PLAN_TIERS.FREE;
 /**
@@ -66,7 +66,7 @@ export async function handleWebhookEvent(prisma, event, logger = console, asaas 
       break;
 
     case ASAAS_WEBHOOK_EVENTS.PAYMENT_REFUNDED:
-      await handleRefundEvent(prisma, payment, logger, asaas);
+      await handleRefundEvent(prisma, event, logger, asaas);
       break;
 
     case ASAAS_WEBHOOK_EVENTS.SUBSCRIPTION_CREATED:
@@ -115,9 +115,28 @@ function isBillingOnlyEvent(eventType) {
   return Object.hasOwn(BILLING_ONLY_HANDLERS, eventType ?? '');
 }
 
-// Handles chargeback, inactivation and charge deletion; with platform billing off they stay unrecognized, as before.
+// Trainer whose plan an event concerns: through the stored charge, the Asaas subscription or the upgrade reference; null when none is known.
+async function findEventTrainerId(prisma, event) {
+  const paymentRow = event.payment?.id
+    ? await prisma.platformSubscriptionPayment.findUnique({
+        where: { asaasPaymentId: event.payment.id },
+        select: { subscription: { select: { trainerId: true } } },
+      })
+    : null;
+  if (paymentRow?.subscription) return paymentRow.subscription.trainerId;
+  const platformSubscription = await findSubscriptionByAsaasId(prisma, event.subscription?.id ?? event.payment?.subscription);
+  if (platformSubscription) return platformSubscription.trainerId;
+  return parseUpgradeReference(event.payment?.externalReference)?.trainerId ?? null;
+}
+
+// Whether platform billing is on for the trainer the event concerns (the trainer is only looked up in the admins mode).
+function isEventBilled(prisma, event) {
+  return isBillingEnabledForTrainerOf(prisma, () => findEventTrainerId(prisma, event));
+}
+
+// Handles chargeback, inactivation and charge deletion; with platform billing off for the trainer they stay unrecognized, as before.
 async function handleBillingOnlyEvent(prisma, event, logger, asaas) {
-  if (!isBillingEnabled()) {
+  if (!(await isEventBilled(prisma, event))) {
     logger.warn({ eventType: event.event }, '[asaas-webhook] Unrecognized event type — ignoring');
     return false;
   }
@@ -144,9 +163,10 @@ async function handleChargebackRequested(prisma, payment, logger, asaas) {
   await revokeWhatPaymentPaidFor(prisma, payment, paymentRow, logger, asaas);
 }
 
-// PAYMENT_REFUNDED: marks the payment row; with platform billing on it also revokes what the payment paid for, judged by the status stored before this event.
-async function handleRefundEvent(prisma, payment, logger, asaas) {
-  if (!isBillingEnabled() || !payment?.id) {
+// PAYMENT_REFUNDED: marks the payment row; with platform billing on for the trainer it also revokes what the payment paid for, judged by the status stored before this event.
+async function handleRefundEvent(prisma, event, logger, asaas) {
+  const { payment } = event;
+  if (!payment?.id || !(await isEventBilled(prisma, event))) {
     await handlePaymentRefunded(prisma, payment, logger);
     return;
   }
@@ -263,9 +283,9 @@ function priceBeforeUpgrade(platformSubscription) {
   return getPlanPrice(platformSubscription.tier, platformSubscription.billingCycle, platformSubscription.founderPricing).amount;
 }
 
-// Row data that remembers a paid upgrade (the first of the period stores the starting tier and price, later ones add their charge); nothing with billing off.
-function upgradeToUndo(platformSubscription, payment) {
-  if (!isBillingEnabled()) return {};
+// Row data that remembers a paid upgrade (the first of the period stores the starting tier and price, later ones add their charge); nothing with billing off (`billed`).
+function upgradeToUndo(platformSubscription, payment, billed) {
+  if (!billed) return {};
   if (platformSubscription.upgradedFromTier) return { upgradePaymentIds: { push: payment.id } };
   return {
     upgradedFromTier: platformSubscription.tier,
@@ -276,6 +296,7 @@ function upgradeToUndo(platformSubscription, payment) {
 
 // Flips the tier to the paid one only while the row still holds the pending change and the charge that was read.
 async function applyPaidUpgrade(prisma, platformSubscription, payment, upgrade) {
+  const billed = await isBillingEnabledForTrainer(prisma, platformSubscription.trainerId);
   const { amount } = getPlanPrice(upgrade.tier, platformSubscription.billingCycle, platformSubscription.founderPricing);
   const { count } = await prisma.platformSubscription.updateMany({
     where: {
@@ -289,7 +310,7 @@ async function applyPaidUpgrade(prisma, platformSubscription, payment, upgrade) 
       pendingTier: null,
       pendingUpgradePaymentId: null,
       priceAmount: amount,
-      ...upgradeToUndo(platformSubscription, payment),
+      ...upgradeToUndo(platformSubscription, payment, billed),
     },
   });
   return count > 0;
@@ -333,14 +354,14 @@ async function handleUpgradePaymentConfirmed(prisma, payment, upgrade, logger) {
 }
 
 // Whether a confirmed renewal carries the tier of a pending upgrade whose prorated charge was never paid (the renewal supersedes it).
-function supersedesUnpaidUpgrade(platformSubscription, appliedTier) {
-  if (!isBillingEnabled() || appliedTier === null || !platformSubscription.pendingUpgradePaymentId) return false;
+function supersedesUnpaidUpgrade(platformSubscription, appliedTier, billed) {
+  if (!billed || appliedTier === null || !platformSubscription.pendingUpgradePaymentId) return false;
   return appliedTier === platformSubscription.pendingTier;
 }
 
-// Writes the state a confirmed renewal leads to; with platform billing on only while the row still holds the Asaas subscription that was paid.
-async function applyConfirmedRenewal(prisma, platformSubscription, payment, data) {
-  if (!isBillingEnabled()) {
+// Writes the state a confirmed renewal leads to; with platform billing on (`billed`) only while the row still holds the Asaas subscription that was paid.
+async function applyConfirmedRenewal(prisma, platformSubscription, payment, { data, billed }) {
+  if (!billed) {
     await prisma.platformSubscription.update({ where: { id: platformSubscription.id }, data });
     return true;
   }
@@ -352,14 +373,14 @@ async function applyConfirmedRenewal(prisma, platformSubscription, payment, data
 }
 
 // Whether a confirmed renewal still carries a tier below the paid one that no downgrade asked for (it was generated before an upgrade).
-function isRenewalOfOutgrownTier(platformSubscription, resolvedTier) {
-  if (!isBillingEnabled() || resolvedTier === null || !isPaidPlan(platformSubscription)) return false;
+function isRenewalOfOutgrownTier(platformSubscription, resolvedTier, billed) {
+  if (!billed || resolvedTier === null || !isPaidPlan(platformSubscription)) return false;
   return isTierUpgrade(resolvedTier, platformSubscription.tier) && resolvedTier !== platformSubscription.pendingTier;
 }
 
 // Period and price fields a confirmed charge sets with platform billing on: the period follows the billing cycle, and an upgrade of the period before can no longer be undone.
-function billingFieldsOnConfirm(platformSubscription, payment, appliedTier) {
-  if (!isBillingEnabled()) return {};
+function billingFieldsOnConfirm(platformSubscription, payment, appliedTier, billed) {
+  if (!billed) return {};
   const periodStart = payment.dueDate ? parseDueDate(payment.dueDate) : null;
   const carriesPrice = appliedTier !== null && payment.value !== undefined && payment.value !== null;
   return {
@@ -374,8 +395,8 @@ function billingFieldsOnConfirm(platformSubscription, payment, appliedTier) {
 }
 
 // Whether a confirmed charge pays a period that has not started: the first charge of a BETA checkout, due on a later UTC day (platform billing on only).
-function paysPeriodAfterBeta(platformSubscription, payment, appliedTier) {
-  if (!isBillingEnabled() || appliedTier === null || !payment.dueDate) return false;
+function paysPeriodAfterBeta(platformSubscription, payment, appliedTier, billed) {
+  if (!billed || appliedTier === null || !payment.dueDate) return false;
   if (platformSubscription.tier !== PLATFORM_PLAN_TIERS.BETA) return false;
   return utcDay(parseDueDate(payment.dueDate)) > utcDay(new Date());
 }
@@ -387,17 +408,17 @@ function tierFieldsOnConfirm(appliedTier, startsLater) {
 }
 
 // What a confirmed charge does to a scheduled cancellation: with platform billing on it stays (the cancelled Asaas subscription bills no more, so the job ends the plan at the new period end).
-function cancellationOnConfirm() {
-  return isBillingEnabled() ? {} : { cancelAtPeriodEnd: false };
+function cancellationOnConfirm(billed) {
+  return billed ? {} : { cancelAtPeriodEnd: false };
 }
 
-// Subscription state an overdue charge leads to; null leaves the row alone (an unpaid checkout is not a failed renewal).
-function subscriptionDataOnOverdue(platformSubscription) {
+// Subscription state an overdue charge leads to, with platform billing on or off (`billed`); null leaves the row alone (an unpaid checkout is not a failed renewal).
+function subscriptionDataOnOverdue(platformSubscription, billed) {
   const pastDue = {
     status: PLATFORM_SUBSCRIPTION_STATUSES.PAST_DUE,
     pastDueSince: platformSubscription.pastDueSince ?? new Date(),
   };
-  if (!isBillingEnabled()) return isPurchasableTier(platformSubscription.tier) ? pastDue : ASAAS_UNLINK_DATA;
+  if (!billed) return isPurchasableTier(platformSubscription.tier) ? pastDue : ASAAS_UNLINK_DATA;
   const isBeta = platformSubscription.tier === PLATFORM_PLAN_TIERS.BETA;
   return platformSubscription.checkoutPendingSince && !isBeta ? null : pastDue;
 }
@@ -437,7 +458,7 @@ async function handleBilledPaymentOverdue(prisma, platformSubscription, payment,
     logger.info({ paymentId: payment.id }, '[asaas-webhook] PAYMENT_OVERDUE — payment already paid or refunded, ignoring');
     return;
   }
-  const overdueData = subscriptionDataOnOverdue(platformSubscription);
+  const overdueData = subscriptionDataOnOverdue(platformSubscription, true);
   if (overdueData === null) {
     logger.info({ paymentId: payment.id }, '[asaas-webhook] PAYMENT_OVERDUE — unpaid checkout, subscription left as is');
     return;
@@ -449,15 +470,16 @@ async function handleBilledPaymentOverdue(prisma, platformSubscription, payment,
   logger.info({ paymentId: payment.id }, '[asaas-webhook] PAYMENT_OVERDUE — marked PAST_DUE');
 }
 
-// Reports a confirmed payment of an Asaas subscription no row holds: with platform billing on as an error entry that names the payer, since the money needs a refund.
+// Reports a confirmed payment of an Asaas subscription no row holds: with platform billing on for the payer as an error entry that names them, since the money needs a refund.
 async function reportPaymentWithoutSubscription(prisma, payment, logger) {
-  if (!isBillingEnabled()) {
+  const payer =
+    isBillingSwitchedOn() && payment.customer
+      ? await prisma.platformSubscription.findFirst({ where: { asaasCustomerId: payment.customer } })
+      : null;
+  if (!(await isBillingEnabledForTrainer(prisma, payer?.trainerId))) {
     logger.warn({ asaasSubscriptionId: payment.subscription }, '[asaas-webhook] PAYMENT_CONFIRMED — subscription not found in DB');
     return;
   }
-  const payer = payment.customer
-    ? await prisma.platformSubscription.findFirst({ where: { asaasCustomerId: payment.customer } })
-    : null;
   logger.error(
     {
       event: PLATFORM_BILLING_LOG_EVENTS.ORPHAN_PAYMENT,
@@ -471,9 +493,9 @@ async function reportPaymentWithoutSubscription(prisma, payment, logger) {
   );
 }
 
-// Detaches a never-billed tier (FREE, BETA) from its deleted Asaas subscription; with platform billing on only while the row still holds it on the tier that was read, clearing what the checkout wrote.
-async function unlinkDeletedSubscription(prisma, platformSubscription) {
-  if (!isBillingEnabled()) {
+// Detaches a never-billed tier (FREE, BETA) from its deleted Asaas subscription; with platform billing on (`billed`) only while the row still holds it on the tier that was read, clearing what the checkout wrote.
+async function unlinkDeletedSubscription(prisma, platformSubscription, billed) {
+  if (!billed) {
     await prisma.platformSubscription.update({
       where: { id: platformSubscription.id },
       data: ASAAS_UNLINK_DATA,
@@ -551,6 +573,7 @@ async function handlePaymentConfirmed(prisma, payment, logger, asaas = null) {
   }
 
   await recordConfirmedPayment(prisma, platformSubscription, payment);
+  const billed = await isBillingEnabledForTrainer(prisma, platformSubscription.trainerId);
 
   // Resolve the tier from the subscription's externalReference
   const resolvedTier = resolveTierFromPayment(payment, platformSubscription);
@@ -572,19 +595,22 @@ async function handlePaymentConfirmed(prisma, payment, logger, asaas = null) {
     : null;
 
   // why: a renewal generated before a paid upgrade still says the old tier and price; it renews the period and nothing else.
-  const appliedTier = isRenewalOfOutgrownTier(platformSubscription, resolvedTier) ? null : resolvedTier;
+  const appliedTier = isRenewalOfOutgrownTier(platformSubscription, resolvedTier, billed) ? null : resolvedTier;
 
   // why: a BETA trainer who pays the scheduled first charge early keeps the beta limits until the period that charge pays for starts; the billing job flips the tier then.
-  const startsLater = paysPeriodAfterBeta(platformSubscription, payment, appliedTier);
+  const startsLater = paysPeriodAfterBeta(platformSubscription, payment, appliedTier, billed);
 
   const applied = await applyConfirmedRenewal(prisma, platformSubscription, payment, {
-    status: PLATFORM_SUBSCRIPTION_STATUSES.ACTIVE,
-    pastDueSince: null,
-    checkoutPendingSince: null,
-    currentPeriodEnd,
-    ...cancellationOnConfirm(),
-    ...billingFieldsOnConfirm(platformSubscription, payment, appliedTier),
-    ...tierFieldsOnConfirm(appliedTier, startsLater),
+    billed,
+    data: {
+      status: PLATFORM_SUBSCRIPTION_STATUSES.ACTIVE,
+      pastDueSince: null,
+      checkoutPendingSince: null,
+      currentPeriodEnd,
+      ...cancellationOnConfirm(billed),
+      ...billingFieldsOnConfirm(platformSubscription, payment, appliedTier, billed),
+      ...tierFieldsOnConfirm(appliedTier, startsLater),
+    },
   });
   if (!applied) {
     logger.error(
@@ -608,7 +634,7 @@ async function handlePaymentConfirmed(prisma, payment, logger, asaas = null) {
   }
 
   await syncStudentsAfterTierChange(prisma, platformSubscription, appliedTier);
-  if (supersedesUnpaidUpgrade(platformSubscription, appliedTier)) {
+  if (supersedesUnpaidUpgrade(platformSubscription, appliedTier, billed)) {
     await dropUnpaidUpgradeCharge(asaas, platformSubscription.pendingUpgradePaymentId, logger);
   }
 
@@ -627,7 +653,7 @@ async function handlePaymentOverdue(prisma, payment, logger) {
     return;
   }
 
-  if (isBillingEnabled()) {
+  if (await isBillingEnabledForTrainer(prisma, platformSubscription.trainerId)) {
     await handleBilledPaymentOverdue(prisma, platformSubscription, payment, logger);
     return;
   }
@@ -641,7 +667,7 @@ async function handlePaymentOverdue(prisma, payment, logger) {
     },
   });
 
-  const overdueData = subscriptionDataOnOverdue(platformSubscription);
+  const overdueData = subscriptionDataOnOverdue(platformSubscription, false);
   if (overdueData === null) {
     logger.info({ paymentId: payment.id }, '[asaas-webhook] PAYMENT_OVERDUE — unpaid checkout, subscription left as is');
     return;
@@ -683,8 +709,9 @@ async function handleSubscriptionDeleted(prisma, subscription, logger, asaas = n
     return;
   }
 
+  const billed = await isBillingEnabledForTrainer(prisma, platformSubscription.trainerId);
   if (!isPurchasableTier(platformSubscription.tier)) {
-    const unlinked = await unlinkDeletedSubscription(prisma, platformSubscription);
+    const unlinked = await unlinkDeletedSubscription(prisma, platformSubscription, billed);
     logger.info(
       { asaasSubscriptionId: subscription.id, trainerId: platformSubscription.trainerId },
       unlinked
@@ -694,7 +721,7 @@ async function handleSubscriptionDeleted(prisma, subscription, logger, asaas = n
     return;
   }
 
-  if (isBillingEnabled()) {
+  if (billed) {
     await endDeletedBilledSubscription(prisma, platformSubscription, logger, asaas);
     return;
   }
