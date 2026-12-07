@@ -127,7 +127,7 @@ describe('getStudentOverview', () => {
       { pillar: 'workouts', done: 3, expected: 4, missing: 1, complete: false },
       { pillar: 'cardio', done: 0, expected: 2, missing: 2, complete: false },
     ]);
-    expect(overview.week.missingPhrase).toBe('Faltam 1 treino e 2 cardios pra fechar tua semana.');
+    expect(overview.week.missingPhrase).toBe('Faltam 1 treino e 2 cardios pra completar tua semana.');
   });
 
   it('APP-04 lists only the active pillars of the highlighted championship in the missing sentence', async () => {
@@ -139,7 +139,7 @@ describe('getStudentOverview', () => {
     const workoutsDone = await getStudentOverview(world.prisma, 'camila', NOW);
 
     expect(missingWorkout.week.pillars.map((row) => row.pillar)).toEqual(['workouts']);
-    expect(missingWorkout.week.missingPhrase).toBe('Falta 1 treino pra fechar tua semana.');
+    expect(missingWorkout.week.missingPhrase).toBe('Falta 1 treino pra completar tua semana.');
     expect(missingWorkout.week.score).toBe(75);
     expect(workoutsDone.week.missingPhrase).toBe(WEEK_COMPLETE_SENTENCE);
     expect(workoutsDone.week.score).toBe(100);
@@ -197,7 +197,7 @@ describe('getStudentOverview', () => {
 
     expect(overview.highlight).toBeNull();
     expect(overview.othersCount).toBe(0);
-    expect(overview.week).toMatchObject({ score: 18.75, closesAt: WEEK_CLOSE, missingPhrase: 'Faltam 1 treino e 2 cardios pra fechar tua semana.' });
+    expect(overview.week).toMatchObject({ score: 18.75, closesAt: WEEK_CLOSE, missingPhrase: 'Faltam 1 treino e 2 cardios pra completar tua semana.' });
   });
 
   it('APP-34 answers no_trainer without an active link', async () => {
@@ -228,7 +228,7 @@ describe('getStudentOverview', () => {
     expect(minor.highlight).toEqual({
       challengeId: 'verao', name: 'Verão 2027', visibility: ChallengeVisibility.OFF, position: null, total: null, faixa: null, average: null,
     });
-    expect(minor.week).toMatchObject({ score: 15, missingPhrase: 'Faltam 1 treino e 2 cardios pra fechar tua semana.' });
+    expect(minor.week).toMatchObject({ score: 15, missingPhrase: 'Faltam 1 treino e 2 cardios pra completar tua semana.' });
     expect(turnsEighteenToday.highlight).toMatchObject({ visibility: ChallengeVisibility.FULL, position: 2, total: 3 });
   });
 });
