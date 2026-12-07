@@ -24,7 +24,15 @@ const authHeaders = {
   },
 };
 
-const faixaField = { type: 'string', enum: Object.values(Faixa), nullable: true };
+// Categorical field and its translated *Label sibling, keeping the enum of the raw value
+function enumI18nField(fieldName, namespace, values, extras = {}) {
+  const fields = i18nField(fieldName, namespace, extras);
+  return { ...fields, [fieldName]: { ...fields[fieldName], enum: values } };
+}
+
+const faixaFields = { faixa: { type: 'string', enum: Object.values(Faixa), nullable: true } };
+
+const pillarFields = enumI18nField('pillar', 'consistencyPillar', pillarValues);
 
 const privacySchema = {
   type: 'object',
@@ -39,7 +47,7 @@ const privacySchema = {
 const pillarRowSchema = {
   type: 'object',
   properties: {
-    pillar: { type: 'string', enum: pillarValues },
+    ...pillarFields,
     done: { type: 'integer' },
     expected: { type: 'integer' },
     missing: { type: 'integer' },
@@ -53,7 +61,7 @@ const weekBlockSchema = {
   nullable: true,
   properties: {
     score: { type: 'number', nullable: true, description: 'Partial score of the week; null without a target' },
-    status: { type: 'string', enum: Object.values(WeekStatus) },
+    ...enumI18nField('status', 'consistencyWeekStatus', Object.values(WeekStatus)),
     paused: { type: 'boolean' },
     closesAt: { type: 'string', format: 'date-time' },
     pillars: { type: 'array', items: pillarRowSchema },
@@ -71,7 +79,7 @@ const highlightSchema = {
     visibility: { type: 'string', enum: challengeVisibilityValues, description: 'Effective visibility: "off" for a minor' },
     position: { type: 'integer', nullable: true },
     total: { type: 'integer', nullable: true },
-    faixa: faixaField,
+    ...faixaFields,
     average: { type: 'number', nullable: true },
   },
 };
@@ -84,7 +92,7 @@ const peerRowProperties = {
   avatarUrl: { type: 'string', nullable: true },
   position: { type: 'integer', nullable: true },
   average: { type: 'number', nullable: true },
-  faixa: faixaField,
+  ...faixaFields,
   streak: { type: 'integer' },
   isMe: { type: 'boolean' },
 };
@@ -133,7 +141,7 @@ const weekStripItemSchema = {
   properties: {
     week: { type: 'integer' },
     weekStart: { type: 'string', format: 'date' },
-    status: { type: 'string', enum: Object.values(WeekStripStatus) },
+    ...enumI18nField('status', 'consistencyWeekStripStatus', Object.values(WeekStripStatus)),
     score: { type: 'number', nullable: true },
   },
 };
@@ -141,7 +149,7 @@ const weekStripItemSchema = {
 const effectiveWeightSchema = {
   type: 'object',
   properties: {
-    pillar: { type: 'string', enum: pillarValues },
+    ...pillarFields,
     weight: { type: 'integer' },
     percent: { type: 'number', description: 'Share of the active weights, one decimal' },
   },
@@ -156,7 +164,7 @@ const meSchema = {
     appearsAs: { type: 'string', description: 'Name the others see for the student' },
     position: { type: 'integer', nullable: true },
     total: { type: 'integer', nullable: true },
-    faixa: faixaField,
+    ...faixaFields,
     average: { type: 'number', nullable: true },
     weeks100: {
       type: 'object',

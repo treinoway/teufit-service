@@ -28,6 +28,7 @@ import {
   NUTRITIONIST,
 } from './dev-seed-data.js';
 import { seedNutritionist } from './dev-seed-nutritionist.js';
+import { seedChampionship } from './dev-seed-championship.js';
 import { Roles } from '../../src/constants/roles.js';
 import {
   TrainingStatus,
@@ -372,6 +373,8 @@ async function main() {
     students,
     now: NOW,
   });
+
+  await seedChampionship(prisma, { trainerId: trainer.id, passwordHash: studentPasswordHash, now: NOW });
 
   // 4. ExerciseTemplates (15, public, owned by trainer).
   const templateByName = new Map();
@@ -785,6 +788,7 @@ async function main() {
   console.log(`  ✓ PLATINUM trainer — ${TRAINER_PLATINUM.email} / ${TRAINER_PLATINUM.password} (50 students, 5 AI events)`);
   console.log(`  ✓ Nutritionist — ${NUTRITIONIST.email} / ${NUTRITIONIST.password} (patients: aluno1…aluno${NUTRITIONIST.patientCount})`);
   console.log(`  ✓ ${counts('Students', students.length)} — aluno1@treinoway.local … aluno${students.length}@treinoway.local / aluno123`);
+  console.log(`  ✓ Championship students — campeonato.<state>@treinoway.local / aluno123 (sem, pendente, lider, anonimo, menor, retomando, varios, peer1…peer28)`);
   console.log(`  ✓ 50 platinum students — platinum_aluno1@treinoway.local … platinum_aluno50@treinoway.local / aluno123`);
   console.log(`  ✓ ${counts('ExerciseTemplates', EXERCISE_TEMPLATES.length)} (public)`);
   console.log(`  ✓ ${counts('TrainingTemplate', 1)} — Full Body (public)`);

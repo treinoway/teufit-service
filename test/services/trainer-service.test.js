@@ -819,6 +819,30 @@ describe('listStudents', () => {
     vi.useRealTimers();
   });
 
+  it('bounds the adherence protocol startDate filter at the next UTC midnight so a protocol starting today counts', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-01T12:31:00Z'));
+
+    prisma.trainerStudent.findMany.mockResolvedValue([
+      {
+        studentId: 's1',
+        lastWorkoutAt: null,
+        currentPrLoad: null,
+        currentPrAt: null,
+        student: { id: 's1', email: 'a@x.com', firstName: 'A', lastName: 'A', avatarUrl: null },
+      },
+    ]);
+    prisma.trainingProtocol.findMany.mockResolvedValue([]);
+    prisma.workoutSession.groupBy.mockResolvedValue([]);
+    s3BucketHandler.resolveUrl.mockResolvedValue(null);
+
+    await listStudents({ trainerId: 'trainer1' });
+
+    const adherenceCall = prisma.trainingProtocol.findMany.mock.calls.find(([arg]) => arg.where.startDate);
+    expect(adherenceCall[0].where.startDate).toEqual({ lt: new Date('2026-12-02T00:00:00Z') });
+    vi.useRealTimers();
+  });
+
   it('does not flag no_active_protocol for a protocol that has not started yet', async () => {
     prisma.trainerStudent.findMany.mockResolvedValue([
       {

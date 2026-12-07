@@ -60,6 +60,8 @@ model User {
   patientInvitesAccepted        PatientInvite[]
   videosCreated                 Video[]
   tutorialsCreated              Tutorial[]
+  appBannersCreated             AppBanner[]
+  appBannerDismissals           AppBannerDismissal[]
   studentSubscriptions          StudentSubscription[]
   aiUsageEventsAsStudent        AiUsageEvent[]                 @relation("aiUsageStudent")
   aiTokenUsagesAsStudent        AiTokenUsage[]                 @relation("aiTokenUsageStudent")
@@ -669,6 +671,7 @@ model WorkoutSession {
   @@index([userId, status, startedAt(sort: Desc)])
   @@index([userId, startedAt(sort: Desc)])
   @@index([userId, status, finishedAt])
+  @@index([status, finishedAt])
   @@map("workout_sessions")
 }
 
@@ -1507,6 +1510,63 @@ model Tutorial {
   @@map("tutorials")
 }
 
+// why: lowercase enum values are the API contract (stable forever), stored as-is so no mapping layer is needed
+enum AppBannerType {
+  info
+  warning
+  danger
+  promo
+  feature
+}
+
+enum AppBannerDismissPolicy {
+  never
+  session
+  always
+}
+
+model AppBanner {
+  id            String                 @id @default(uuid()) @db.Uuid
+  title         String                 @db.Text
+  description   String?                @db.Text
+  type          AppBannerType
+  imageKey      String?                @map("image_key") @db.Text
+  linkUrl       String?                @map("link_url") @db.Text
+  ctaLabel      String?                @map("cta_label") @db.Text
+  dismissPolicy AppBannerDismissPolicy @map("dismiss_policy")
+  profiles      String[]               @default([])
+  planTiers     PlatformPlanTier[]     @default([]) @map("plan_tiers")
+  startDate     DateTime?              @map("start_date") @db.Date
+  endDate       DateTime?              @map("end_date") @db.Date
+  order         Int                    @default(0)
+  isActive      Boolean                @default(true) @map("is_active")
+  createdById   String                 @map("created_by_id") @db.Uuid
+
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  createdBy  User                 @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  dismissals AppBannerDismissal[]
+
+  @@index([deletedAt, isActive, order])
+  @@map("app_banners")
+}
+
+model AppBannerDismissal {
+  id        String   @id @default(uuid()) @db.Uuid
+  bannerId  String   @map("banner_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  banner AppBanner @relation(fields: [bannerId], references: [id], onDelete: Cascade)
+  user   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([bannerId, userId])
+  @@index([userId])
+  @@map("app_banner_dismissals")
+}
+
 enum FeedbackCategory {
   BUG
   SUGGESTION
@@ -2071,6 +2131,12 @@ model StudentFeedbackConfig {
   d30             Boolean   @default(true)
   recurring       Boolean   @default(true)
 
+  // Days a student has to answer a request sent from now on (1-7)
+  responseWindowDays Int @default(3) @map("response_window_days")
+
+  // Whether the requests sent from now on ask the student for evolution photos
+  photosEnabled Boolean @default(false) @map("photos_enabled")
+
   // Template of each milestone; null = the general template
   d7TemplateId        String? @map("d7_template_id") @db.Uuid
   d15TemplateId       String? @map("d15_template_id") @db.Uuid
@@ -2102,6 +2168,8 @@ model StudentFeedbackRequest {
   // pending | answered | expired
   status         String    @default("pending") @db.Text
   hasMealPlan    Boolean   @default(false) @map("has_meal_plan")
+  // Snapshot of the trainer's photosEnabled when the request was created
+  requestsPhotos Boolean   @default(false) @map("requests_photos")
   dueAt          DateTime? @map("due_at") @db.Timestamptz(6)
   sentAt         DateTime  @map("sent_at") @db.Timestamptz(6)
   expiresAt      DateTime  @map("expires_at") @db.Timestamptz(6)
@@ -2121,6 +2189,7 @@ model StudentFeedbackRequest {
   student  User                    @relation(fields: [studentId], references: [id], onDelete: Cascade)
   template StudentFeedbackTemplate @relation(fields: [templateId], references: [id], onDelete: Restrict)
   answers  StudentFeedbackAnswer[]
+  photos   StudentFeedbackPhoto[]
 
   @@unique([trainerId, studentId, dueAt])
   @@index([trainerId, sentAt(sort: Desc)])
@@ -2146,4 +2215,23 @@ model StudentFeedbackAnswer {
   @@unique([requestId, questionId])
   @@index([questionId])
   @@map("student_feedback_answers")
+}
+
+// Evolution photo of one pose of a request; createdAt is the instant it was attached (reset when the pose is replaced)
+model StudentFeedbackPhoto {
+  id        String @id @default(uuid()) @db.Uuid
+  requestId String @map("request_id") @db.Uuid
+  // left | right | front | back | free
+  pose      String @db.Text
+  // Storage key under feedback-photos/{studentId}/{requestId}/
+  fileKey   String @map("file_key") @db.Text
+  // camera | gallery
+  source    String @db.Text
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  request StudentFeedbackRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@unique([requestId, pose])
+  @@map("student_feedback_photos")
 }

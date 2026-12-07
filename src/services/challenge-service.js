@@ -725,8 +725,14 @@ export async function createChallenge({ prisma, trainerUserId, data, now = new D
   return formatChallenge(challenge, resolvedStudentIds.length, weekly?.weeklyContext);
 }
 
+// Rows with each stored photo (S3 key or absolute URL) resolved to a URL the client can load
+async function withResolvedAvatars(rows, s3BucketHandler) {
+  const avatarUrls = await Promise.all(rows.map((row) => s3BucketHandler.resolveUrl(row.avatarUrl)));
+  return rows.map((row, index) => ({ ...row, avatarUrl: avatarUrls[index] ?? null }));
+}
+
 // First participants of each championship of a trainer, by join order, keyed by championship id (CPD-65)
-async function participantsPreviewByChallenge(prisma, trainerId) {
+async function participantsPreviewByChallenge(prisma, trainerId, s3BucketHandler) {
   const rows = await prisma.$queryRaw`
     SELECT ranked.challenge_id AS "challengeId", ranked.student_id AS "studentId",
            u.first_name AS "firstName", u.last_name AS "lastName", u.avatar_url AS "avatarUrl"
@@ -740,8 +746,9 @@ async function participantsPreviewByChallenge(prisma, trainerId) {
     JOIN users u ON u.id = ranked.student_id
     WHERE ranked.position <= ${PARTICIPANTS_PREVIEW_SIZE}
     ORDER BY ranked.challenge_id, ranked.position`;
+  const resolvedRows = await withResolvedAvatars(rows, s3BucketHandler);
   const previews = new Map();
-  for (const { challengeId, ...participant } of rows) {
+  for (const { challengeId, ...participant } of resolvedRows) {
     previews.set(challengeId, [...(previews.get(challengeId) ?? []), participant]);
   }
   return previews;
@@ -750,7 +757,7 @@ async function participantsPreviewByChallenge(prisma, trainerId) {
 /**
  * List challenges for a trainer with optional status filter, each with a preview of its first participants.
  */
-export async function listChallenges({ prisma, trainerUserId, status, now = new Date() }) {
+export async function listChallenges({ prisma, trainerUserId, status, s3BucketHandler, now = new Date() }) {
   const trainer = await resolveTrainer(prisma, trainerUserId);
 
   const [challenges, previews] = await Promise.all([
@@ -759,7 +766,7 @@ export async function listChallenges({ prisma, trainerUserId, status, now = new 
       include: { _count: { select: { participants: true } } },
       orderBy: { startDate: 'desc' },
     }),
-    participantsPreviewByChallenge(prisma, trainer.id),
+    participantsPreviewByChallenge(prisma, trainer.id, s3BucketHandler),
   ]);
 
   const weeklyContexts = await weeklyContextsFor(prisma, challenges, now);
@@ -955,7 +962,7 @@ export async function deleteChallenge({ prisma, trainerUserId, challengeId, now 
 /**
  * List participants of a challenge.
  */
-export async function listParticipants({ prisma, trainerUserId, challengeId }) {
+export async function listParticipants({ prisma, trainerUserId, challengeId, s3BucketHandler }) {
   const trainer = await resolveTrainer(prisma, trainerUserId);
   await resolveChallenge(prisma, challengeId, trainer.id);
 
@@ -969,14 +976,14 @@ export async function listParticipants({ prisma, trainerUserId, challengeId }) {
     orderBy: { createdAt: 'asc' },
   });
 
-  return participants.map((p) => ({
+  return withResolvedAvatars(participants.map((p) => ({
     id: p.id,
     studentId: p.studentId,
     firstName: p.student.firstName,
     lastName: p.student.lastName,
     avatarUrl: p.student.avatarUrl,
     addedAt: p.createdAt,
-  }));
+  })), s3BucketHandler);
 }
 
 /**

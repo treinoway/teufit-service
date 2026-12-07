@@ -206,6 +206,33 @@ export default {
       report: 'Report',
       other: 'Other',
     },
+    studentFeedbackPhotoPose: {
+      left: 'Left side',
+      right: 'Right side',
+      front: 'Front',
+      back: 'Back',
+      free: 'Free pose',
+    },
+    consistencyPillar: {
+      workouts: 'Workouts',
+      diet: 'Diet',
+      cardio: 'Cardio',
+      feedback: 'Feedback',
+      hydration: 'Hydration',
+    },
+    consistencyWeekStatus: {
+      valid: 'Valid',
+      neutral: 'Neutral',
+      paused: 'Paused',
+    },
+    consistencyWeekStripStatus: {
+      full: 'Complete',
+      below: 'Below',
+      paused: 'Paused',
+      neutral: 'Neutral',
+      live: 'In progress',
+      future: 'Upcoming',
+    },
   },
 
   errors: {
@@ -301,6 +328,9 @@ export default {
     'studentFeedback.alreadyPending': 'This student already has a pending feedback.',
     'studentFeedback.requiredAnswerMissing': 'Answer every required question before submitting.',
     'studentFeedback.invalidAnswer': 'One of the answers is invalid.',
+    'studentFeedback.photosNotRequested': 'This feedback does not ask for photos.',
+    'studentFeedback.photoInvalidKey': 'Invalid photo. Upload the photo again.',
+    'studentFeedback.photoNotFound': 'Photo not found.',
     'studentFeedbackTemplate.notFound': 'Feedback template not found.',
     'studentFeedbackTemplate.readOnly': 'The TeuFit default template cannot be changed. Create your own from it.',
     'studentFeedbackTemplate.invalid': 'The feedback template has invalid data.',
@@ -448,6 +478,13 @@ export default {
     'tutorial.videoTooLarge': 'The video exceeds the 500 MB size limit.',
     'tutorial.invalidVideoKey': 'Invalid video file. Please upload the video again.',
     'tutorial.invalidOrder': 'The new tutorial order is invalid.',
+
+    // App banners (dashboard)
+    'banner.notFound': 'Banner not found.',
+    'banner.notDismissible': 'This banner cannot be dismissed.',
+    'banner.invalidLink': 'Invalid link. Use an internal path starting with / or an https:// address.',
+    'banner.invalidImage': 'Invalid image. Use JPEG, PNG or WebP up to 2 MB.',
+    'banner.reorderMismatch': 'The new order must list every banner exactly once.',
 
     // Exercise video upload
     'exerciseVideo.invalidFileKey': 'Invalid video file. Please upload the video again.',

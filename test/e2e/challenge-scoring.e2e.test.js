@@ -9,6 +9,7 @@ import { setupApp } from '../helpers/setup-app.js';
 import { signupVerified } from '../helpers/signup-user.js';
 import { provisionTrainerPlan } from '../helpers/platform-plan.js';
 import { listChallenges } from '../../src/services/challenge-service.js';
+import s3BucketHandler from '../../src/config/s3-bucket-handler.js';
 import { weekStartFor } from '../../src/helpers/consistency-week.js';
 import {
   ChallengeErrorCode,
@@ -253,7 +254,7 @@ e2eDescribe('challenge scoring', () => {
     await joinInOrder(small.id, [students[2], students[0]]);
     await joinInOrder(foreign.id, [students[1]]);
 
-    const listed = await listChallenges({ prisma, trainerUserId: userId, now: new Date('2026-11-18T15:00:00.000Z') });
+    const listed = await listChallenges({ prisma, trainerUserId: userId, s3BucketHandler, now: new Date('2026-11-18T15:00:00.000Z') });
 
     const byId = Object.fromEntries(listed.map((challenge) => [challenge.id, challenge]));
     expect(Object.keys(byId).sort()).toEqual([crowded.id, small.id, empty.id].sort());

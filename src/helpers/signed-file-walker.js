@@ -1,4 +1,13 @@
+import { EXERCISE_VIDEO_KEY_PREFIX } from '../constants/exercise-video.js';
+import { STUDENT_FEEDBACK_PHOTO_KEY_PREFIX, STUDENT_FEEDBACK_PHOTO_READ_URL_EXPIRES_SECONDS } from '../constants/student-feedback.js';
+
 export const SIGNED_FILE_ANNOTATION = 'x-signed-file-url';
+
+// Key prefixes the signed-file hook may sign, each with the expiry of its URLs in seconds; null keeps the default of the storage
+const SIGNED_FILE_PREFIX_EXPIRIES = Object.freeze([
+  Object.freeze({ prefix: EXERCISE_VIDEO_KEY_PREFIX, expiresIn: null }),
+  Object.freeze({ prefix: STUDENT_FEEDBACK_PHOTO_KEY_PREFIX, expiresIn: STUDENT_FEEDBACK_PHOTO_READ_URL_EXPIRES_SECONDS }),
+]);
 
 const SIGNED_FILE_PATHS_SYMBOL = Symbol.for('treinoway.signedFilePaths');
 const ARRAY_SEGMENT = '*';
@@ -9,6 +18,19 @@ const ARRAY_SEGMENT = '*';
  * @property {string} keyField - Property that stores the storage key
  * @property {string} urlField - Sibling property that receives the signed URL
  */
+
+/**
+ * Resolves a stored key to a signed GET URL with the expiry of its prefix; null for absent values and keys outside the known prefixes.
+ * @param {{ resolveUrl: (key: string, expiresIn?: number) => Promise<string|null> }} s3 - S3 handler
+ * @param {unknown} key - Stored storage key
+ * @returns {Promise<string|null>}
+ */
+export async function resolveSignedFileUrl(s3, key) {
+  if (typeof key !== 'string') return null;
+  const known = SIGNED_FILE_PREFIX_EXPIRIES.find(({ prefix }) => key.startsWith(prefix));
+  if (!known) return null;
+  return known.expiresIn === null ? s3.resolveUrl(key) : s3.resolveUrl(key, known.expiresIn);
+}
 
 // Throws in non-production when an annotated key has no declared URL sibling in the schema.
 function assertUrlSiblingDeclared(properties, keyField, urlField) {

@@ -3,14 +3,26 @@ import {
   INBOX_MAX_LIMIT,
   MILESTONE_TEMPLATE_SLOTS,
   OPEN_ANSWER_MAX_LENGTH,
+  RESPONSE_WINDOW_DAYS,
+  RESPONSE_WINDOW_FIELD,
+  RESPONSE_WINDOW_MAX_DAYS,
+  RESPONSE_WINDOW_MIN_DAYS,
   STUDENT_FEEDBACK_CONFIG_FIELDS,
+  STUDENT_FEEDBACK_PHOTO_CONTENT_TYPE,
+  STUDENT_FEEDBACK_PHOTO_KEY_MAX_LENGTH,
+  STUDENT_FEEDBACK_PHOTO_MAX_SIZE_BYTES,
+  STUDENT_FEEDBACK_PHOTO_UPLOAD_METHOD,
+  STUDENT_FEEDBACK_PHOTO_URL_FIELD,
   STUDENT_FEEDBACK_TEMPLATE_LIMITS,
   studentFeedbackInboxFilterValues,
   studentFeedbackMilestoneValues,
+  studentFeedbackPhotoPoseValues,
+  studentFeedbackPhotoSourceValues,
   studentFeedbackPillarValues,
   studentFeedbackQuestionConditionValues,
   studentFeedbackQuestionTypeValues,
 } from '../../src/constants/student-feedback.js';
+import { SIGNED_FILE_ANNOTATION } from '../../src/helpers/signed-file-walker.js';
 import { i18nField } from '../../src/i18n/schema-helpers.js';
 import { errorResponseSchema, badRequestErrorResponseSchema } from './error-response.schema.js';
 
@@ -71,7 +83,30 @@ const headerProperties = {
   estimatedMinutes: { type: 'integer' },
   expiresAt: dateTime,
   daysLeft: { type: 'integer', description: 'Started days left to answer; 0 once expired' },
+  requestsPhotos: { type: 'boolean', description: 'Whether the trainer asked for evolution photos when the feedback was sent; photos stay optional' },
 };
+
+// Evolution photo of a pose; url is filled from fileKey by the signed-file hook and expires in one hour
+const photoSchema = {
+  type: 'object',
+  properties: {
+    ...i18nField('pose', 'studentFeedbackPhotoPose'),
+    fileKey: { type: 'string', [SIGNED_FILE_ANNOTATION]: STUDENT_FEEDBACK_PHOTO_URL_FIELD, description: 'Storage key; stable across reads, usable as a cache key' },
+    [STUDENT_FEEDBACK_PHOTO_URL_FIELD]: { type: 'string', nullable: true, description: 'Signed URL of the photo, valid for one hour' },
+    source: { type: 'string', enum: studentFeedbackPhotoSourceValues },
+    takenAt: { ...dateTime, description: 'When the photo was attached to the pose' },
+  },
+};
+const photoListSchema = { type: 'array', items: photoSchema };
+
+const photoParams = {
+  type: 'object',
+  required: ['id', 'pose'],
+  properties: { id: { type: 'string', format: 'uuid' }, pose: { type: 'string', enum: studentFeedbackPhotoPoseValues } },
+};
+const PHOTO_REFUSALS =
+  'Fails with 404 STUDENT_FEEDBACK_NOT_FOUND, 409 STUDENT_FEEDBACK_ALREADY_SUBMITTED, 409 STUDENT_FEEDBACK_EXPIRED ' +
+  'or 409 STUDENT_FEEDBACK_PHOTOS_NOT_REQUESTED (the feedback did not ask for photos).';
 
 const questionSchema = {
   type: 'object',
@@ -129,8 +164,16 @@ const requestSummaryProperties = {
   ...i18nField('band', 'studentFeedbackBand', { nullable: true }),
 };
 
-const configProperties = Object.fromEntries(STUDENT_FEEDBACK_CONFIG_FIELDS.map((field) => [field, { type: 'boolean' }]));
-const configResponseSchema = { type: 'object', properties: configProperties };
+const configSwitchProperties = Object.fromEntries(STUDENT_FEEDBACK_CONFIG_FIELDS.filter((field) => field !== RESPONSE_WINDOW_FIELD).map((field) => [field, { type: 'boolean' }]));
+const responseWindowBodyProperty = {
+  type: 'integer',
+  minimum: RESPONSE_WINDOW_MIN_DAYS,
+  maximum: RESPONSE_WINDOW_MAX_DAYS,
+  description: `Days a student has to answer a feedback sent from now on (default ${RESPONSE_WINDOW_DAYS}); requests already sent keep their deadline`,
+};
+const configBodyProperties = { ...configSwitchProperties, [RESPONSE_WINDOW_FIELD]: responseWindowBodyProperty };
+const configResponseProperties = { ...configSwitchProperties, [RESPONSE_WINDOW_FIELD]: { type: 'integer', description: 'Days a student has to answer a feedback sent from now on' } };
+const configResponseSchema = { type: 'object', properties: configResponseProperties };
 
 export const getPendingFeedbackSchema = {
   tags: [STUDENT_TAG],
@@ -162,10 +205,77 @@ export const getFeedbackSchema = {
         ...i18nField('status', 'studentFeedbackStatus'),
         questions: { type: 'array', items: questionSchema },
         answers: { type: 'array', items: answerSchema },
+        photos: { ...photoListSchema, description: 'Photos attached so far, in capture order' },
+        previousPhotos: { ...photoListSchema, description: 'Per pose, the photo of the most recent answered feedback of the same trainer sent before this one' },
       },
     },
     ...errorResponses(400),
   },
+};
+
+export const createPhotoUploadUrlSchema = {
+  tags: [STUDENT_TAG],
+  summary: 'Get a presigned PUT URL to upload one evolution photo of a feedback directly to storage',
+  description: `JPEG only, up to 5 MB. The upload is attached to a pose by PUT /my/feedbacks/:id/photos/:pose. ${PHOTO_REFUSALS}`,
+  security,
+  headers: authHeaders,
+  params: uuidParams('id'),
+  body: {
+    type: 'object',
+    required: ['pose', 'contentType', 'sizeBytes'],
+    additionalProperties: false,
+    properties: {
+      pose: { type: 'string', enum: studentFeedbackPhotoPoseValues },
+      contentType: { type: 'string', enum: [STUDENT_FEEDBACK_PHOTO_CONTENT_TYPE] },
+      sizeBytes: { type: 'integer', minimum: 1, maximum: STUDENT_FEEDBACK_PHOTO_MAX_SIZE_BYTES },
+    },
+  },
+  response: {
+    200: {
+      type: 'object',
+      required: ['key', 'uploadUrl', 'method', 'headers', 'expiresAt'],
+      additionalProperties: false,
+      properties: {
+        key: { type: 'string', description: 'Storage key to send back when attaching the photo' },
+        uploadUrl: { type: 'string' },
+        method: { type: 'string', enum: [STUDENT_FEEDBACK_PHOTO_UPLOAD_METHOD] },
+        headers: { type: 'object', additionalProperties: false, properties: { 'Content-Type': { type: 'string' } } },
+        expiresAt: dateTime,
+      },
+    },
+    ...errorResponses(400, 409, 429),
+  },
+};
+
+export const attachPhotoSchema = {
+  tags: [STUDENT_TAG],
+  summary: 'Attach an uploaded photo to a pose of a feedback',
+  description:
+    'Replaces the photo the pose had. Fails with 400 STUDENT_FEEDBACK_PHOTO_INVALID_KEY for a key outside the prefix of the feedback ' +
+    `or already attached to another pose. ${PHOTO_REFUSALS}`,
+  security,
+  headers: authHeaders,
+  params: photoParams,
+  body: {
+    type: 'object',
+    required: ['key', 'source'],
+    additionalProperties: false,
+    properties: {
+      key: { type: 'string', maxLength: STUDENT_FEEDBACK_PHOTO_KEY_MAX_LENGTH, description: 'Key returned by the upload URL endpoint' },
+      source: { type: 'string', enum: studentFeedbackPhotoSourceValues },
+    },
+  },
+  response: { 200: photoSchema, ...errorResponses(400, 409) },
+};
+
+export const removePhotoSchema = {
+  tags: [STUDENT_TAG],
+  summary: 'Remove the photo of a pose of a feedback',
+  description: `Fails with 404 STUDENT_FEEDBACK_PHOTO_NOT_FOUND when the pose has no photo. ${PHOTO_REFUSALS}`,
+  security,
+  headers: authHeaders,
+  params: photoParams,
+  response: { 204: { type: 'null', description: 'Removed' }, ...errorResponses(400, 409) },
 };
 
 export const saveDraftSchema = {
@@ -273,10 +383,35 @@ export const markAsReadSchema = {
   },
 };
 
+const pillarAnswerSchema = {
+  type: 'object',
+  properties: {
+    questionId: { type: 'string', format: 'uuid' },
+    question: { type: 'string' },
+    ...i18nField('type', 'studentFeedbackQuestionType'),
+    value: { type: 'integer', description: 'Answer as the student gave it, before any inversion' },
+    max: { type: 'integer', description: 'Maximum of the scale of the question type' },
+    inverted: { type: 'boolean', description: 'Whether a higher answer lowers the pillar score' },
+  },
+};
+
+const autoSendSchema = {
+  type: 'object',
+  properties: {
+    enabled: { type: 'boolean', description: 'Whether the trainer has automatic sending on' },
+    next: {
+      type: 'object',
+      nullable: true,
+      description: 'Next automatic feedback of this student; null when auto-send is off, nothing is left to send or the student is blocked on the plan',
+      properties: { ...i18nField('milestone', 'studentFeedbackMilestone'), dueAt: dateTime },
+    },
+  },
+};
+
 export const getStudentHistorySchema = {
   tags: [TRAINER_TAG],
   summary: 'Get the feedback history of a student',
-  description: 'Feedbacks this trainer sent to the student, oldest first, with pillar scores and open answers of the answered ones.',
+  description: 'Feedbacks this trainer sent to the student, oldest first, with pillar scores, bands, scored answers and open answers of the answered ones, plus the auto-send state and the next automatic milestone.',
   security,
   headers: authHeaders,
   params: uuidParams('studentId'),
@@ -286,6 +421,7 @@ export const getStudentHistorySchema = {
       properties: {
         student: studentSchema,
         hasPending: { type: 'boolean' },
+        autoSend: autoSendSchema,
         feedbacks: {
           type: 'array',
           items: {
@@ -297,7 +433,12 @@ export const getStudentHistorySchema = {
                 type: 'array',
                 items: {
                   type: 'object',
-                  properties: { ...i18nField('pillar', 'studentFeedbackPillar'), score: { type: 'integer' } },
+                  properties: {
+                    ...i18nField('pillar', 'studentFeedbackPillar'),
+                    score: { type: 'integer' },
+                    ...i18nField('band', 'studentFeedbackBand'),
+                    answers: { type: 'array', description: 'Scored answers behind the pillar score, in question order', items: pillarAnswerSchema },
+                  },
                 },
               },
               openAnswers: {
@@ -312,6 +453,7 @@ export const getStudentHistorySchema = {
                   },
                 },
               },
+              photos: { ...photoListSchema, description: 'Evolution photos of an answered feedback, in capture order; empty when none or not answered' },
             },
           },
         },
@@ -354,7 +496,7 @@ export const sendAdhocFeedbackSchema = {
 export const getConfigSchema = {
   tags: [TRAINER_TAG],
   summary: 'Get the student feedback settings of the trainer',
-  description: 'Defaults (auto-send off, every milestone on) apply when never saved.',
+  description: 'Defaults (auto-send off, every milestone on, photos off) apply when never saved.',
   security,
   headers: authHeaders,
   response: { 200: configResponseSchema, ...errorResponses() },
@@ -363,10 +505,10 @@ export const getConfigSchema = {
 export const updateConfigSchema = {
   tags: [TRAINER_TAG],
   summary: 'Update the student feedback settings of the trainer',
-  description: 'Partial update: any subset of the booleans. Turning auto-send on never sends milestones that fell due before.',
+  description: 'Partial update: any subset of the booleans. Turning auto-send on never sends milestones that fell due before. `photosEnabled` applies to the feedbacks sent from now on.',
   security,
   headers: authHeaders,
-  body: { type: 'object', additionalProperties: false, properties: configProperties },
+  body: { type: 'object', additionalProperties: false, properties: configBodyProperties },
   response: { 200: configResponseSchema, ...errorResponses(400) },
 };
 

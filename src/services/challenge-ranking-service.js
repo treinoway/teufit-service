@@ -234,6 +234,12 @@ async function computeChallengeRankingEntries(prisma, challenge, requestingStude
   });
 }
 
+// Entries with each shown photo resolved from its stored S3 key or URL; hidden entries already carry null and are never resolved
+async function withResolvedAvatars(entries, s3BucketHandler) {
+  const avatarUrls = await Promise.all(entries.map((entry) => (entry.avatarUrl ? s3BucketHandler.resolveUrl(entry.avatarUrl) : null)));
+  return entries.map((entry, index) => ({ ...entry, avatarUrl: avatarUrls[index] ?? null }));
+}
+
 // Entry of the weekly points ranking as the viewer sees it: own row as is, a colleague with an opaque id and hidden by the constancy rules
 function weeklyEntryOf(entry, { viewerId, minorIds, privacies, anonymousRanking }) {
   if (entry.studentId === viewerId) return { ...entry, isMe: true };
@@ -278,10 +284,11 @@ async function weeklyStudentRanking(prisma, challenge, studentId, entries, now) 
  * @param {import('@prisma/client').PrismaClient} deps.prisma
  * @param {string} deps.trainerUserId
  * @param {string} deps.challengeId
+ * @param {{ resolveUrl: (storedValue: string|null) => Promise<string|null> }} deps.s3BucketHandler - resolver of stored photos
  * @param {Date} [deps.now]
  * @returns {Promise<object[]>} entries with workouts, bonusPoints, pointsThisWeek and streakDays
  */
-export async function getChallengeRankingForTrainer({ prisma, trainerUserId, challengeId, now = new Date() }) {
+export async function getChallengeRankingForTrainer({ prisma, trainerUserId, challengeId, s3BucketHandler, now = new Date() }) {
   const trainer = await prisma.trainer.findUnique({
     where: { userId: trainerUserId },
     select: { id: true },
@@ -305,7 +312,8 @@ export async function getChallengeRankingForTrainer({ prisma, trainerUserId, cha
   if (entries.length === 0) return entries;
   const { timeZone } = await getConfig(prisma, trainer.id, now);
   const figures = await trainerFigures(prisma, challenge, entries.map((entry) => entry.studentId), { timeZone, now });
-  return entries.map((entry) => ({ ...entry, ...figures.get(entry.studentId) }));
+  const resolved = await withResolvedAvatars(entries, s3BucketHandler);
+  return resolved.map((entry) => ({ ...entry, ...figures.get(entry.studentId) }));
 }
 
 /**
@@ -316,15 +324,17 @@ export async function getChallengeRankingForTrainer({ prisma, trainerUserId, cha
  * @param {import('@prisma/client').PrismaClient} deps.prisma
  * @param {string} deps.studentId - userId of the student
  * @param {string} deps.challengeId
+ * @param {{ resolveUrl: (storedValue: string|null) => Promise<string|null> }} deps.s3BucketHandler - resolver of stored photos
  * @param {Date} [deps.now]
  * @returns {Promise<{ entries: object[], myPosition: number|null, myPoints: number }>}
  */
-export async function getChallengeRankingForStudent({ prisma, studentId, challengeId, now = new Date() }) {
+export async function getChallengeRankingForStudent({ prisma, studentId, challengeId, s3BucketHandler, now = new Date() }) {
   const challenge = await resolveChallengeForStudent(prisma, challengeId, studentId);
 
   if (challenge.format === ChallengeFormat.WEEKS) {
     const entries = await computeChallengeRankingEntries(prisma, challenge, studentId, false);
-    return weeklyStudentRanking(prisma, challenge, studentId, entries, now);
+    const ranking = await weeklyStudentRanking(prisma, challenge, studentId, entries, now);
+    return { ...ranking, entries: await withResolvedAvatars(ranking.entries, s3BucketHandler) };
   }
 
   // anonymousRanking is snapshotted on the challenge at creation time
@@ -335,7 +345,7 @@ export async function getChallengeRankingForStudent({ prisma, studentId, challen
   const myEntry = entries.find((e) => e.studentId === studentId);
 
   return {
-    entries,
+    entries: await withResolvedAvatars(entries, s3BucketHandler),
     myPosition: myEntry?.position ?? null,
     myPoints: myEntry?.points ?? 0,
   };

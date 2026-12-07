@@ -6,6 +6,7 @@ import { AppError } from '../errors/app-error.js';
 import { PlanStatus } from '../constants/nutrition.js';
 import {
   MILESTONE_TEMPLATE_SLOTS,
+  RESPONSE_WINDOW_DAYS,
   StudentFeedbackErrorCode,
   StudentFeedbackMessageCode,
   StudentFeedbackQuestionCondition,
@@ -13,7 +14,7 @@ import {
   StudentFeedbackTemplateErrorCode,
   StudentFeedbackTemplateMessageCode,
 } from '../constants/student-feedback.js';
-import { expiresAtFor } from '../helpers/student-feedback-schedule.js';
+import { expiresAtFor, isExpired } from '../helpers/student-feedback-schedule.js';
 
 const HTTP_BAD_REQUEST = 400;
 const HTTP_FORBIDDEN = 403;
@@ -63,6 +64,33 @@ export function requiredAnswerMissingError(questionIds) {
 // 400 for an answer to an unknown question or with a value outside the range of its type
 export function invalidAnswerError(questionId) {
   return feedbackError('INVALID_ANSWER', HTTP_BAD_REQUEST, 'An answer is invalid', { questionId });
+}
+
+// 409 for a photo operation on a request that did not ask for photos
+export function photosNotRequestedError() {
+  return feedbackError('PHOTOS_NOT_REQUESTED', HTTP_CONFLICT, 'This feedback does not ask for photos');
+}
+
+// 400 for a photo key outside the request's own storage prefix, or already used by another pose of the request
+export function photoInvalidKeyError() {
+  return feedbackError('PHOTO_INVALID_KEY', HTTP_BAD_REQUEST, 'Invalid feedback photo key');
+}
+
+// 404 for a pose of the request that has no photo
+export function photoNotFoundError() {
+  return feedbackError('PHOTO_NOT_FOUND', HTTP_NOT_FOUND, 'Feedback photo not found');
+}
+
+/**
+ * Throws unless the request still accepts answers and photos: 409 ALREADY_SUBMITTED once answered, 409 EXPIRED past its window.
+ *
+ * @param {{ status: string, expiresAt: Date }} request
+ * @param {Date} now
+ * @returns {void}
+ */
+export function assertRequestOpen(request, now) {
+  if (request.status === StudentFeedbackStatus.ANSWERED) throw alreadySubmittedError();
+  if (isExpired(request, now)) throw expiredError();
 }
 
 // Error of the template contract for the given key of StudentFeedbackTemplateErrorCode
@@ -176,6 +204,16 @@ export function chosenTemplateId(config, milestone) {
   return slot ? (config?.[slot.column] ?? null) : null;
 }
 
+/**
+ * Days a student has to answer a request of the trainer; the default for a trainer that never saved or a row without the value.
+ *
+ * @param {object|null|undefined} config - stored StudentFeedbackConfig row
+ * @returns {number}
+ */
+export function responseWindowDaysOf(config) {
+  return config?.responseWindowDays ?? RESPONSE_WINDOW_DAYS;
+}
+
 // The non-deleted template of the trainer chosen for the milestone, or null when there is no usable choice
 async function findChosenTemplate(prisma, { trainerId, milestone, config }) {
   const chosenId = chosenTemplateId(config, milestone);
@@ -219,13 +257,23 @@ async function studentHasMealPlan(prisma, studentId) {
 }
 
 /**
- * Creates a pending request sent now, recording whether the student has a meal plan at this moment.
+ * Photos switch of the trainer as a request created now must record it; off for a trainer that never saved.
+ *
+ * @param {object|null|undefined} config - stored StudentFeedbackConfig row
+ * @returns {boolean}
+ */
+export function requestsPhotosOf(config) {
+  return config?.photosEnabled === true;
+}
+
+/**
+ * Creates a pending request sent now that expires after the response window, recording whether the student has a meal plan at this moment and whether the trainer asks for photos.
  *
  * @param {object} tx - Prisma client or transaction
- * @param {{ trainerId: string, studentId: string, templateId: string, milestone: string, dueAt: Date|null, now: Date }} input
+ * @param {{ trainerId: string, studentId: string, templateId: string, milestone: string, dueAt: Date|null, now: Date, responseWindowDays?: number, requestsPhotos?: boolean }} input - responseWindowDays: window of the trainer, the default when omitted; requestsPhotos: photos switch of the trainer, off when omitted
  * @returns {Promise<object>} the stored request
  */
-export async function createRequest(tx, { trainerId, studentId, templateId, milestone, dueAt, now }) {
+export async function createRequest(tx, { trainerId, studentId, templateId, milestone, dueAt, now, responseWindowDays, requestsPhotos }) {
   const hasMealPlan = await studentHasMealPlan(tx, studentId);
   return tx.studentFeedbackRequest.create({
     data: {
@@ -235,9 +283,10 @@ export async function createRequest(tx, { trainerId, studentId, templateId, mile
       milestone,
       status: StudentFeedbackStatus.PENDING,
       hasMealPlan,
+      requestsPhotos: requestsPhotos === true,
       dueAt,
       sentAt: now,
-      expiresAt: expiresAtFor(now),
+      expiresAt: expiresAtFor(now, responseWindowDays),
     },
   });
 }

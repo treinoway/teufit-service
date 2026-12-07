@@ -113,7 +113,7 @@ describe('createCheckout with BETA', () => {
     expect(asaasClient.createSubscription).toHaveBeenCalledWith(
       mockHttpClient,
       mockAsaasConfig,
-      expect.objectContaining({ externalReference: `tier:${PRO}:trainer:${TRAINER_ID}` })
+      expect.objectContaining({ externalReference: `tier:${PRO}:trainer:${TRAINER_ID}`, description: `Teufit ${PRO} — Mensal` })
     );
   });
 });

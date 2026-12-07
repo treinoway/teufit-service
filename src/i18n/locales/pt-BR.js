@@ -210,6 +210,33 @@ export default {
       report: 'Relato',
       other: 'Outro',
     },
+    studentFeedbackPhotoPose: {
+      left: 'Lado esquerdo',
+      right: 'Lado direito',
+      front: 'Frente',
+      back: 'Costas',
+      free: 'Pose livre',
+    },
+    consistencyPillar: {
+      workouts: 'Treinos',
+      diet: 'Dieta',
+      cardio: 'Cardio',
+      feedback: 'Feedback',
+      hydration: 'Hidratação',
+    },
+    consistencyWeekStatus: {
+      valid: 'Válida',
+      neutral: 'Neutra',
+      paused: 'Pausada',
+    },
+    consistencyWeekStripStatus: {
+      full: 'Completa',
+      below: 'Abaixo',
+      paused: 'Pausada',
+      neutral: 'Neutra',
+      live: 'Em andamento',
+      future: 'A seguir',
+    },
   },
 
   errors: {
@@ -305,6 +332,9 @@ export default {
     'studentFeedback.alreadyPending': 'Este aluno já tem um feedback pendente.',
     'studentFeedback.requiredAnswerMissing': 'Responda todas as perguntas obrigatórias antes de enviar.',
     'studentFeedback.invalidAnswer': 'Uma das respostas é inválida.',
+    'studentFeedback.photosNotRequested': 'Este feedback não pede fotos.',
+    'studentFeedback.photoInvalidKey': 'Foto inválida. Envie a foto novamente.',
+    'studentFeedback.photoNotFound': 'Foto não encontrada.',
     'studentFeedbackTemplate.notFound': 'Modelo de feedback não encontrado.',
     'studentFeedbackTemplate.readOnly': 'O modelo padrão do TeuFit não pode ser alterado. Crie o seu a partir dele.',
     'studentFeedbackTemplate.invalid': 'O modelo de feedback tem dados inválidos.',
@@ -452,6 +482,13 @@ export default {
     'tutorial.videoTooLarge': 'O vídeo excede o tamanho máximo de 500 MB.',
     'tutorial.invalidVideoKey': 'Arquivo de vídeo inválido. Envie o vídeo novamente.',
     'tutorial.invalidOrder': 'A nova ordem dos tutoriais é inválida.',
+
+    // App banners (dashboard)
+    'banner.notFound': 'Banner não encontrado.',
+    'banner.notDismissible': 'Este banner não pode ser dispensado.',
+    'banner.invalidLink': 'Link inválido. Use um caminho interno começando com / ou um endereço https://.',
+    'banner.invalidImage': 'Imagem inválida. Use JPEG, PNG ou WebP de até 2 MB.',
+    'banner.reorderMismatch': 'A nova ordem precisa conter cada banner exatamente uma vez.',
 
     // Exercise video upload
     'exerciseVideo.invalidFileKey': 'Arquivo de vídeo inválido. Envie o vídeo novamente.',
