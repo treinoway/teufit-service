@@ -27,6 +27,12 @@ export const WEEKDAY_TO_INT = Object.freeze({
   saturday: 6,
 });
 
+// Round `date` up to the next UTC midnight; exclusive bound for @db.Date filters, which Prisma truncates to a date.
+export function ceilToUtcDay(date) {
+  const midnight = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
+  return new Date(midnight === date.getTime() ? midnight : midnight + DAY_MS);
+}
+
 /**
  * Count how many times any of `weekDayInts` falls in [start, endExclusive),
  * using UTC day boundaries. `start` is snapped down to its UTC midnight before
@@ -142,7 +148,7 @@ export async function computeStudentMonthlyAdherence({ prisma, studentId, year, 
         assigneeId: studentId,
         status: 'active',
         deletedAt: null,
-        startDate: { lt: adherenceWindowTo },
+        startDate: { lt: ceilToUtcDay(adherenceWindowTo) },
         OR: [
           { expirationDate: null },
           { expirationDate: { gte: monthStart } },

@@ -5,6 +5,9 @@
  * GET   /my/feedbacks/:id
  * PATCH /my/feedbacks/:id/draft
  * POST  /my/feedbacks/:id/submit
+ * POST   /my/feedbacks/:id/photos/upload-url
+ * PUT    /my/feedbacks/:id/photos/:pose
+ * DELETE /my/feedbacks/:id/photos/:pose
  * GET   /trainer/student-feedbacks
  * GET   /trainer/student-feedbacks/unread-count
  * GET   /trainer/student-feedbacks/config
@@ -24,11 +27,13 @@
  * Auth: /my/* authenticate; /trainer/* authenticate + trainer role (403), then the trainer profile lookup
  */
 
+import config from '../../config/index.js';
 import emailHandler from '../../src/config/email-handler.js';
 import s3BucketHandler from '../../src/config/s3-bucket-handler.js';
 import { prisma } from '../../src/db.js';
 import { ForbiddenAppError } from '../../src/errors/app-error.js';
 import { getConfig, getMilestoneTemplates, updateConfig, updateMilestoneTemplates } from '../../src/services/student-feedback-config-service.js';
+import { attachPhoto, createPhotoUploadUrl, removePhoto } from '../../src/services/student-feedback-photo-service.js';
 import { getFeedback, getPendingFeedback, saveDraft, submitFeedback } from '../../src/services/student-feedback-student-service.js';
 import { getRequestLanguage } from '../../src/i18n/index.js';
 import {
@@ -48,7 +53,9 @@ import {
 } from '../../src/services/student-feedback-trainer-service.js';
 import { authenticate, requireTrainer } from '../middleware/auth.js';
 import {
+  attachPhotoSchema,
   countUnreadSchema,
+  createPhotoUploadUrlSchema,
   createTemplateSchema,
   deleteTemplateSchema,
   duplicateTemplateSchema,
@@ -61,6 +68,7 @@ import {
   listInboxSchema,
   listTemplatesSchema,
   markAsReadSchema,
+  removePhotoSchema,
   saveDraftSchema,
   saveTemplateSchema,
   sendAdhocFeedbackSchema,
@@ -112,6 +120,26 @@ function registerStudentRoutes(fastify) {
 
   fastify.post('/my/feedbacks/:id/submit', { preHandler, schema: submitFeedbackSchema }, async (request, reply) => {
     return reply.send(await submitFeedback(prisma, request.user.id, request.params.id, request.body, new Date()));
+  });
+}
+
+// Registers the evolution photo endpoints of the student: presigned upload, attach to a pose and remove
+function registerStudentPhotoRoutes(fastify) {
+  const preHandler = [authenticate];
+  const uploadUrlOptions = { config: { rateLimit: config.rateLimit.studentFeedback.photoUploadUrl }, preHandler, schema: createPhotoUploadUrlSchema };
+
+  fastify.post('/my/feedbacks/:id/photos/upload-url', uploadUrlOptions, async (request, reply) => {
+    return reply.send(await createPhotoUploadUrl(prisma, s3BucketHandler, request.user.id, request.params.id, request.body, new Date()));
+  });
+
+  fastify.put('/my/feedbacks/:id/photos/:pose', { preHandler, schema: attachPhotoSchema }, async (request, reply) => {
+    const input = { pose: request.params.pose, key: request.body.key, source: request.body.source };
+    return reply.send(await attachPhoto(prisma, s3BucketHandler, request.user.id, request.params.id, input, new Date()));
+  });
+
+  fastify.delete('/my/feedbacks/:id/photos/:pose', { preHandler, schema: removePhotoSchema }, async (request, reply) => {
+    await removePhoto(prisma, s3BucketHandler, request.user.id, request.params.id, request.params.pose, new Date());
+    return reply.code(204).send();
   });
 }
 
@@ -213,6 +241,7 @@ function registerMilestoneTemplateRoutes(fastify, preHandler) {
 // Route plugin registering the student feedback endpoints
 export async function studentFeedbackRoutes(fastify) {
   registerStudentRoutes(fastify);
+  registerStudentPhotoRoutes(fastify);
   const trainerPreHandler = [authenticate, requireTrainer()];
   registerTrainerInboxRoutes(fastify, trainerPreHandler);
   registerTrainerStudentRoutes(fastify, trainerPreHandler);

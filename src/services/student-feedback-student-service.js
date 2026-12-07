@@ -9,12 +9,14 @@ import {
   StudentFeedbackQuestionType,
   StudentFeedbackStatus,
 } from '../constants/student-feedback.js';
+import { inCaptureOrder, toPhoto } from '../helpers/student-feedback-photo.js';
 import { daysLeft, isExpired, nextMilestoneAt } from '../helpers/student-feedback-schedule.js';
 import { lockStudentFeedbackRequestForUpdate } from '../helpers/row-locks.js';
 import { scoreFeedback } from '../helpers/student-feedback-score.js';
 import {
   PERSON_NAME_SELECT,
   alreadySubmittedError,
+  assertRequestOpen,
   expiredError,
   fullNameOf,
   invalidAnswerError,
@@ -35,12 +37,6 @@ async function requireOwnRequest(prisma, studentId, requestId) {
   const request = await prisma.studentFeedbackRequest.findFirst({ where: { id: requestId, studentId }, include: REQUEST_INCLUDE });
   if (!request) throw notFoundError();
   return request;
-}
-
-// Throws unless the request still accepts answers
-function assertOpen(request, now) {
-  if (request.status === StudentFeedbackStatus.ANSWERED) throw alreadySubmittedError();
-  if (isExpired(request, now)) throw expiredError();
 }
 
 // Status the student sees: a pending request past its window already reads as expired
@@ -65,7 +61,34 @@ function toHeader(request, questions, now) {
     estimatedMinutes: estimateMinutes(questions.length),
     expiresAt: request.expiresAt,
     daysLeft: daysLeft(request.expiresAt, now),
+    requestsPhotos: request.requestsPhotos === true,
   };
+}
+
+// Photos attached to the request so far, in capture order
+async function findPhotos(prisma, requestId) {
+  const rows = await prisma.studentFeedbackPhoto.findMany({ where: { requestId } });
+  return inCaptureOrder(rows).map(toPhoto);
+}
+
+// Per pose, the photo of the most recent answered request the same trainer sent to the student before this one, in capture order
+async function findPreviousPhotos(prisma, { trainerId, studentId, sentAt }) {
+  const rows = await prisma.studentFeedbackPhoto.findMany({
+    where: { request: { trainerId, studentId, status: StudentFeedbackStatus.ANSWERED, sentAt: { lt: sentAt } } },
+    include: { request: { select: { sentAt: true } } },
+  });
+  // why: sorted here, most recent request first, so the first photo kept for each pose is the latest one.
+  const latestFirst = [...rows].sort((left, right) => right.request.sentAt - left.request.sentAt);
+  const byPose = new Map();
+  for (const row of latestFirst) if (!byPose.has(row.pose)) byPose.set(row.pose, row);
+  return inCaptureOrder([...byPose.values()]).map(toPhoto);
+}
+
+// Photos of the request and the previous ones the camera overlays; both empty for a request that did not ask for photos
+async function findPhotoLists(prisma, request) {
+  if (request.requestsPhotos !== true) return { photos: [], previousPhotos: [] };
+  const [photos, previousPhotos] = await Promise.all([findPhotos(prisma, request.id), findPreviousPhotos(prisma, request)]);
+  return { photos, previousPhotos };
 }
 
 // Contract fields of a question
@@ -161,7 +184,7 @@ function assertRequiredAnswered(questions, answers) {
 async function lockOpenRequest(tx, studentId, requestId, now) {
   await lockStudentFeedbackRequestForUpdate(tx, requestId);
   const request = await requireOwnRequest(tx, studentId, requestId);
-  assertOpen(request, now);
+  assertRequestOpen(request, now);
   return request;
 }
 
@@ -241,7 +264,7 @@ export async function getPendingFeedback(prisma, studentId, now = new Date()) {
 }
 
 /**
- * One request of the student with its questions and the answers saved so far.
+ * One request of the student with its questions, the answers saved so far, the photos attached and the previous photos of each pose.
  *
  * @param {object} prisma
  * @param {string} studentId - User.id
@@ -252,11 +275,13 @@ export async function getPendingFeedback(prisma, studentId, now = new Date()) {
 export async function getFeedback(prisma, studentId, requestId, now = new Date()) {
   const request = await requireOwnRequest(prisma, studentId, requestId);
   const questions = visibleQuestions(request);
+  const photoLists = await findPhotoLists(prisma, request);
   return {
     ...toHeader(request, questions, now),
     status: effectiveStatus(request, now),
     questions: questions.map(toQuestion),
     answers: toAnswers(questions, request.answers),
+    ...photoLists,
   };
 }
 
@@ -272,7 +297,7 @@ export async function getFeedback(prisma, studentId, requestId, now = new Date()
  */
 export async function saveDraft(prisma, studentId, requestId, { answers }, now = new Date()) {
   const request = await requireOwnRequest(prisma, studentId, requestId);
-  assertOpen(request, now);
+  assertRequestOpen(request, now);
   return { answers: await storeDraft(prisma, { studentId, requestId: request.id, answers, now }) };
 }
 
@@ -288,7 +313,7 @@ export async function saveDraft(prisma, studentId, requestId, { answers }, now =
  */
 export async function submitFeedback(prisma, studentId, requestId, { answers }, now = new Date()) {
   const found = await requireOwnRequest(prisma, studentId, requestId);
-  assertOpen(found, now);
+  assertRequestOpen(found, now);
   const request = await storeSubmission(prisma, { studentId, requestId: found.id, answers, now });
   return { nextFeedbackAt: await findNextFeedbackAt(prisma, request, now) };
 }

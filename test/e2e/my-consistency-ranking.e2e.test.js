@@ -6,6 +6,9 @@ import { cleanDatabase } from '../helpers/db-cleanup.js';
 import { provisionTrainerPlan } from '../helpers/platform-plan.js';
 import { signupVerified } from '../helpers/signup-user.js';
 import { weekStartFor } from '../../src/helpers/consistency-week.js';
+import ptBR from '../../src/i18n/locales/pt-BR.js';
+import enUS from '../../src/i18n/locales/en-US.js';
+import { LANGUAGE_HEADER } from '../../src/i18n/constants.js';
 import {
   ChallengeErrorCode,
   ChallengeFormat,
@@ -31,12 +34,47 @@ const e2eDescribe = hasDatabaseUrl ? describe : describe.skip;
 const MS_PER_DAY = 86400000;
 const MS_PER_WEEK = 7 * MS_PER_DAY;
 const PEER_KEYS = ['key', 'displayName', 'initials', 'avatarUrl', 'position', 'average', 'faixa', 'streak', 'isMe'];
+const FAIXA_LABEL_KEY = 'faixaLabel';
+const FAIXA_VALUES = [...Object.values(Faixa), null];
+const EN_US = 'en-US';
 const FORBIDDEN_KEYS = ['studentId', 'id', 'email', 'phone', 'pillars', 'name', 'userId', 'firstName', 'lastName', 'birthDate'];
 
 // Midnight-UTC Date of the Monday `offset` weeks from the current one, in the default trainer time zone
 function mondayAt(offset) {
   const { year, month, day } = weekStartFor(new Date(), DEFAULT_CONFIG.timeZone);
   return new Date(Date.UTC(year, month - 1, day) + offset * MS_PER_WEEK);
+}
+
+// Label a locale file holds for an enum value of a categorical namespace; null stays null
+function labelOf(locale, namespace, value) {
+  return value === null ? null : locale.categorical[namespace][value];
+}
+
+// Asserts every consistency label of a board response against the locale file of the language asked
+function expectBoardLabels(body, locale) {
+  expect(FAIXA_VALUES).toContain(body.me.faixa);
+  expect(body.me).not.toHaveProperty(FAIXA_LABEL_KEY);
+  expect(body.me.week.statusLabel).toEqual(expect.any(String));
+  expect(body.me.week.statusLabel).toBe(labelOf(locale, 'consistencyWeekStatus', body.me.week.status));
+  for (const row of [...body.me.week.pillars, ...body.me.effectiveWeights]) {
+    expect(row.pillarLabel).toEqual(expect.any(String));
+    expect(row.pillarLabel).toBe(labelOf(locale, 'consistencyPillar', row.pillar));
+  }
+  for (const week of body.me.weekStrip) {
+    expect(week.statusLabel).toEqual(expect.any(String));
+    expect(week.statusLabel).toBe(labelOf(locale, 'consistencyWeekStripStatus', week.status));
+  }
+  for (const list of [body.board.podium, body.board.neighbors, body.board.entering, body.board.items]) {
+    expect(list.length).toBeGreaterThan(0);
+    for (const row of list) {
+      expect(FAIXA_VALUES).toContain(row.faixa);
+      expect(row).not.toHaveProperty(FAIXA_LABEL_KEY);
+    }
+  }
+  for (const row of body.board.club100?.members ?? []) {
+    expect(FAIXA_VALUES).toContain(row.faixa);
+    expect(row).not.toHaveProperty(FAIXA_LABEL_KEY);
+  }
 }
 
 let counter = 0;
@@ -191,6 +229,7 @@ e2eDescribe('my consistency ranking', () => {
       othersCount: 1,
       privacy: { appearAs: AppearAs.PENDING, termVersion: CONSISTENCY_PRIVACY_TERM_VERSION, acceptedAt: null },
     });
+    expect(before.json().highlight).not.toHaveProperty(FAIXA_LABEL_KEY);
     expect(chosen.statusCode).toBe(200);
     expect(chosen.json()).toEqual({ appearAs: AppearAs.NAME, termVersion: CONSISTENCY_PRIVACY_TERM_VERSION, acceptedAt: expect.any(String) });
     expect(after.json().privacy).toMatchObject({ appearAs: AppearAs.NAME, termVersion: CONSISTENCY_PRIVACY_TERM_VERSION });
@@ -321,6 +360,46 @@ e2eDescribe('my consistency ranking', () => {
 
     expect(other).toMatchObject({ visibility: ChallengeVisibility.FULL, me: { position: 2 } });
     expect(other.board.items.length).toBe(2);
+  });
+
+  it('labels the pillars and week statuses of the championship board, keeping the raw faixa unlabelled, in the language asked', async () => {
+    const { ana, camila, verao } = await seedTeam();
+    await choose(ana, AppearAs.NAME);
+    const url = `/my/challenges/${verao.id}/consistency`;
+
+    const inPortuguese = await call(camila.token, 'GET', url);
+    const inEnglish = await app.inject({ method: 'GET', url, headers: { authorization: `Bearer ${camila.token}`, [LANGUAGE_HEADER]: EN_US } });
+
+    expect(inPortuguese.statusCode).toBe(200);
+    expect(inEnglish.statusCode).toBe(200);
+    expect(inPortuguese.json()).toMatchObject({ visibility: ChallengeVisibility.FULL, me: { faixa: Faixa.STEADY } });
+    expect(inPortuguese.json().me.weekStrip).toHaveLength(4);
+    expectBoardLabels(inPortuguese.json(), ptBR);
+    expectBoardLabels(inEnglish.json(), enUS);
+    expect(inEnglish.json().me.faixa).toBe(inPortuguese.json().me.faixa);
+    expect(inEnglish.json()).not.toHaveProperty('visibilityLabel');
+    expect(inEnglish.json().privacy).not.toHaveProperty('appearAsLabel');
+  });
+
+  it('keeps the raw faixa of each championship of the student list without a faixaLabel in every language', async () => {
+    const { camila, verao } = await seedTeam();
+    const url = `/my/challenges?format=${ChallengeFormat.WEEKS}`;
+
+    const inPortuguese = await call(camila.token, 'GET', url);
+    const inEnglish = await app.inject({ method: 'GET', url, headers: { authorization: `Bearer ${camila.token}`, [LANGUAGE_HEADER]: EN_US } });
+
+    expect(inPortuguese.statusCode).toBe(200);
+    expect(inEnglish.statusCode).toBe(200);
+    for (const response of [inPortuguese, inEnglish]) {
+      const items = response.json();
+      expect(items.length).toBeGreaterThan(0);
+      for (const item of items) {
+        expect(FAIXA_VALUES).toContain(item.consistency.faixa);
+        expect(item.consistency).not.toHaveProperty(FAIXA_LABEL_KEY);
+      }
+      const mine = items.find((item) => item.id === verao.id).consistency;
+      expect(mine).toMatchObject({ faixa: Faixa.STEADY });
+    }
   });
 
   it('APP-36 returns the privacy counts to the trainer', async () => {

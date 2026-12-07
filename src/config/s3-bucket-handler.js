@@ -1,6 +1,6 @@
 'use strict'
 
-import { S3Client, PutObjectCommand, DeleteObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, DeleteObjectCommand, DeleteObjectsCommand, GetObjectCommand, ListObjectsV2Command } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { parseBool } from '../helpers/env.js';
 
@@ -10,6 +10,10 @@ const awsAccessKeyId = process.env.AWS_ACCESS_KEY_ID;
 const awsSecretAccessKey = process.env.AWS_SECRET_ACCESS_KEY;
 const awsS3Bucket = process.env.AWS_S3_BUCKET_NAME;
 const awsEndpointUrl = process.env.AWS_ENDPOINT_URL;
+
+// Most keys a single DeleteObjects request accepts
+const DELETE_OBJECTS_BATCH_SIZE = 1000;
+const PREFIX_SEPARATOR = '/';
 
 /**
  * S3 bucket handler configuration and setup for Railway S3-compatible storage.
@@ -120,6 +124,77 @@ class S3BucketHandler {
             // File might not exist (404) or other non-critical issues
             console.error(`Failed to delete file from S3 (non-critical): ${error.message}`);
         }
+    }
+
+    /**
+     * Delete every object whose key starts with a folder prefix; storage errors are logged, never thrown.
+     * @param {string} prefix - Folder prefix ending with "/" (e.g. "feedback-photos/{studentId}/")
+     * @returns {Promise<{ deletedCount: number, failed: boolean }>} Objects deleted and whether any step failed
+     */
+    async deleteByPrefix(prefix) {
+        if (typeof prefix !== 'string' || prefix.length <= PREFIX_SEPARATOR.length || !prefix.endsWith(PREFIX_SEPARATOR)) {
+            throw new Error('deleteByPrefix requires a non-empty prefix ending with "/"');
+        }
+
+        if (!this.s3Client) {
+            return { deletedCount: 0, failed: false };
+        }
+
+        const outcome = { deletedCount: 0, failed: false };
+        try {
+            let continuationToken;
+            do {
+                const page = await this.listKeysPage(prefix, continuationToken);
+                const failedCount = await this.deleteKeys(page.keys);
+                outcome.deletedCount += page.keys.length - failedCount;
+                outcome.failed = outcome.failed || failedCount > 0;
+                continuationToken = page.nextContinuationToken;
+            } while (continuationToken);
+        } catch (error) {
+            outcome.failed = true;
+            console.error(`Failed to delete files by prefix from S3 (non-critical): ${error.message}`);
+        }
+        return outcome;
+    }
+
+    /**
+     * List one page of object keys under a prefix, sized to fit a single batch delete.
+     * @param {string} prefix - Key prefix
+     * @param {string} [continuationToken] - Token of the previous page
+     * @returns {Promise<{ keys: string[], nextContinuationToken: string|undefined }>}
+     */
+    async listKeysPage(prefix, continuationToken) {
+        const response = await this.s3Client.send(new ListObjectsV2Command({
+            Bucket: this.bucketName,
+            Prefix: prefix,
+            MaxKeys: DELETE_OBJECTS_BATCH_SIZE,
+            ContinuationToken: continuationToken,
+        }));
+
+        return {
+            keys: (response.Contents ?? []).map((object) => object.Key),
+            nextContinuationToken: response.IsTruncated ? response.NextContinuationToken : undefined,
+        };
+    }
+
+    /**
+     * Delete up to one batch of keys in a single request.
+     * @param {string[]} keys - Object keys (at most DELETE_OBJECTS_BATCH_SIZE)
+     * @returns {Promise<number>} How many keys the storage refused to delete
+     */
+    async deleteKeys(keys) {
+        if (keys.length === 0) return 0;
+
+        const response = await this.s3Client.send(new DeleteObjectsCommand({
+            Bucket: this.bucketName,
+            Delete: { Objects: keys.map((key) => ({ Key: key })), Quiet: true },
+        }));
+
+        const refused = response.Errors ?? [];
+        if (refused.length > 0) {
+            console.error(`Failed to delete ${refused.length} file(s) from S3 (non-critical): ${refused[0].Code}`);
+        }
+        return refused.length;
     }
 
     /**

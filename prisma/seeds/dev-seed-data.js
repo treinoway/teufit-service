@@ -176,3 +176,78 @@ export const SUBSCRIPTION_ASSIGNMENTS = Object.freeze([
   { studentIndex: 5, planKey: 'mensal_premium',  startMonthsAgo: 5, paidCycles: 3, discountPercent: 20,   discountAmount: null }, // override discount
   { studentIndex: 6, planKey: 'mensal_standard', startMonthsAgo: 1, paidCycles: 0, discountPercent: null, discountAmount: null },
 ]);
+
+// ─── Championships (dev-seed-championship.js) ────────────────────────────────
+// Students of TRAINER in every state the student app's championship screens show.
+// A closed week is [workoutsDone, cardioDone] against the weekly target, 'paused' or
+// 'neutral' (no target); the live week is the same, done counts this week so far.
+
+export const CHAMPIONSHIP_SEED = Object.freeze({
+  password: 'aluno123',
+  emailPrefix: 'campeonato.',
+  emailDomain: 'treinoway.local',
+  target: Object.freeze({ workouts: 3, cardio: 1 }),
+  protocolName: 'Protocolo Campeonato (dev)',
+  linkedDaysAgo: 120,
+});
+
+// The four championships, keyed by role; names identify the seed's own rows on a rerun.
+export const CHAMPIONSHIP_EVENTS = Object.freeze({
+  active: { name: 'Campeonato Dev — Constância', description: 'Seis semanas de constância: treinos e cardio da semana.', weeks: 6, minPodiumWeeks: 2, visibility: 'full' },
+  scheduled: { name: 'Campeonato Dev — Verão', description: 'Começa daqui a duas semanas.', weeks: 4, minPodiumWeeks: 2, visibility: 'full' },
+  finished: { name: 'Campeonato Dev — Primavera', description: 'Encerrado, com pódio congelado.', weeks: 4, minPodiumWeeks: 2, visibility: 'full' },
+  restricted: { name: 'Campeonato Dev — Só a posição', description: 'Visibilidade restrita: só a posição e a faixa.', weeks: 6, minPodiumWeeks: 2, visibility: 'position' },
+});
+
+// One account per state; `before` are closed weeks right before the active championship (streak only).
+export const CHAMPIONSHIP_ACCOUNTS = Object.freeze([
+  { key: 'sem', firstName: 'Sérgio', lastName: 'Sem Campeonato', gender: 'male', birthDate: '1991-02-10', appearAs: 'name', events: [] },
+  { key: 'pendente', firstName: 'Paula', lastName: 'Pendente', gender: 'female', birthDate: '1994-05-21', appearAs: 'pending', events: ['active'],
+    weeks: [[3, 1], [3, 1], [2, 1]], live: [2, 1] },
+  { key: 'lider', firstName: 'Lucas', lastName: 'Líder', gender: 'male', birthDate: '1990-09-03', appearAs: 'name', avatar: 12, events: ['active'],
+    before: [[3, 1], [3, 1], [3, 1], [3, 1]], weeks: [[3, 1], [3, 1], [3, 1]], live: [3, 1] },
+  { key: 'anonimo', firstName: 'Ana', lastName: 'Anônima', gender: 'female', birthDate: '1996-12-14', appearAs: 'anonymous', events: ['active'],
+    weeks: [[3, 1], [2, 1], [3, 0]], live: [2, 0] },
+  { key: 'menor', firstName: 'Miguel', lastName: 'Menor', gender: 'male', birthDate: '2010-06-15', appearAs: 'name', events: ['active'],
+    weeks: [[2, 1], [2, 1], [3, 1]], live: [2, 1] },
+  { key: 'retomando', firstName: 'Rita', lastName: 'Retomando', gender: 'female', birthDate: '1988-03-30', appearAs: 'name', events: ['active'],
+    weeks: ['paused', 'neutral', [1, 0]], live: [1, 1] },
+  { key: 'varios', firstName: 'Vitor', lastName: 'Vários', gender: 'male', birthDate: '1993-07-07', appearAs: 'name', avatar: 33,
+    events: ['active', 'scheduled', 'finished', 'restricted'],
+    finished: [[3, 1], [3, 1], [3, 1], [3, 1]], weeks: [[3, 1], [3, 1], [3, 0]], live: [3, 1] },
+]);
+
+// Filler participants of the active championship, one band each (faixa as the board shows it).
+export const CHAMPIONSHIP_PEER_PATTERNS = Object.freeze({
+  full: { weeks: [[3, 1], [3, 1], [3, 1]], live: [2, 1] },
+  constant: { weeks: [[3, 1], [3, 1], [2, 1]], live: [3, 1] },
+  constantLate: { weeks: [[3, 1], [2, 1], [3, 1]], live: [1, 0] },
+  steady: { weeks: [[2, 1], [2, 1], [2, 1]], live: [2, 1] },
+  steadyCardioMiss: { weeks: [[3, 0], [3, 1], [2, 1]], live: [3, 0] },
+  restarting: { weeks: [[1, 1], [2, 0], [1, 0]], live: [1, 0] },
+  restartingCardio: { weeks: [[2, 0], [3, 0], [1, 1]], live: [0, 1] },
+  entering: { weeks: ['neutral', 'paused', [3, 1]], live: 'neutral' },
+  enteringLate: { weeks: ['neutral', 'neutral', [2, 1]], live: 'neutral' },
+  pausedNow: { weeks: [[3, 1], [2, 1], [3, 1]], live: 'paused' },
+});
+
+// 28 peers: pattern, first name, last name; appearAs and avatar cycle by position.
+export const CHAMPIONSHIP_PEERS = Object.freeze([
+  ['full', 'Bianca', 'Moraes'], ['full', 'Caio', 'Teixeira'],
+  ['constant', 'Daniela', 'Rocha'], ['constant', 'Eduardo', 'Martins'], ['constant', 'Fernanda', 'Barros'],
+  ['constantLate', 'Gustavo', 'Pinto'], ['constantLate', 'Helena', 'Cardoso'], ['constantLate', 'Igor', 'Nunes'],
+  ['steady', 'Juliana', 'Freitas'], ['steady', 'Kleber', 'Mendes'], ['steady', 'Larissa', 'Araújo'], ['steady', 'Marcelo', 'Dias'],
+  ['steadyCardioMiss', 'Natália', 'Gomes'], ['steadyCardioMiss', 'Otávio', 'Correia'], ['steadyCardioMiss', 'Priscila', 'Vieira'],
+  ['restarting', 'Rafael', 'Monteiro'], ['restarting', 'Sabrina', 'Lopes'], ['restarting', 'Thiago', 'Ramos'],
+  ['restartingCardio', 'Úrsula', 'Castro'], ['restartingCardio', 'Vinícius', 'Duarte'], ['restartingCardio', 'Wanda', 'Farias'],
+  ['entering', 'Yago', 'Melo'], ['entering', 'Zélia', 'Batista'],
+  ['enteringLate', 'André', 'Cunha'], ['enteringLate', 'Beatriz', 'Pires'],
+  ['pausedNow', 'César', 'Moura'], ['pausedNow', 'Débora', 'Campos'], ['pausedNow', 'Elias', 'Reis'],
+]);
+
+// Peers (by index in CHAMPIONSHIP_PEERS) that also join the other championships.
+export const CHAMPIONSHIP_PEER_EVENTS = Object.freeze({
+  scheduled: [2, 8, 15],
+  finished: [2, 3, 5, 8, 9, 12, 15, 21],
+  restricted: [3, 6, 10, 13, 16, 19],
+});

@@ -17,6 +17,11 @@ function escapeHtml(value) {
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
+// A number of days in Portuguese, singular for one: "1 dia", "3 dias".
+function formatDayCount(days) {
+    return `${escapeHtml(days)} ${days === 1 ? 'dia' : 'dias'}`;
+}
+
 // Wraps a heading and body paragraphs in the Teufit transactional email layout.
 function renderTransactionalEmail({ title, heading, bodyHtml }) {
     return `
@@ -34,7 +39,7 @@ function renderTransactionalEmail({ title, heading, bodyHtml }) {
                 <table role="presentation" style="width: 600px; max-width: 100%; border-collapse: collapse; background-color: #ffffff; box-shadow: 0 10px 18px rgba(16, 84, 178, 0.08); border-radius: 16px; overflow: hidden;">
                     <tr>
                         <td style="background: #ffffff; padding: 36px 30px 28px; text-align: center; border-bottom: 1px solid #e2e8f0;">
-                            <img src="https://teufit.com.br/img/teufit-lockup.png" alt="Teufit" width="180" style="display: block; margin: 0 auto; width: 180px; max-width: 60%; height: auto; border: 0; color: #1054B2; font-size: 24px; font-weight: 800;">
+                            <img src="${config.web.baseUrl}/img/teufit-lockup.png" alt="Teufit" width="180" style="display: block; margin: 0 auto; width: 180px; max-width: 60%; height: auto; border: 0; color: #1054B2; font-size: 24px; font-weight: 800;">
                         </td>
                     </tr>
                     <tr>
@@ -118,8 +123,8 @@ function renderStoreButtonsBlock() {
                                         <p style="margin: 0 0 12px; color: #4b5563; font-size: 15px; line-height: 1.6; text-align: center;">
                                             Baixe o app Teufit:
                                         </p>
-                                        ${renderStoreBadge({ href: config.stores.appStoreUrl, src: 'https://teufit.com.br/img/app-store-badge-pt-br.png', alt: 'Baixar na App Store', width: 120 })}
-                                        ${renderStoreBadge({ href: config.stores.playStoreUrl, src: 'https://teufit.com.br/img/google-play-badge-pt-br.png', alt: 'Disponível no Google Play', width: 135 })}
+                                        ${renderStoreBadge({ href: config.stores.appStoreUrl, src: `${config.web.baseUrl}/img/app-store-badge-pt-br.png`, alt: 'Baixar na App Store', width: 120 })}
+                                        ${renderStoreBadge({ href: config.stores.playStoreUrl, src: `${config.web.baseUrl}/img/google-play-badge-pt-br.png`, alt: 'Disponível no Google Play', width: 135 })}
                                     </td>
                                 </tr>
                             </table>`;
@@ -176,7 +181,7 @@ class EmailHandler {
                     <!-- Header -->
                     <tr>
                         <td style="background: #ffffff; padding: 36px 30px 28px; text-align: center; border-bottom: 1px solid #e2e8f0;">
-                            <img src="https://teufit.com.br/img/teufit-lockup.png" alt="Teufit" width="180" style="display: block; margin: 0 auto; width: 180px; max-width: 60%; height: auto; border: 0; color: #1054B2; font-size: 24px; font-weight: 800; letter-spacing: 0.03em; font-family: 'Nunito Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;">
+                            <img src="${config.web.baseUrl}/img/teufit-lockup.png" alt="Teufit" width="180" style="display: block; margin: 0 auto; width: 180px; max-width: 60%; height: auto; border: 0; color: #1054B2; font-size: 24px; font-weight: 800; letter-spacing: 0.03em; font-family: 'Nunito Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;">
                         </td>
                     </tr>
 
@@ -256,7 +261,7 @@ class EmailHandler {
                     <!-- Header -->
                     <tr>
                         <td style="background: #ffffff; padding: 36px 30px 28px; text-align: center; border-bottom: 1px solid #e2e8f0;">
-                            <img src="https://teufit.com.br/img/teufit-lockup.png" alt="Teufit" width="180" style="display: block; margin: 0 auto; width: 180px; max-width: 60%; height: auto; border: 0; color: #1054B2; font-size: 24px; font-weight: 800; letter-spacing: 0.03em; font-family: 'Nunito Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;">
+                            <img src="${config.web.baseUrl}/img/teufit-lockup.png" alt="Teufit" width="180" style="display: block; margin: 0 auto; width: 180px; max-width: 60%; height: auto; border: 0; color: #1054B2; font-size: 24px; font-weight: 800; letter-spacing: 0.03em; font-family: 'Nunito Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;">
                         </td>
                     </tr>
                     
@@ -383,7 +388,7 @@ class EmailHandler {
                     <!-- Header -->
                     <tr>
                         <td style="background: #ffffff; padding: 36px 30px 28px; text-align: center; border-bottom: 1px solid #e2e8f0;">
-                            <img src="https://teufit.com.br/img/teufit-lockup.png" alt="Teufit" width="180" style="display: block; margin: 0 auto; width: 180px; max-width: 60%; height: auto; border: 0; color: #1054B2; font-size: 24px; font-weight: 800; letter-spacing: 0.03em; font-family: 'Nunito Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;">
+                            <img src="${config.web.baseUrl}/img/teufit-lockup.png" alt="Teufit" width="180" style="display: block; margin: 0 auto; width: 180px; max-width: 60%; height: auto; border: 0; color: #1054B2; font-size: 24px; font-weight: 800; letter-spacing: 0.03em; font-family: 'Nunito Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;">
                         </td>
                     </tr>
 
@@ -457,7 +462,7 @@ ${renderStoreButtonsBlock()}
                     <!-- Header -->
                     <tr>
                         <td style="background: #ffffff; padding: 36px 30px 28px; text-align: center; border-bottom: 1px solid #e2e8f0;">
-                            <img src="https://teufit.com.br/img/teufit-lockup.png" alt="Teufit" width="180" style="display: block; margin: 0 auto; width: 180px; max-width: 60%; height: auto; border: 0; color: #1054B2; font-size: 24px; font-weight: 800; letter-spacing: 0.03em; font-family: 'Nunito Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;">
+                            <img src="${config.web.baseUrl}/img/teufit-lockup.png" alt="Teufit" width="180" style="display: block; margin: 0 auto; width: 180px; max-width: 60%; height: auto; border: 0; color: #1054B2; font-size: 24px; font-weight: 800; letter-spacing: 0.03em; font-family: 'Nunito Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;">
                         </td>
                     </tr>
 
@@ -569,7 +574,7 @@ ${renderStoreButtonsBlock()}
                     <!-- Header -->
                     <tr>
                         <td style="background: #ffffff; padding: 36px 30px 28px; text-align: center; border-bottom: 1px solid #e2e8f0;">
-                            <img src="https://teufit.com.br/img/teufit-lockup.png" alt="Teufit" width="180" style="display: block; margin: 0 auto; width: 180px; max-width: 60%; height: auto; border: 0; color: #1054B2; font-size: 24px; font-weight: 800; letter-spacing: 0.03em; font-family: 'Nunito Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;">
+                            <img src="${config.web.baseUrl}/img/teufit-lockup.png" alt="Teufit" width="180" style="display: block; margin: 0 auto; width: 180px; max-width: 60%; height: auto; border: 0; color: #1054B2; font-size: 24px; font-weight: 800; letter-spacing: 0.03em; font-family: 'Nunito Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;">
                         </td>
                     </tr>
 
@@ -687,7 +692,7 @@ ${renderStoreButtonsBlock()}
                     <!-- Header -->
                     <tr>
                         <td style="background: #ffffff; padding: 36px 30px 28px; text-align: center; border-bottom: 1px solid #e2e8f0;">
-                            <img src="https://teufit.com.br/img/teufit-lockup.png" alt="Teufit" width="180" style="display: block; margin: 0 auto; width: 180px; max-width: 60%; height: auto; border: 0; color: #1054B2; font-size: 24px; font-weight: 800; letter-spacing: 0.03em; font-family: 'Nunito Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;">
+                            <img src="${config.web.baseUrl}/img/teufit-lockup.png" alt="Teufit" width="180" style="display: block; margin: 0 auto; width: 180px; max-width: 60%; height: auto; border: 0; color: #1054B2; font-size: 24px; font-weight: 800; letter-spacing: 0.03em; font-family: 'Nunito Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;">
                         </td>
                     </tr>
 
@@ -815,7 +820,7 @@ ${renderStoreButtonsBlock()}
                     <!-- Header -->
                     <tr>
                         <td style="background: #ffffff; padding: 36px 30px 28px; text-align: center; border-bottom: 1px solid #e2e8f0;">
-                            <img src="https://teufit.com.br/img/teufit-lockup.png" alt="Teufit" width="180" style="display: block; margin: 0 auto; width: 180px; max-width: 60%; height: auto; border: 0; color: #1054B2; font-size: 24px; font-weight: 800; letter-spacing: 0.03em; font-family: 'Nunito Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;">
+                            <img src="${config.web.baseUrl}/img/teufit-lockup.png" alt="Teufit" width="180" style="display: block; margin: 0 auto; width: 180px; max-width: 60%; height: auto; border: 0; color: #1054B2; font-size: 24px; font-weight: 800; letter-spacing: 0.03em; font-family: 'Nunito Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;">
                         </td>
                     </tr>
 
@@ -893,7 +898,7 @@ ${renderStoreButtonsBlock()}
                     <!-- Header -->
                     <tr>
                         <td style="background: #ffffff; padding: 36px 30px 28px; text-align: center; border-bottom: 1px solid #e2e8f0;">
-                            <img src="https://teufit.com.br/img/teufit-lockup.png" alt="Teufit" width="180" style="display: block; margin: 0 auto; width: 180px; max-width: 60%; height: auto; border: 0; color: #1054B2; font-size: 24px; font-weight: 800; letter-spacing: 0.03em; font-family: 'Nunito Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;">
+                            <img src="${config.web.baseUrl}/img/teufit-lockup.png" alt="Teufit" width="180" style="display: block; margin: 0 auto; width: 180px; max-width: 60%; height: auto; border: 0; color: #1054B2; font-size: 24px; font-weight: 800; letter-spacing: 0.03em; font-family: 'Nunito Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;">
                         </td>
                     </tr>
 
@@ -978,7 +983,7 @@ ${renderStoreButtonsBlock()}
                     <!-- Header -->
                     <tr>
                         <td style="background: #ffffff; padding: 36px 30px 28px; text-align: center; border-bottom: 1px solid #e2e8f0;">
-                            <img src="https://teufit.com.br/img/teufit-lockup.png" alt="Teufit" width="180" style="display: block; margin: 0 auto; width: 180px; max-width: 60%; height: auto; border: 0; color: #1054B2; font-size: 24px; font-weight: 800; letter-spacing: 0.03em; font-family: 'Nunito Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;">
+                            <img src="${config.web.baseUrl}/img/teufit-lockup.png" alt="Teufit" width="180" style="display: block; margin: 0 auto; width: 180px; max-width: 60%; height: auto; border: 0; color: #1054B2; font-size: 24px; font-weight: 800; letter-spacing: 0.03em; font-family: 'Nunito Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;">
                         </td>
                     </tr>
 
@@ -1101,7 +1106,7 @@ ${renderStoreButtonsBlock()}
                     <!-- Header -->
                     <tr>
                         <td style="background: #ffffff; padding: 36px 30px 28px; text-align: center; border-bottom: 1px solid #e2e8f0;">
-                            <img src="https://teufit.com.br/img/teufit-lockup.png" alt="Teufit" width="180" style="display: block; margin: 0 auto; width: 180px; max-width: 60%; height: auto; border: 0; color: #1054B2; font-size: 24px; font-weight: 800; letter-spacing: 0.03em; font-family: 'Nunito Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;">
+                            <img src="${config.web.baseUrl}/img/teufit-lockup.png" alt="Teufit" width="180" style="display: block; margin: 0 auto; width: 180px; max-width: 60%; height: auto; border: 0; color: #1054B2; font-size: 24px; font-weight: 800; letter-spacing: 0.03em; font-family: 'Nunito Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;">
                         </td>
                     </tr>
 
@@ -1191,7 +1196,7 @@ ${renderStoreButtonsBlock()}
                     <!-- Header -->
                     <tr>
                         <td style="background: #ffffff; padding: 36px 30px 28px; text-align: center; border-bottom: 1px solid #e2e8f0;">
-                            <img src="https://teufit.com.br/img/teufit-lockup.png" alt="Teufit" width="180" style="display: block; margin: 0 auto; width: 180px; max-width: 60%; height: auto; border: 0; color: #1054B2; font-size: 24px; font-weight: 800; letter-spacing: 0.03em; font-family: 'Nunito Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;">
+                            <img src="${config.web.baseUrl}/img/teufit-lockup.png" alt="Teufit" width="180" style="display: block; margin: 0 auto; width: 180px; max-width: 60%; height: auto; border: 0; color: #1054B2; font-size: 24px; font-weight: 800; letter-spacing: 0.03em; font-family: 'Nunito Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;">
                         </td>
                     </tr>
 
@@ -1264,9 +1269,9 @@ ${renderStoreButtonsBlock()}
     }
 
     /**
-     * Tells a student that their trainer asked for a feedback, answered in the mobile app within the window.
+     * Tells a student that their trainer asked for a feedback, answered in the mobile app within the response window of the trainer (the default one when the payload has none).
      */
-    sendStudentFeedbackRequestEmail({to, studentName: rawStudentName, trainerName: rawTrainerName}) {
+    sendStudentFeedbackRequestEmail({to, studentName: rawStudentName, trainerName: rawTrainerName, responseWindowDays = RESPONSE_WINDOW_DAYS}) {
         const trainerName = sanitizeSubjectText(rawTrainerName);
         const studentName = sanitizeSubjectText(rawStudentName);
         const trainerLabel = trainerName ? escapeHtml(trainerName) : 'Seu treinador';
@@ -1275,7 +1280,7 @@ ${renderStoreButtonsBlock()}
             heading: studentName ? `${escapeHtml(studentName)}, conte como está seu processo` : 'Conte como está seu processo',
             paragraphs: [
                 `${trainerLabel} quer saber como foram seus últimos dias. São poucas perguntas e leva só alguns minutos.`,
-                `Responda pelo app Teufit em até <strong>${RESPONSE_WINDOW_DAYS} dias</strong>.`,
+                `Responda pelo app Teufit em até <strong>${formatDayCount(responseWindowDays)}</strong>.`,
             ],
         });
         const subject = trainerName ? `[Teufit] ${trainerName} pediu seu feedback` : '[Teufit] Seu treinador pediu seu feedback';

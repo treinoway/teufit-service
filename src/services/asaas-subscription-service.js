@@ -115,7 +115,7 @@ export async function createCheckout(prisma, asaasConfig, httpClient, { trainerI
     value: price,
     nextDueDate,
     cycle: ASAAS_CYCLES.MONTHLY,
-    description: `Treinoway ${tier} — Mensal`,
+    description: `Teufit ${tier} — Mensal`,
     externalReference,
   });
 

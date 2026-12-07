@@ -222,3 +222,10 @@ describe('buildSystemPrompt', () => {
     expect(STATIC_SYSTEM_PROMPT).toContain('anamnese')
   })
 })
+
+describe('STATIC_SYSTEM_PROMPT branding', () => {
+  it('should name the product Teufit and never the legacy Treinoway brand', () => {
+    expect(STATIC_SYSTEM_PROMPT).toContain('Teufit')
+    expect(STATIC_SYSTEM_PROMPT).not.toMatch(/treinoway/i)
+  })
+})

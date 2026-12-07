@@ -2,10 +2,27 @@ import { describe, it, expect, vi } from 'vitest';
 import {
   DAY_MS,
   WEEKDAY_TO_INT,
+  ceilToUtcDay,
   countWeekdayOccurrences,
   computeExpectedSessions,
   computeStudentMonthlyAdherence,
 } from '../../src/helpers/adherence-helpers.js';
+
+// ─── ceilToUtcDay ──────────────────────────────────────────────────────────────
+
+describe('ceilToUtcDay', () => {
+  it('rounds a mid-day instant up to the next UTC midnight', () => {
+    expect(ceilToUtcDay(new Date('2026-12-01T12:31:00Z'))).toEqual(new Date('2026-12-02T00:00:00Z'));
+  });
+
+  it('keeps an instant already at UTC midnight unchanged', () => {
+    expect(ceilToUtcDay(new Date('2026-12-01T00:00:00Z'))).toEqual(new Date('2026-12-01T00:00:00Z'));
+  });
+
+  it('rolls over month and year boundaries', () => {
+    expect(ceilToUtcDay(new Date('2026-12-31T23:59:59.999Z'))).toEqual(new Date('2027-01-01T00:00:00Z'));
+  });
+});
 
 // ─── countWeekdayOccurrences ──────────────────────────────────────────────────
 
@@ -494,6 +511,47 @@ describe('computeStudentMonthlyAdherence', () => {
             lt: new Date(Date.UTC(2026, 4, 1)),  // May 1 = nextMonthStart (not May 15)
           },
         }),
+      }),
+    );
+  });
+
+  it('bounds the protocol startDate filter at the next UTC midnight so a protocol starting today is included', async () => {
+    // why: startDate is @db.Date; Prisma truncates the filter to a date, so `lt: now` dropped protocols starting today.
+    const now = new Date('2026-12-01T12:31:00Z');
+    const prisma = makePrisma({ protocols: [], completedCount: 0 });
+
+    await computeStudentMonthlyAdherence({ prisma, studentId: STUDENT_ID, year: 2026, month: 11, now });
+
+    expect(prisma.trainingProtocol.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ startDate: { lt: new Date('2026-12-02T00:00:00Z') } }),
+      }),
+    );
+  });
+
+  it('counts the expected session when the protocol starts today on the 1st of the month', async () => {
+    const tuesdayFirstOfMonth = new Date('2026-12-01T12:31:00Z');
+    const prisma = makePrisma({
+      protocols: [{ startDate: new Date('2026-12-01T00:00:00Z'), expirationDate: null, trainings: [{ weekDay: 'tuesday' }] }],
+      completedCount: 1,
+    });
+
+    const result = await computeStudentMonthlyAdherence({
+      prisma, studentId: STUDENT_ID, year: 2026, month: 11, now: tuesdayFirstOfMonth,
+    });
+
+    expect(result).toMatchObject({ adherence: 100, completed: 1, expected: 1 });
+  });
+
+  it('keeps nextMonthStart as the protocol startDate bound for a fully past month', async () => {
+    const now = new Date('2026-12-01T12:31:00Z');
+    const prisma = makePrisma({ protocols: [], completedCount: 0 });
+
+    await computeStudentMonthlyAdherence({ prisma, studentId: STUDENT_ID, year: 2026, month: 10, now });
+
+    expect(prisma.trainingProtocol.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ startDate: { lt: new Date('2026-12-01T00:00:00Z') } }),
       }),
     );
   });

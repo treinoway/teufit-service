@@ -22,6 +22,15 @@ import {
   getChallengeRankingForStudent,
 } from '../../src/services/challenge-ranking-service.js';
 
+// Stand-in for s3BucketHandler.resolveUrl: null stays null, a full URL passes through, an S3 key becomes a signed URL
+async function fakeResolveUrl(storedValue) {
+  if (!storedValue) return null;
+  if (storedValue.startsWith('http://') || storedValue.startsWith('https://')) return storedValue;
+  return `https://signed.example/${storedValue}?sig=test`;
+}
+
+const s3BucketHandler = { resolveUrl: vi.fn(fakeResolveUrl) };
+
 const TRAINER_ID = 'trainer-record-uuid';
 const TRAINER_USER_ID = 'trainer-user-uuid';
 const STUDENT_ID_1 = 'student-uuid-1';
@@ -160,6 +169,7 @@ describe('challenge-ranking-service', () => {
 
       const entries = await getChallengeRankingForTrainer({
         prisma: mockPrisma,
+        s3BucketHandler,
         trainerUserId: TRAINER_USER_ID,
         challengeId: CHALLENGE_ID,
       });
@@ -186,6 +196,7 @@ describe('challenge-ranking-service', () => {
 
       const entries = await getChallengeRankingForTrainer({
         prisma: mockPrisma,
+        s3BucketHandler,
         trainerUserId: TRAINER_USER_ID,
         challengeId: CHALLENGE_ID,
       });
@@ -200,6 +211,7 @@ describe('challenge-ranking-service', () => {
 
       const entries = await getChallengeRankingForTrainer({
         prisma: mockPrisma,
+        s3BucketHandler,
         trainerUserId: TRAINER_USER_ID,
         challengeId: CHALLENGE_ID,
         now: NOW,
@@ -224,6 +236,7 @@ describe('challenge-ranking-service', () => {
 
       const [entry] = await getChallengeRankingForTrainer({
         prisma: mockPrisma,
+        s3BucketHandler,
         trainerUserId: TRAINER_USER_ID,
         challengeId: CHALLENGE_ID,
         now: NOW,
@@ -238,6 +251,7 @@ describe('challenge-ranking-service', () => {
       await expect(
         getChallengeRankingForTrainer({
           prisma: mockPrisma,
+          s3BucketHandler,
           trainerUserId: TRAINER_USER_ID,
           challengeId: CHALLENGE_ID,
         }),
@@ -253,6 +267,7 @@ describe('challenge-ranking-service', () => {
       await expect(
         getChallengeRankingForTrainer({
           prisma: mockPrisma,
+          s3BucketHandler,
           trainerUserId: TRAINER_USER_ID,
           challengeId: CHALLENGE_ID,
         }),
@@ -288,6 +303,7 @@ describe('challenge-ranking-service', () => {
 
       const result = await getChallengeRankingForStudent({
         prisma: mockPrisma,
+        s3BucketHandler,
         studentId: STUDENT_ID_1,
         challengeId: CHALLENGE_ID,
       });
@@ -323,6 +339,7 @@ describe('challenge-ranking-service', () => {
 
       const result = await getChallengeRankingForStudent({
         prisma: mockPrisma,
+        s3BucketHandler,
         studentId: STUDENT_ID_1,
         challengeId: CHALLENGE_ID,
       });
@@ -350,6 +367,7 @@ describe('challenge-ranking-service', () => {
 
       const result = await getChallengeRankingForStudent({
         prisma: mockPrisma,
+        s3BucketHandler,
         studentId: STUDENT_ID_1,
         challengeId: CHALLENGE_ID,
       });
@@ -365,6 +383,7 @@ describe('challenge-ranking-service', () => {
 
       const result = await getChallengeRankingForStudent({
         prisma: mockPrisma,
+        s3BucketHandler,
         studentId: STUDENT_ID_1,
         challengeId: CHALLENGE_ID,
       });
@@ -379,7 +398,7 @@ describe('challenge-ranking-service', () => {
       arrangeWeeklyPointsScenario();
       const read = (overrides, studentId = ALICE) => {
         mockPrisma.challenge.findUnique.mockResolvedValue(makeChallengeRecord({ format: ChallengeFormat.WEEKS, visibility: ChallengeVisibility.FULL, ...overrides }));
-        return getChallengeRankingForStudent({ prisma: mockPrisma, studentId, challengeId: CHALLENGE_ID, now: NOW });
+        return getChallengeRankingForStudent({ prisma: mockPrisma, s3BucketHandler, studentId, challengeId: CHALLENGE_ID, now: NOW });
       };
 
       const full = await read({});
@@ -418,7 +437,7 @@ describe('challenge-ranking-service', () => {
       arrangeWeeklyPointsScenario();
       mockPrisma.challenge.findUnique.mockResolvedValue(makeChallengeRecord({ format: ChallengeFormat.DATES, anonymousRanking: true }));
 
-      const result = await getChallengeRankingForStudent({ prisma: mockPrisma, studentId: ALICE, challengeId: CHALLENGE_ID, now: NOW });
+      const result = await getChallengeRankingForStudent({ prisma: mockPrisma, s3BucketHandler, studentId: ALICE, challengeId: CHALLENGE_ID, now: NOW });
 
       expect(result.entries.map((entry) => [entry.studentId, entry.firstName])).toEqual([
         [BRUNO, 'Aluno #1'], [CARLA, 'Aluno #2'], [ALICE, 'Alice'], [DUDA, 'Aluno #4'], [EVA, 'Aluno #5'], [FABIO, 'Aluno #6'],
@@ -433,6 +452,7 @@ describe('challenge-ranking-service', () => {
       await expect(
         getChallengeRankingForStudent({
           prisma: mockPrisma,
+          s3BucketHandler,
           studentId: STUDENT_ID_1,
           challengeId: CHALLENGE_ID,
         }),

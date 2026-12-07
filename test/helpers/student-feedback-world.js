@@ -41,6 +41,10 @@ export const RELATIONS = Object.freeze({
     trainer: one('trainer', 'trainerId'),
     student: one('user', 'studentId'),
     answers: many('studentFeedbackAnswer', 'requestId'),
+    photos: many('studentFeedbackPhoto', 'requestId'),
+  },
+  studentFeedbackPhoto: {
+    request: one('studentFeedbackRequest', 'requestId'),
   },
   studentFeedbackAnswer: {
     request: one('studentFeedbackRequest', 'requestId'),
@@ -79,6 +83,7 @@ export const RELATIONS = Object.freeze({
 const UNIQUE_KEYS = Object.freeze({
   studentFeedbackConfig: [['trainerId']],
   studentFeedbackAnswer: [['requestId', 'questionId']],
+  studentFeedbackPhoto: [['requestId', 'pose']],
   trainerStudent: [['trainerId', 'studentId']],
 });
 
@@ -497,7 +502,7 @@ export function seedTemplate(world) {
   }
 }
 
-// Seeds the trainer's feedback config; every milestone is on unless overridden
+// Seeds the trainer's feedback config; every milestone is on and the photos are off unless overridden
 export function seedConfig(world, overrides = {}) {
   return world.seed('studentFeedbackConfig', {
     trainerId: TRAINER_ID,
@@ -508,11 +513,12 @@ export function seedConfig(world, overrides = {}) {
     d21: true,
     d30: true,
     recurring: true,
+    photosEnabled: false,
     ...overrides,
   });
 }
 
-// Seeds a feedback request; pending, without meal plan and expiring three days after sentAt unless overridden
+// Seeds a feedback request; pending, without meal plan, not asking for photos and expiring three days after sentAt unless overridden
 export function seedRequest(world, { sentAt, ...overrides }) {
   return world.seed('studentFeedbackRequest', {
     trainerId: TRAINER_ID,
@@ -521,6 +527,7 @@ export function seedRequest(world, { sentAt, ...overrides }) {
     milestone: 'D7',
     status: 'pending',
     hasMealPlan: false,
+    requestsPhotos: false,
     sentAt,
     expiresAt: new Date(sentAt.getTime() + 3 * DAY_MS),
     reminderSentAt: null,

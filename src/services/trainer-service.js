@@ -10,7 +10,7 @@ import {
   maybeMarkFirstStudentLinked,
 } from './trainer-onboarding-service.js';
 import { markBriefingDirty } from './briefing-service.js';
-import { computeExpectedSessions } from '../helpers/adherence-helpers.js';
+import { ceilToUtcDay, computeExpectedSessions } from '../helpers/adherence-helpers.js';
 import { assertStudentCap } from './platform-plan-service.js';
 import { joinAllModeChallenges } from './challenge-participant-sync.js';
 import { TrainingStatus } from '../constants/training.js';
@@ -367,7 +367,7 @@ export function computeStudentBlockers({ hasActiveProtocol, subscriptions, overd
  *   6) subscriptionPayment.findMany — overdue pending payments for this roster's ACTIVE subscriptions (skipped if there are none)
  * 2-5 run batched via Promise.all; 6 depends on the subscription ids from 5.
  *
- * Why #4 can't reuse #2: #2 filters `startDate: { lt: now }` because it feeds
+ * Why #4 can't reuse #2: #2 filters `startDate: { lt: ceilToUtcDay(now) }` because it feeds
  * the adherence *expected sessions* window, which must exclude protocols
  * that haven't started yet. But a protocol starting tomorrow is still "the
  * trainer did the work" — reusing #2 would falsely mark that student
@@ -416,7 +416,7 @@ export async function listStudents({ trainerId }) {
         assigneeId: { in: studentIds },
         status: 'active',
         deletedAt: null,
-        startDate: { lt: now },
+        startDate: { lt: ceilToUtcDay(now) },
         OR: [
           { expirationDate: null },
           { expirationDate: { gte: monthStart } },

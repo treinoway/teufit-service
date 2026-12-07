@@ -20,6 +20,7 @@ vi.mock('../../src/db.js', () => ({
     anamnesisResponse: { deleteMany: vi.fn() },
     studentAnamnesis: { deleteMany: vi.fn() },
     studentFeedbackRequest: { deleteMany: vi.fn() },
+    studentFeedbackPhoto: { findMany: vi.fn() },
     aiConversation: { deleteMany: vi.fn() },
     pointTransaction: { deleteMany: vi.fn() },
     pointBalance: { deleteMany: vi.fn() },
@@ -56,6 +57,7 @@ describe('account-deletion-service', () => {
       vi.clearAllMocks();
       prisma.$transaction.mockImplementation(async (fn) => fn(prisma));
       s3BucketHandler.deleteFile.mockResolvedValue(undefined);
+      prisma.studentFeedbackPhoto.findMany.mockResolvedValue([]);
       prisma.trainer.findFirst.mockResolvedValue(null);
       prisma.nutritionist.findFirst.mockResolvedValue(null);
     });

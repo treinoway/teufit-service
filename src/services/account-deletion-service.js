@@ -1,9 +1,43 @@
 import { prisma } from '../db.js';
 import s3BucketHandler from '../config/s3-bucket-handler.js';
 import { isS3Key } from './avatar-service.js';
+import { buildStudentPhotoKeyPrefix } from '../helpers/student-feedback-photo.js';
 import { ForbiddenAppError, NotFoundAppError, ConflictAppError } from '../errors/app-error.js';
 
 const DELETION_TRANSACTION_OPTIONS = { timeout: 30_000, maxWait: 10_000 };
+
+// Storage keys of every feedback photo of the student, read while the requests that own them still exist
+async function findFeedbackPhotoKeys(userId) {
+  const photos = await prisma.studentFeedbackPhoto.findMany({ where: { request: { studentId: userId } }, select: { fileKey: true } });
+  return photos.map((photo) => photo.fileKey);
+}
+
+// Deletes the feedback photo objects of a deleted account in the background; a failure is logged and never stops the others
+function deleteFeedbackPhotoObjects(photoKeys, logger) {
+  for (const key of photoKeys) {
+    s3BucketHandler.deleteFile({ key }).catch((error) => {
+      logger.error({ error }, 'Failed to delete feedback photo of deleted account (non-critical)');
+    });
+  }
+}
+
+// Deletes in the background every object left under the photo folder of a deleted account (never attached, or orphaned by a failed delete); a failure is only logged
+function deleteFeedbackPhotoFolder(userId, logger) {
+  // why: the unit tests of this module replace the storage singleton with a mock that may expose deleteFile only
+  if (typeof s3BucketHandler.deleteByPrefix !== 'function') return;
+
+  const prefix = buildStudentPhotoKeyPrefix(userId);
+  Promise.resolve()
+    .then(() => s3BucketHandler.deleteByPrefix(prefix))
+    .then((outcome) => {
+      if (outcome?.failed) {
+        logger.error({ prefix, deletedCount: outcome.deletedCount }, 'Failed to delete every feedback photo left in storage of deleted account (non-critical)');
+      }
+    })
+    .catch((error) => {
+      logger.error({ error }, 'Failed to delete the feedback photo folder of deleted account (non-critical)');
+    });
+}
 
 export async function deleteOwnAccount(userId, logger = console) {
   const user = await prisma.user.findUnique({
@@ -39,6 +73,8 @@ export async function deleteOwnAccount(userId, logger = console) {
       messageCode: 'account.deletion.professionalUnsupported',
     });
   }
+
+  const feedbackPhotoKeys = await findFeedbackPhotoKeys(userId);
 
   await prisma.$transaction(async (tx) => {
     await tx.account.deleteMany({ where: { userId } });
@@ -114,4 +150,7 @@ export async function deleteOwnAccount(userId, logger = console) {
       logger.error({ error }, 'Failed to delete avatar of deleted account (non-critical)');
     });
   }
+
+  deleteFeedbackPhotoObjects(feedbackPhotoKeys, logger);
+  deleteFeedbackPhotoFolder(userId, logger);
 }
