@@ -50,8 +50,8 @@ describe('BETA tier constants', () => {
     expect(PLAN_PRICES).not.toHaveProperty(BETA_TIER);
   });
 
-  it('should export PURCHASABLE_TIERS as PRO, PLATINUM and DIAMOND only', () => {
-    expect(PURCHASABLE_TIERS).toEqual([PRO, PLATINUM, DIAMOND]);
+  it('should export PURCHASABLE_TIERS as STARTER, PRO, PLATINUM and DIAMOND only', () => {
+    expect(PURCHASABLE_TIERS).toEqual([PLATFORM_PLAN_TIERS.STARTER, PRO, PLATINUM, DIAMOND]);
   });
 
   it('should exclude FREE and BETA from PURCHASABLE_TIERS', () => {

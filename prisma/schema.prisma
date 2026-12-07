@@ -137,40 +137,42 @@ model Trainer {
   updatedAt DateTime? @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt DateTime? @map("deleted_at") @db.Timestamptz(6)
 
-  trainingProtocols          TrainingProtocol[]
-  trainingProtocolTemplates  TrainingProtocolTemplate[]
-  trainingTemplates          TrainingTemplate[]
-  exerciseTemplates          ExerciseTemplate[]
-  advancedTechniques         AdvancedTechnique[]
-  students                   TrainerStudent[]
-  studentInvites             StudentInvite[]
-  anamneses                  Anamnesis[]
-  studentAnamneses           StudentAnamnesis[]
-  branding                   TrainerBranding?
-  gamificationConfig         GamificationConfig?
-  pointTransactions          PointTransaction[]
-  pointBalances              PointBalance[]
-  challenges                 Challenge[]
-  subscriptionPlans          SubscriptionPlan[]
-  studentSubscriptions       StudentSubscription[]
-  briefingSnapshot           TrainerBriefingSnapshot?
-  platformSubscription       PlatformSubscription?
-  aiUsageEvents              AiUsageEvent[]
-  aiTokenUsages              AiTokenUsage[]
-  aiInteractionLogs          AiInteractionLog[]
-  feedbacks                  TrainerFeedback[]
-  consistencyRankingConfig   ConsistencyRankingConfig?
-  consistencyScoringRules    ConsistencyScoringRule[]
-  consistencySeasons         ConsistencySeason[]
-  consistencyWeeklyTargets   ConsistencyWeeklyTarget[]
-  consistencyWeeklyResults   ConsistencyWeeklyResult[]
-  consistencyWeekCloses      ConsistencyWeekClose[]
-  consistencySeasonStandings ConsistencySeasonStanding[]
-  consistencyWeekPauses      ConsistencyWeekPause[]
-  consistencyContactLogs     ConsistencyContactLog[]
-  studentFeedbackConfig      StudentFeedbackConfig?
-  studentFeedbackRequests    StudentFeedbackRequest[]
-  studentFeedbackTemplates   StudentFeedbackTemplate[]
+  trainingProtocols            TrainingProtocol[]
+  trainingProtocolTemplates    TrainingProtocolTemplate[]
+  trainingTemplates            TrainingTemplate[]
+  exerciseTemplates            ExerciseTemplate[]
+  advancedTechniques           AdvancedTechnique[]
+  students                     TrainerStudent[]
+  studentInvites               StudentInvite[]
+  anamneses                    Anamnesis[]
+  studentAnamneses             StudentAnamnesis[]
+  branding                     TrainerBranding?
+  gamificationConfig           GamificationConfig?
+  pointTransactions            PointTransaction[]
+  pointBalances                PointBalance[]
+  challenges                   Challenge[]
+  subscriptionPlans            SubscriptionPlan[]
+  studentSubscriptions         StudentSubscription[]
+  briefingSnapshot             TrainerBriefingSnapshot?
+  platformSubscription         PlatformSubscription?
+  platformBillingNotifications PlatformBillingNotification[]
+  aiUsageEvents                AiUsageEvent[]
+  aiMessageEvents              AiMessageEvent[]
+  aiTokenUsages                AiTokenUsage[]
+  aiInteractionLogs            AiInteractionLog[]
+  feedbacks                    TrainerFeedback[]
+  consistencyRankingConfig     ConsistencyRankingConfig?
+  consistencyScoringRules      ConsistencyScoringRule[]
+  consistencySeasons           ConsistencySeason[]
+  consistencyWeeklyTargets     ConsistencyWeeklyTarget[]
+  consistencyWeeklyResults     ConsistencyWeeklyResult[]
+  consistencyWeekCloses        ConsistencyWeekClose[]
+  consistencySeasonStandings   ConsistencySeasonStanding[]
+  consistencyWeekPauses        ConsistencyWeekPause[]
+  consistencyContactLogs       ConsistencyContactLog[]
+  studentFeedbackConfig        StudentFeedbackConfig?
+  studentFeedbackRequests      StudentFeedbackRequest[]
+  studentFeedbackTemplates     StudentFeedbackTemplate[]
 
   user User @relation(fields: [userId], references: [id], onDelete: Restrict)
 
@@ -1601,6 +1603,7 @@ model TrainerFeedback {
 
 enum PlatformPlanTier {
   FREE
+  STARTER
   PRO
   PLATINUM
   DIAMOND
@@ -1620,6 +1623,11 @@ enum PlatformBillingType {
   BOLETO
 }
 
+enum PlatformBillingCycle {
+  MONTHLY
+  YEARLY
+}
+
 enum PlatformPaymentStatus {
   PENDING
   CONFIRMED
@@ -1629,20 +1637,40 @@ enum PlatformPaymentStatus {
 }
 
 model PlatformSubscription {
-  id                   String                     @id @default(uuid()) @db.Uuid
-  trainerId            String                     @unique @map("trainer_id") @db.Uuid
-  tier                 PlatformPlanTier           @default(FREE)
-  status               PlatformSubscriptionStatus @default(ACTIVE)
-  asaasCustomerId      String?                    @map("asaas_customer_id")
-  asaasSubscriptionId  String?                    @unique @map("asaas_subscription_id")
-  currentPeriodStart   DateTime?                  @map("current_period_start")
-  currentPeriodEnd     DateTime?                  @map("current_period_end")
-  cancelAtPeriodEnd    Boolean                    @default(false) @map("cancel_at_period_end")
-  trialEndsAt          DateTime?                  @map("trial_ends_at")
-  pastDueSince         DateTime?                  @map("past_due_since")
-  checkoutPendingSince DateTime?                  @map("checkout_pending_since")
-  createdAt            DateTime                   @default(now()) @map("created_at")
-  updatedAt            DateTime                   @updatedAt @map("updated_at")
+  id                      String                     @id @default(uuid()) @db.Uuid
+  trainerId               String                     @unique @map("trainer_id") @db.Uuid
+  tier                    PlatformPlanTier           @default(FREE)
+  status                  PlatformSubscriptionStatus @default(ACTIVE)
+  asaasCustomerId         String?                    @map("asaas_customer_id")
+  asaasSubscriptionId     String?                    @unique @map("asaas_subscription_id")
+  currentPeriodStart      DateTime?                  @map("current_period_start")
+  currentPeriodEnd        DateTime?                  @map("current_period_end")
+  cancelAtPeriodEnd       Boolean                    @default(false) @map("cancel_at_period_end")
+  trialEndsAt             DateTime?                  @map("trial_ends_at")
+  pastDueSince            DateTime?                  @map("past_due_since")
+  checkoutPendingSince    DateTime?                  @map("checkout_pending_since")
+  billingCycle            PlatformBillingCycle?      @map("billing_cycle")
+  // What the trainer pays per cycle (list or founder price), stored at checkout and refreshed on every confirmed charge.
+  priceAmount             Decimal?                   @map("price_amount") @db.Decimal(10, 2)
+  // True while the subscription is billed at the founder price.
+  founderPricing          Boolean                    @default(false) @map("founder_pricing")
+  // Until when a former BETA trainer or former founder subscriber may still buy at the founder price.
+  founderEligibleUntil    DateTime?                  @map("founder_eligible_until")
+  // Tier of a change that is not effective yet: an upgrade awaiting its prorated charge or a downgrade awaiting the renewal.
+  pendingTier             PlatformPlanTier?          @map("pending_tier")
+  // Asaas id of the prorated charge of a pending upgrade, kept so the charge can be deleted when the upgrade is cancelled.
+  pendingUpgradePaymentId String?                    @map("pending_upgrade_payment_id")
+  // Tier the plan had before its first paid upgrade of the current period; a refund of any upgrade charge of the period puts the plan back on it.
+  // Internal, never in API responses.
+  upgradedFromTier        PlatformPlanTier?          @map("upgraded_from_tier")
+  // Price per cycle the plan had before that first paid upgrade, restored with the tier. Internal, never in API responses.
+  upgradedFromPrice       Decimal?                   @map("upgraded_from_price") @db.Decimal(10, 2)
+  // Asaas ids of the charges that paid for the upgrades of the current period, while they can still be undone. Internal, never in API responses.
+  upgradePaymentIds       String[]                   @default([]) @map("upgrade_payment_ids")
+  // CPF or CNPJ (digits only) sent to Asaas as the customer's tax id.
+  cpfCnpj                 String?                    @map("cpf_cnpj")
+  createdAt               DateTime                   @default(now()) @map("created_at")
+  updatedAt               DateTime                   @updatedAt @map("updated_at")
 
   trainer  Trainer                       @relation(fields: [trainerId], references: [id], onDelete: Cascade)
   payments PlatformSubscriptionPayment[]
@@ -1660,6 +1688,13 @@ model PlatformSubscriptionPayment {
   status         PlatformPaymentStatus @default(PENDING)
   dueDate        DateTime              @map("due_date") @db.Date
   paidAt         DateTime?             @map("paid_at")
+  invoiceUrl     String?               @map("invoice_url")
+  // Tier the charge paid for, read from its Asaas reference; null for rows stored before it was recorded or without a reference.
+  tier           PlatformPlanTier?
+  // Billing cycle of the subscription when the charge was stored; null for upgrade charges and rows without a tier.
+  billingCycle   PlatformBillingCycle? @map("billing_cycle")
+  // Whether the charge is the prorated one-off charge of an upgrade.
+  isUpgrade      Boolean               @default(false) @map("is_upgrade")
   createdAt      DateTime              @default(now()) @map("created_at")
   updatedAt      DateTime              @updatedAt @map("updated_at")
 
@@ -1668,6 +1703,33 @@ model PlatformSubscriptionPayment {
   @@index([subscriptionId, status])
   @@index([dueDate])
   @@map("platform_subscription_payments")
+}
+
+// One row per billing email already sent to a trainer; the unique key makes the billing job idempotent.
+model PlatformBillingNotification {
+  id        String   @id @default(uuid()) @db.Uuid
+  trainerId String   @map("trainer_id") @db.Uuid
+  event     String
+  reference String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  trainer Trainer @relation(fields: [trainerId], references: [id], onDelete: Cascade)
+
+  @@unique([trainerId, event, reference])
+  @@map("platform_billing_notifications")
+}
+
+// One iArnold message a trainer sent (the entry of a chat turn), recorded whatever the turn ends with; feeds the daily cap of the
+// free trial and the message limit of the money-back guarantee.
+model AiMessageEvent {
+  id        String   @id @default(uuid()) @db.Uuid
+  trainerId String   @map("trainer_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  trainer Trainer @relation(fields: [trainerId], references: [id], onDelete: Cascade)
+
+  @@index([trainerId, createdAt])
+  @@map("ai_message_events")
 }
 
 model AiUsageEvent {
@@ -1741,20 +1803,20 @@ model TrainerInvite {
 // created by hand in the migration SQL (Prisma cannot express it) — do not
 // drop it when regenerating migrations.
 model StudentInvite {
-  id         String    @id @default(uuid()) @db.Uuid
-  trainerId  String    @map("trainer_id") @db.Uuid
-  email      String    @db.Text // normalized lowercase
-  status     String    @default("pending") @db.Text // pending|accepted|revoked|expired|declined
-  studentId  String?   @map("student_id") @db.Uuid
-  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
-  acceptedAt DateTime? @map("accepted_at") @db.Timestamptz(6)
-  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
-  lastSentAt DateTime  @default(now()) @map("last_sent_at") @db.Timestamptz(6)
-  sendCount  Int       @default(1) @map("send_count")
-  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt  DateTime? @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id              String    @id @default(uuid()) @db.Uuid
+  trainerId       String    @map("trainer_id") @db.Uuid
+  email           String    @db.Text // normalized lowercase
+  status          String    @default("pending") @db.Text // pending|accepted|revoked|expired|declined
+  studentId       String?   @map("student_id") @db.Uuid
+  expiresAt       DateTime  @map("expires_at") @db.Timestamptz(6)
+  acceptedAt      DateTime? @map("accepted_at") @db.Timestamptz(6)
+  revokedAt       DateTime? @map("revoked_at") @db.Timestamptz(6)
+  lastSentAt      DateTime  @default(now()) @map("last_sent_at") @db.Timestamptz(6)
+  sendCount       Int       @default(1) @map("send_count")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime? @updatedAt @map("updated_at") @db.Timestamptz(6)
   // true when the email already had an account at invite time: the student answers in the app, never auto-accepted
-  requiresConsent Boolean @default(false) @map("requires_consent")
+  requiresConsent Boolean   @default(false) @map("requires_consent")
 
   trainer Trainer @relation(fields: [trainerId], references: [id], onDelete: Cascade)
   student User?   @relation(fields: [studentId], references: [id], onDelete: SetNull)

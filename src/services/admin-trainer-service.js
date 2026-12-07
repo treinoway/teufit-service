@@ -1,5 +1,6 @@
 import { ConflictAppError, NotFoundAppError } from '../errors/app-error.js';
 import {
+  NO_UPGRADE_TO_UNDO,
   PLAN_LIMITS,
   PLATFORM_PLAN_ERRORS,
   PLATFORM_PLAN_TIERS,
@@ -9,6 +10,7 @@ import {
 import { ADMIN_ACCOUNT_TYPE, ADMIN_INVITE_STATUS } from '../constants/admin-trainer-list.js';
 import { InviteStatus } from '../constants/trainer-invite.js';
 import { Roles } from '../constants/roles.js';
+import { isBillingEnabled } from '../helpers/platform-billing.js';
 import {
   getTrainerPlan,
   enforceStudentCapAfterDowngrade,
@@ -281,12 +283,25 @@ export async function listTrainers(
   return { items: await attachInviteState(prisma, baseItems), total, page, pageSize };
 }
 
-// Persists the admin-chosen tier without touching Asaas, creating the row when missing.
+// Row data that forgets a paid upgrade on an admin grant; nothing with platform billing off, where the update keeps the shape it always had.
+function upgradeMemoryReset() {
+  return isBillingEnabled() ? NO_UPGRADE_TO_UNDO : {};
+}
+
+// Persists the admin-chosen tier without touching Asaas, creating the row when missing; a pending change or scheduled cancellation is dropped.
 function upsertTier(prisma, trainerId, tier) {
   return prisma.platformSubscription.upsert({
     where: { trainerId },
     create: { trainerId, tier, status: PLATFORM_SUBSCRIPTION_STATUSES.ACTIVE },
-    update: { tier, status: PLATFORM_SUBSCRIPTION_STATUSES.ACTIVE, pastDueSince: null },
+    update: {
+      tier,
+      status: PLATFORM_SUBSCRIPTION_STATUSES.ACTIVE,
+      pastDueSince: null,
+      pendingTier: null,
+      pendingUpgradePaymentId: null,
+      cancelAtPeriodEnd: false,
+      ...upgradeMemoryReset(),
+    },
   });
 }
 

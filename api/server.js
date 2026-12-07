@@ -80,6 +80,7 @@ import { startBriefingCron } from '../src/jobs/briefing-cron.js';
 import { startSubscriptionCycleCron } from '../src/jobs/subscription-cycle-cron.js';
 import { startConsistencyCloseCron } from '../src/jobs/consistency-close-cron.js';
 import { startStudentFeedbackCron } from '../src/jobs/student-feedback-cron.js';
+import { startPlatformBillingCron } from '../src/jobs/platform-billing-cron.js';
 import { authenticate } from './hooks/auth-hook.js';
 import { languageOnRequestHook, applyLabelsPreSerializationHook } from './hooks/i18n-hook.js';
 import { createSignedFileHook } from './hooks/signed-file-hook.js';
@@ -502,6 +503,15 @@ export async function buildServer(options = {}) {
   if (studentFeedbackCronEnabled) {
     startStudentFeedbackCron(prisma, fastify.log, emailHandler);
     fastify.log.info('[cron:student-feedback] every-15-minutes UTC tick scheduled');
+  }
+
+  // why: the platform-billing job only runs in production while PLATFORM_BILLING_ENABLED is on; ENABLE_PLATFORM_BILLING_CRON forces it elsewhere.
+  const platformBillingCronEnabled =
+    (process.env.NODE_ENV === 'production' && config.platformBilling.enabled) ||
+    parseBool(process.env.ENABLE_PLATFORM_BILLING_CRON, false);
+  if (platformBillingCronEnabled) {
+    startPlatformBillingCron(prisma, fastify.log, { asaasConfig: config.asaas, httpClient: fetch, emailHandler });
+    fastify.log.info('[cron:platform-billing] hourly UTC tick scheduled');
   }
 
   return fastify;

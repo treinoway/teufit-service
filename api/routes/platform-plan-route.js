@@ -1,21 +1,33 @@
 import { Roles } from '../../src/constants/roles.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
 import { prisma } from '../../src/db.js';
-import { AppError } from '../../src/errors/app-error.js';
-import { getTrainerPlan } from '../../src/services/platform-plan-service.js';
+import { AppError, NotFoundAppError } from '../../src/errors/app-error.js';
+import {
+  aiUsagePeriodFilter,
+  buildTrainerPlanBillingFields,
+  getPlanCatalog,
+  getTrainerPlan,
+  listPlatformPayments,
+  setActiveStudents,
+} from '../../src/services/platform-plan-service.js';
+import { isBillingEnabled } from '../../src/helpers/platform-billing.js';
 import {
   createCheckout,
   cancelAtPeriodEnd,
   changeTier,
 } from '../../src/services/asaas-subscription-service.js';
+import { previewBillingTierChange } from '../../src/services/platform-checkout-service.js';
 import {
   getPlatformPlanSchema,
   checkoutSchema,
   cancelPlanSchema,
   changePlanSchema,
+  previewPlanChangeSchema,
+  getPlanCatalogSchema,
+  listPlanPaymentsSchema,
+  setActiveStudentsSchema,
 } from '../schemas/platform-plan-route.schema.js';
 import config from '../../config/index.js';
-import { getBillingMonth } from '../../src/constants/platform-plan.js';
 
 // Whether the request declares no body at all (explicit zero length, or no length and no chunked encoding).
 function hasNoBody(headers) {
@@ -30,7 +42,15 @@ async function ignoreEmptyJsonContentType(request) {
   if (hasNoBody(request.headers)) delete request.headers['content-type'];
 }
 
+// Answers 404 for the billing-only routes while platform billing is off, as if they did not exist yet.
+async function requireBillingEnabled() {
+  if (!isBillingEnabled()) throw new NotFoundAppError({ message: 'Platform billing is not available.' });
+}
+
 export async function platformPlanRoutes(fastify) {
+  const trainerOnly = [authenticate, requireRole(Roles.TRAINER)];
+  const billingOnly = [...trainerOnly, requireBillingEnabled];
+
   // ─── GET /trainer/platform-plan ─────────────────────────────────────────────
 
   fastify.get(
@@ -43,24 +63,26 @@ export async function platformPlanRoutes(fastify) {
       const trainer = await resolveTrainer(prisma, request.user.id);
       const { tier, status, limits, subscription } = await getTrainerPlan(prisma, trainer.id);
 
-      const billingMonth = getBillingMonth();
-
-      const [activeStudentCount, aiUsageByStudent] = await Promise.all([
+      const [activeStudentCount, blockedStudentCount, aiUsageByStudent] = await Promise.all([
         prisma.trainerStudent.count({ where: { trainerId: trainer.id, activeOnPlan: true } }),
+        prisma.trainerStudent.count({ where: { trainerId: trainer.id, activeOnPlan: false } }),
         prisma.aiUsageEvent.groupBy({
           by: ['studentId'],
-          where: { trainerId: trainer.id, billingMonth },
+          where: { trainerId: trainer.id, ...aiUsagePeriodFilter(status) },
           _count: { _all: true },
         }),
       ]);
 
       const totalAiActions = aiUsageByStudent.reduce((sum, row) => sum + row._count._all, 0);
+      const billingFields = await buildTrainerPlanBillingFields(prisma, subscription);
 
       return reply.send({
         tier,
         status,
+        currentPeriodStart: subscription?.currentPeriodStart ?? null,
         currentPeriodEnd: subscription?.currentPeriodEnd ?? null,
         cancelAtPeriodEnd: subscription?.cancelAtPeriodEnd ?? false,
+        ...billingFields,
         limits: {
           studentCap: limits.studentCap === Infinity ? null : limits.studentCap,
           aiActionsPerStudent: limits.aiActionsPerStudent === Infinity ? null : limits.aiActionsPerStudent,
@@ -80,6 +102,7 @@ export async function platformPlanRoutes(fastify) {
           },
           students: {
             active: activeStudentCount,
+            blocked: blockedStudentCount,
             cap: limits.studentCap === Infinity ? null : limits.studentCap,
           },
         },
@@ -98,13 +121,13 @@ export async function platformPlanRoutes(fastify) {
     },
     async (request, reply) => {
       const trainer = await resolveTrainer(prisma, request.user.id);
-      const { tier, billingType } = request.body;
+      const { tier, billingType, billingCycle, cpfCnpj } = request.body;
 
       const result = await createCheckout(
         prisma,
         config.asaas,
         fetch,
-        { trainerId: trainer.id, tier, billingType },
+        { trainerId: trainer.id, tier, billingType, billingCycle, cpfCnpj },
       );
 
       return reply.send(result);
@@ -124,7 +147,7 @@ export async function platformPlanRoutes(fastify) {
     async (request, reply) => {
       const trainer = await resolveTrainer(prisma, request.user.id);
 
-      const result = await cancelAtPeriodEnd(prisma, config.asaas, fetch, trainer.id);
+      const result = await cancelAtPeriodEnd(prisma, config.asaas, fetch, trainer.id, request.log);
 
       return reply.send(result);
     },
@@ -146,6 +169,46 @@ export async function platformPlanRoutes(fastify) {
       const result = await changeTier(prisma, config.asaas, fetch, trainer.id, tier);
 
       return reply.send(result);
+    },
+  );
+
+  fastify.get(
+    '/trainer/platform-plan/change/preview',
+    { preHandler: billingOnly, schema: previewPlanChangeSchema },
+    async (request, reply) => {
+      const trainer = await resolveTrainer(prisma, request.user.id);
+      return reply.send(await previewBillingTierChange(prisma, trainer.id, request.query.tier));
+    },
+  );
+
+  fastify.get(
+    '/trainer/platform-plan/catalog',
+    { preHandler: billingOnly, schema: getPlanCatalogSchema },
+    async (request, reply) => {
+      const trainer = await resolveTrainer(prisma, request.user.id);
+      return reply.send(await getPlanCatalog(prisma, trainer.id));
+    },
+  );
+
+  fastify.get(
+    '/trainer/platform-plan/payments',
+    { preHandler: billingOnly, schema: listPlanPaymentsSchema },
+    async (request, reply) => {
+      const trainer = await resolveTrainer(prisma, request.user.id);
+      return reply.send(await listPlatformPayments(prisma, trainer.id));
+    },
+  );
+
+  fastify.put(
+    '/trainer/platform-plan/active-students',
+    {
+      preHandler: billingOnly,
+      schema: setActiveStudentsSchema,
+      config: { rateLimit: config.rateLimit.platformPlan.activeStudents },
+    },
+    async (request, reply) => {
+      const trainer = await resolveTrainer(prisma, request.user.id);
+      return reply.send(await setActiveStudents(prisma, trainer.id, request.body.studentIds));
     },
   );
 }

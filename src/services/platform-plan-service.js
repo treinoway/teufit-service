@@ -1,18 +1,87 @@
-import { AppError } from '../errors/app-error.js';
+import { AppError, ValidationAppError } from '../errors/app-error.js';
 import {
+  ASAAS_CYCLES,
+  ASAAS_PAYMENT_STATUSES,
+  GUARANTEE_DAYS,
+  GUARANTEE_MAX_AI_ACTIONS,
+  GUARANTEE_MAX_AI_MESSAGES,
+  GUARANTEE_REASONS,
   PLAN_LIMITS,
   PLATFORM_PLAN_ERRORS,
+  PLATFORM_PLAN_TIERS,
   PAST_DUE_GRACE_DAYS,
   PLATFORM_SUBSCRIPTION_STATUSES,
+  PURCHASABLE_TIERS,
   ASAAS_UNLINK_DATA,
+  NO_UPGRADE_TO_UNDO,
+  TRIAL_AI_ACTIONS_PER_STUDENT,
+  TRIAL_AI_ACTIONS_TRAINER_CAP,
+  TRIAL_AI_MESSAGES_PER_DAY,
   isPurchasableTier,
   getBillingMonth,
 } from '../constants/platform-plan.js';
+import {
+  getBillingSettings,
+  getPlanPrice,
+  isBillingEnabled,
+  nextFounderEligibleUntil,
+  resolveFounderState,
+} from '../helpers/platform-billing.js';
+import { BUSINESS_TIMEZONE } from '../constants/subscription.js';
+import { civilDateInTimeZone, formatDateOnly, zonedWallClockToInstant } from '../helpers/date-helpers.js';
 import { assertEmailVerified } from './email-verified-guard.js';
 
 const FREE_TIER = 'FREE';
 const FREE_LIMITS = PLAN_LIMITS.FREE;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+// Row data that forgets the Asaas subscription and its billing terms once a plan stops being billed.
+const RELEASED_ASAAS_LINK = Object.freeze({
+  asaasSubscriptionId: null,
+  checkoutPendingSince: null,
+  billingCycle: null,
+  priceAmount: null,
+  founderPricing: false,
+});
+
+// Keeps the students who trained most recently; the ones who never trained come last, newest link first.
+const MOST_RECENTLY_ACTIVE_FIRST = Object.freeze([
+  { lastWorkoutAt: { sort: 'desc', nulls: 'last' } },
+  { createdAt: 'desc' },
+]);
+
+// iArnold allowance that replaces the tier's own while the trainer is on the free trial.
+const TRIAL_AI_LIMITS = Object.freeze({
+  aiActionsPerStudent: TRIAL_AI_ACTIONS_PER_STUDENT,
+  aiActionsTrainerCap: TRIAL_AI_ACTIONS_TRAINER_CAP,
+});
+
+// Whether the subscription status is the free trial.
+function isTrialing(status) {
+  return status === PLATFORM_SUBSCRIPTION_STATUSES.TRIALING;
+}
+
+// Limits the subscription grants: the tier's own, with the smaller iArnold allowance while on the free trial.
+function resolveEffectiveLimits(subscription) {
+  const tierLimits = PLAN_LIMITS[subscription.tier] ?? FREE_LIMITS;
+  return isTrialing(subscription.status) ? { ...tierLimits, ...TRIAL_AI_LIMITS } : tierLimits;
+}
+
+// Period filter of the AI usage that counts against the caps: the whole trial while TRIALING, else the current billing month.
+export function aiUsagePeriodFilter(status) {
+  // why: a trial can cross a month boundary, and a monthly reset would hand a second allowance to a free account.
+  return isTrialing(status) ? {} : { billingMonth: getBillingMonth() };
+}
+
+// Turns the unlimited marker of a plan limit into the null the API answers.
+function finiteOrNull(value) {
+  return value === Infinity ? null : value;
+}
+
+// Serializes an instant as an ISO string, keeping null.
+function toIsoOrNull(date) {
+  return date ? new Date(date).toISOString() : null;
+}
 
 function throwPlanError(errorDef, details) {
   throw new AppError({
@@ -77,9 +146,9 @@ export async function getTrainerPlan(prisma, trainerId) {
     };
   }
 
-  // Past-due grace check: if status=PAST_DUE and grace period has expired,
-  // downgrade to FREE without triggering another getTrainerPlan call.
+  // why: with platform billing on, the billing job owns the past-due downgrade (it also emails, deletes the Asaas subscription and starts the founder countdown).
   if (
+    !isBillingEnabled() &&
     subscription.status === PLATFORM_SUBSCRIPTION_STATUSES.PAST_DUE &&
     subscription.pastDueSince !== null
   ) {
@@ -89,12 +158,10 @@ export async function getTrainerPlan(prisma, trainerId) {
     }
   }
 
-  const limits = PLAN_LIMITS[subscription.tier] ?? FREE_LIMITS;
-
   return {
     tier: subscription.tier,
     status: subscription.status,
-    limits,
+    limits: resolveEffectiveLimits(subscription),
     subscription,
   };
 }
@@ -138,19 +205,42 @@ async function assertTrainerEmailVerified(prisma, trainerId) {
   await assertEmailVerified(prisma, trainer?.userId);
 }
 
-// Throws unless the trainer may run an AI action now: plan and usage caps first, then a verified email.
-export async function assertCanUseAi(prisma, trainerId, studentId = null) {
-  const { limits } = await getTrainerPlan(prisma, trainerId);
+// Instant at which the current day started in America/Sao_Paulo, whatever the time zone of the process.
+function startOfBusinessDay(now) {
+  return zonedWallClockToInstant(civilDateInTimeZone(now, BUSINESS_TIMEZONE), BUSINESS_TIMEZONE);
+}
 
-  if (limits.aiActionsPerStudent === 0 && limits.aiActionsTrainerCap === 0) {
-    throwPlanError(PLATFORM_PLAN_ERRORS.AI_NOT_AVAILABLE);
+/**
+ * Throws 403 aiTrialDailyLimit when a subscription with this status is on the free trial and its messages of the day go over the cap.
+ * @param {object} prisma
+ * @param {string} trainerId
+ * @param {string} status - status of the trainer's subscription
+ * @param {{ now: Date, includesThisMessage: boolean }} options - `includesThisMessage` when the message being checked is already recorded
+ */
+async function assertDailyMessagesWithinTrialCap(prisma, trainerId, status, { now, includesThisMessage }) {
+  if (!isTrialing(status)) return;
+  const sentToday = await prisma.aiMessageEvent.count({
+    where: { trainerId, createdAt: { gte: startOfBusinessDay(now) } },
+  });
+  const messagesWithThisOne = includesThisMessage ? sentToday : sentToday + 1;
+  if (messagesWithThisOne > TRIAL_AI_MESSAGES_PER_DAY) {
+    throwPlanError(PLATFORM_PLAN_ERRORS.AI_TRIAL_DAILY_LIMIT, { used: sentToday, cap: TRIAL_AI_MESSAGES_PER_DAY });
   }
+}
 
-  const billingMonth = getBillingMonth();
+// Throws 403 aiTrialDailyLimit once a trainer on the free trial has sent the daily cap of iArnold messages (day of America/Sao_Paulo).
+export async function assertTrialDailyMessages(prisma, trainerId, now = new Date()) {
+  const { status } = await getTrainerPlan(prisma, trainerId);
+  await assertDailyMessagesWithinTrialCap(prisma, trainerId, status, { now, includesThisMessage: false });
+}
+
+// Throws 403 aiActionsExceeded once the student or the trainer used up the iArnold actions of the plan's period.
+async function assertAiActionsWithinCaps(prisma, trainerId, studentId, { limits, status }) {
+  const usagePeriod = aiUsagePeriodFilter(status);
 
   if (studentId !== null && limits.aiActionsPerStudent !== Infinity) {
     const studentUsed = await prisma.aiUsageEvent.count({
-      where: { trainerId, studentId, billingMonth },
+      where: { trainerId, studentId, ...usagePeriod },
     });
 
     if (studentUsed >= limits.aiActionsPerStudent) {
@@ -165,7 +255,7 @@ export async function assertCanUseAi(prisma, trainerId, studentId = null) {
 
   if (limits.aiActionsTrainerCap !== null) {
     const trainerUsed = await prisma.aiUsageEvent.count({
-      where: { trainerId, billingMonth },
+      where: { trainerId, ...usagePeriod },
     });
 
     if (trainerUsed >= limits.aiActionsTrainerCap) {
@@ -177,8 +267,33 @@ export async function assertCanUseAi(prisma, trainerId, studentId = null) {
       });
     }
   }
+}
 
+// Records one iArnold message of the trainer, then refuses it while on the free trial when the day's messages go over the cap.
+async function recordMessageWithinTrialCap(prisma, trainerId, status) {
+  await prisma.aiMessageEvent.create({ data: { trainerId } });
+  // why: insert-then-count, so concurrent messages each see the others and the cap cannot be overrun; refused attempts stay recorded.
+  await assertDailyMessagesWithinTrialCap(prisma, trainerId, status, { now: new Date(), includesThisMessage: true });
+}
+
+/**
+ * Throws unless the trainer may run an AI action now: plan and usage caps first, then a verified email (so its refusal records nothing), then the trial's daily message cap.
+ * @param {object} prisma
+ * @param {string} trainerId
+ * @param {string | null} [studentId]
+ * @param {{ recordMessage?: boolean }} [options] - `recordMessage` on the entry call of a turn records the trainer's message and applies the
+ *   daily cap of the trial; the re-checks inside a turn leave it off
+ */
+export async function assertCanUseAi(prisma, trainerId, studentId = null, { recordMessage = false } = {}) {
+  const { limits, status } = await getTrainerPlan(prisma, trainerId);
+
+  if (limits.aiActionsPerStudent === 0 && limits.aiActionsTrainerCap === 0) {
+    throwPlanError(PLATFORM_PLAN_ERRORS.AI_NOT_AVAILABLE);
+  }
+
+  await assertAiActionsWithinCaps(prisma, trainerId, studentId, { limits, status });
   await assertTrainerEmailVerified(prisma, trainerId);
+  if (recordMessage) await recordMessageWithinTrialCap(prisma, trainerId, status);
 }
 
 export async function recordAiAction(prisma, trainerId, studentId, action) {
@@ -217,27 +332,27 @@ export async function assertStudentActiveOnPlan(prisma, trainerId, studentId) {
  */
 export async function buildPlatformPlanForMe(prisma, trainerId) {
   const { tier, status, limits, subscription } = await getTrainerPlan(prisma, trainerId);
-  const billingMonth = getBillingMonth();
 
   const [activeStudentCount, blockedStudentCount, aiUsageByStudent] = await Promise.all([
     prisma.trainerStudent.count({ where: { trainerId, activeOnPlan: true } }),
     prisma.trainerStudent.count({ where: { trainerId, activeOnPlan: false } }),
     prisma.aiUsageEvent.groupBy({
       by: ['studentId'],
-      where: { trainerId, billingMonth },
+      where: { trainerId, ...aiUsagePeriodFilter(status) },
       _count: { _all: true },
     }),
   ]);
 
   const totalAiActions = aiUsageByStudent.reduce((sum, row) => sum + row._count._all, 0);
-
-  const finiteOrNull = (value) => (value === Infinity ? null : value);
+  const billingFields = await buildPlanBillingFields(prisma, subscription);
 
   return {
     tier,
     status,
+    currentPeriodStart: subscription?.currentPeriodStart ?? null,
     currentPeriodEnd: subscription?.currentPeriodEnd ?? null,
     cancelAtPeriodEnd: subscription?.cancelAtPeriodEnd ?? false,
+    ...billingFields,
     limits: {
       studentCap: finiteOrNull(limits.studentCap),
       aiActionsPerStudent: finiteOrNull(limits.aiActionsPerStudent),
@@ -262,6 +377,7 @@ export async function buildPlatformPlanForMe(prisma, trainerId) {
   };
 }
 
+// Blocks the active students over the plan cap, keeping the ones who trained most recently.
 export async function enforceStudentCapAfterDowngrade(prisma, trainerId) {
   const { limits } = await getTrainerPlan(prisma, trainerId);
 
@@ -269,25 +385,23 @@ export async function enforceStudentCapAfterDowngrade(prisma, trainerId) {
 
   const activeStudents = await prisma.trainerStudent.findMany({
     where: { trainerId, activeOnPlan: true },
-    orderBy: { createdAt: 'asc' },
+    orderBy: MOST_RECENTLY_ACTIVE_FIRST,
     select: { trainerId: true, studentId: true },
   });
 
-  const excessCount = activeStudents.length - limits.studentCap;
-  if (excessCount <= 0) return;
-
-  const toBlock = activeStudents.slice(0, excessCount);
+  const toBlock = activeStudents.slice(limits.studentCap);
+  if (toBlock.length === 0) return;
 
   await prisma.trainerStudent.updateMany({
     where: {
       trainerId,
-      studentId: { in: toBlock.map((s) => s.studentId) },
+      studentId: { in: toBlock.map((link) => link.studentId) },
     },
     data: { activeOnPlan: false },
   });
 }
 
-// Reactivates the oldest blocked students until the trainer's active count reaches the plan cap.
+// Reactivates blocked students, the ones who trained most recently first, until the active count reaches the plan cap.
 export async function reactivateStudentsUpToCap(prisma, trainerId) {
   const { limits } = await getTrainerPlan(prisma, trainerId);
 
@@ -299,7 +413,7 @@ export async function reactivateStudentsUpToCap(prisma, trainerId) {
 
   const blockedStudents = await prisma.trainerStudent.findMany({
     where: { trainerId, activeOnPlan: false },
-    orderBy: { createdAt: 'asc' },
+    orderBy: MOST_RECENTLY_ACTIVE_FIRST,
     select: { studentId: true },
     ...(freeSlots === Infinity ? {} : { take: freeSlots }),
   });
@@ -310,4 +424,251 @@ export async function reactivateStudentsUpToCap(prisma, trainerId) {
     where: { trainerId, studentId: { in: toReactivate.map((link) => link.studentId) } },
     data: { activeOnPlan: true },
   });
+}
+
+// Billing type of the most recent charge of a subscription that is linked to Asaas, or null.
+async function findPaymentMethod(prisma, subscription) {
+  if (!subscription?.asaasSubscriptionId) return null;
+  const lastPayment = await prisma.platformSubscriptionPayment.findFirst({
+    where: { subscriptionId: subscription.id },
+    orderBy: { createdAt: 'desc' },
+    select: { billingType: true },
+  });
+  return lastPayment ? { billingType: lastPayment.billingType } : null;
+}
+
+// Whether the row is a BETA plan that already paid the first charge of a tier that only starts with its paid period.
+export function isBetaWithPaidPlanWaiting(subscription) {
+  return (
+    subscription.tier === PLATFORM_PLAN_TIERS.BETA &&
+    Boolean(subscription.asaasSubscriptionId) &&
+    !subscription.checkoutPendingSince &&
+    Boolean(subscription.pendingTier)
+  );
+}
+
+// Whether a refund of the row's payment of the current period would take a plan away: a paid tier, or a plan a BETA row bought early.
+export function holdsRevocablePlan(subscription) {
+  return isPurchasableTier(subscription.tier) || isBetaWithPaidPlanWaiting(subscription);
+}
+
+const NO_GUARANTEE = Object.freeze({ eligible: false, endsAt: null, payment: null, reason: null });
+const EVER_PAID_STATUSES = Object.freeze([ASAAS_PAYMENT_STATUSES.CONFIRMED, ASAAS_PAYMENT_STATUSES.REFUNDED]);
+
+// Whether the row is a paid plan the guarantee could give the money back for: billed through Asaas, already paid, and revocable.
+function canHoldGuarantee(subscription) {
+  if (!isBillingEnabled() || !subscription) return false;
+  if (!subscription.asaasSubscriptionId || subscription.checkoutPendingSince) return false;
+  return holdsRevocablePlan(subscription);
+}
+
+// Every payment the subscription ever had paid, refunded ones included.
+function findEverPaidPayments(prisma, subscription) {
+  return prisma.platformSubscriptionPayment.findMany({
+    where: { subscriptionId: subscription.id, status: { in: [...EVER_PAID_STATUSES] } },
+  });
+}
+
+// The single payment of the list when it is confirmed with a payment instant, or null.
+function onlyConfirmedPayment(everPaid) {
+  if (everPaid.length !== 1) return null;
+  const [payment] = everPaid;
+  return payment.status === ASAAS_PAYMENT_STATUSES.CONFIRMED && payment.paidAt ? payment : null;
+}
+
+// Why the iArnold actions or messages of the trainer since the payment take the guarantee away, or null while within its limits.
+async function aiUseBeyondGuarantee(prisma, trainerId, paidAt) {
+  const sincePaying = { where: { trainerId, createdAt: { gte: paidAt } } };
+  const [actionsSincePaying, messagesSincePaying] = await Promise.all([
+    prisma.aiUsageEvent.count(sincePaying),
+    prisma.aiMessageEvent.count(sincePaying),
+  ]);
+  if (actionsSincePaying > GUARANTEE_MAX_AI_ACTIONS) return GUARANTEE_REASONS.AI_ACTIONS_EXCEEDED;
+  if (messagesSincePaying > GUARANTEE_MAX_AI_MESSAGES) return GUARANTEE_REASONS.AI_MESSAGES_EXCEEDED;
+  return null;
+}
+
+/**
+ * Resolves the 7-day guarantee of a subscription together with the payment it would refund.
+ * @param {object} prisma
+ * @param {object | null} subscription - the row of the plan, or null
+ * @param {Date} [now]
+ * @returns {Promise<{ eligible: boolean, endsAt: Date | null, payment: object | null, reason: string | null }>} `payment` is only set while
+ *   eligible; `reason` (GUARANTEE_REASONS) says why a plan that paid is not eligible, null while eligible or when nothing was paid
+ */
+export async function resolveGuarantee(prisma, subscription, now = new Date()) {
+  if (!canHoldGuarantee(subscription)) return NO_GUARANTEE;
+  const everPaid = await findEverPaidPayments(prisma, subscription);
+  if (everPaid.length > 1) return { ...NO_GUARANTEE, reason: GUARANTEE_REASONS.OTHER_PAYMENT };
+  const payment = onlyConfirmedPayment(everPaid);
+  if (!payment) return NO_GUARANTEE;
+  const endsAt = new Date(payment.paidAt.getTime() + GUARANTEE_DAYS * MS_PER_DAY);
+  if (now.getTime() >= endsAt.getTime()) return { eligible: false, endsAt, payment: null, reason: GUARANTEE_REASONS.WINDOW_ENDED };
+  const reason = await aiUseBeyondGuarantee(prisma, subscription.trainerId, payment.paidAt);
+  return { eligible: reason === null, endsAt, payment: reason === null ? payment : null, reason };
+}
+
+// Whether cancelling now refunds the first payment (7 days after it, at most 20 iArnold actions and 50 messages since, a single payment ever paid) and when that ends.
+export async function getGuarantee(prisma, subscription, now = new Date()) {
+  const { eligible, endsAt } = await resolveGuarantee(prisma, subscription, now);
+  return { eligible, endsAt };
+}
+
+// Billing fields of the plan from the subscription row (or null), with the reason the guarantee does not apply kept apart.
+async function resolvePlanBilling(prisma, subscription) {
+  const settings = getBillingSettings();
+  const founder = resolveFounderState(subscription, new Date(), settings);
+  const isBeta = subscription?.tier === PLATFORM_PLAN_TIERS.BETA;
+  const priceAmount = subscription?.priceAmount ?? null;
+  const guarantee = await resolveGuarantee(prisma, subscription);
+  const fields = {
+    billingEnabled: settings.enabled,
+    billingCycle: subscription?.billingCycle ?? null,
+    priceAmount: priceAmount === null ? null : Number(priceAmount),
+    trialEndsAt: toIsoOrNull(subscription?.trialEndsAt),
+    betaEndsAt: isBeta ? toIsoOrNull(settings.betaEndsAt) : null,
+    pendingTier: subscription?.pendingTier ?? null,
+    founder: { ...founder, expiresAt: toIsoOrNull(founder.expiresAt) },
+    paymentMethod: await findPaymentMethod(prisma, subscription),
+    guarantee: { eligible: guarantee.eligible, endsAt: toIsoOrNull(guarantee.endsAt) },
+  };
+  return { fields, guaranteeReason: guarantee.reason };
+}
+
+// Builds the billing fields shared by GET /trainer/platform-plan and /me.platformPlan from the subscription row (or null).
+export async function buildPlanBillingFields(prisma, subscription) {
+  const { fields } = await resolvePlanBilling(prisma, subscription);
+  return fields;
+}
+
+// Builds the billing fields of GET /trainer/platform-plan: those of /me plus whether a checkout is still open and why the guarantee does not apply.
+export async function buildTrainerPlanBillingFields(prisma, subscription) {
+  const { fields, guaranteeReason } = await resolvePlanBilling(prisma, subscription);
+  return { ...fields, checkoutPending: Boolean(subscription?.checkoutPendingSince), guaranteeReason };
+}
+
+// Describes one purchasable plan of the catalog: list and effective prices per cycle and its limits.
+function describeCatalogPlan(tier, founderEligible, settings) {
+  const monthly = getPlanPrice(tier, ASAAS_CYCLES.MONTHLY, founderEligible, settings);
+  const yearly = getPlanPrice(tier, ASAAS_CYCLES.YEARLY, founderEligible, settings);
+  const limits = PLAN_LIMITS[tier];
+  return {
+    tier,
+    founderApplied: monthly.founderApplied,
+    monthly: { listAmount: monthly.listAmount, amount: monthly.amount },
+    yearly: { listAmount: yearly.listAmount, amount: yearly.amount },
+    limits: {
+      studentCap: finiteOrNull(limits.studentCap),
+      aiActionsPerStudent: finiteOrNull(limits.aiActionsPerStudent),
+      aiActionsTrainerCap: finiteOrNull(limits.aiActionsTrainerCap),
+    },
+  };
+}
+
+// Lists the purchasable plans with the prices this trainer would pay (founder price when eligible) and the trial length.
+export async function getPlanCatalog(prisma, trainerId) {
+  const settings = getBillingSettings();
+  const subscription = await prisma.platformSubscription.findUnique({ where: { trainerId } });
+  const founder = resolveFounderState(subscription, new Date(), settings);
+  return {
+    trialDays: settings.trialDays,
+    plans: PURCHASABLE_TIERS.map((tier) => describeCatalogPlan(tier, founder.eligible, settings)),
+  };
+}
+
+// Throws 400 validation.failed unless every chosen student is linked to the trainer.
+async function assertStudentsLinkedToTrainer(prisma, trainerId, studentIds) {
+  const linkedCount = await prisma.trainerStudent.count({ where: { trainerId, studentId: { in: studentIds } } });
+  if (linkedCount === studentIds.length) return;
+  throw new ValidationAppError({
+    message: 'Every student must be linked to the trainer.',
+    details: [{ field: 'studentIds', message: 'contains a student that is not linked to the trainer' }],
+  });
+}
+
+// Makes exactly the chosen students active on the plan (the others are paused); refuses more students than the cap.
+export async function setActiveStudents(prisma, trainerId, studentIds) {
+  const chosenIds = [...new Set(studentIds)];
+  const { limits } = await getTrainerPlan(prisma, trainerId);
+  if (chosenIds.length > limits.studentCap) {
+    throwPlanError(PLATFORM_PLAN_ERRORS.ACTIVE_STUDENTS_OVER_CAP, { requested: chosenIds.length, cap: limits.studentCap });
+  }
+  await assertStudentsLinkedToTrainer(prisma, trainerId, chosenIds);
+
+  await prisma.$transaction([
+    prisma.trainerStudent.updateMany({ where: { trainerId, studentId: { in: chosenIds } }, data: { activeOnPlan: true } }),
+    prisma.trainerStudent.updateMany({ where: { trainerId, studentId: { notIn: chosenIds } }, data: { activeOnPlan: false } }),
+  ]);
+
+  const linkedTotal = await prisma.trainerStudent.count({ where: { trainerId } });
+  return { active: chosenIds.length, blocked: linkedTotal - chosenIds.length, cap: finiteOrNull(limits.studentCap) };
+}
+
+/**
+ * Moves a subscription to FREE and re-applies the student cap, only while the row still matches the state the caller read.
+ * @param {object} prisma
+ * @param {object} subscription - the row as it was read
+ * @param {{ now?: Date, releaseAsaasLink?: boolean, onlyIf?: object }} [options] - `releaseAsaasLink` also forgets the Asaas
+ *   subscription and its terms; `onlyIf` is the extra `where` the row must still satisfy
+ * @returns {Promise<boolean>} false when the row had changed and nothing was written
+ */
+export async function downgradeSubscriptionToFree(prisma, subscription, { now = new Date(), releaseAsaasLink = false, onlyIf = {} } = {}) {
+  const { count } = await prisma.platformSubscription.updateMany({
+    where: { ...onlyIf, id: subscription.id },
+    data: {
+      tier: FREE_TIER,
+      status: PLATFORM_SUBSCRIPTION_STATUSES.ACTIVE,
+      pastDueSince: null,
+      cancelAtPeriodEnd: false,
+      pendingTier: null,
+      pendingUpgradePaymentId: null,
+      ...NO_UPGRADE_TO_UNDO,
+      founderEligibleUntil: nextFounderEligibleUntil(subscription, now),
+      ...(releaseAsaasLink ? RELEASED_ASAAS_LINK : {}),
+    },
+  });
+  if (count === 0) return false;
+  await enforceStudentCapAfterDowngrade(prisma, subscription.trainerId);
+  return true;
+}
+
+const CYCLE_LABELS = Object.freeze({ [ASAAS_CYCLES.MONTHLY]: 'Mensal', [ASAAS_CYCLES.YEARLY]: 'Anual' });
+const PAYMENT_DESCRIPTION_BRAND = 'Teufit';
+const UPGRADE_LABEL = 'Mudança de plano';
+
+// Describes a charge by a tier and a billing cycle: "Teufit PRO — Mensal".
+function describeTierAndCycle(tier, billingCycle) {
+  const parts = [PAYMENT_DESCRIPTION_BRAND];
+  if (isPurchasableTier(tier)) parts.push(tier);
+  const cycleLabel = CYCLE_LABELS[billingCycle];
+  return cycleLabel ? `${parts.join(' ')} — ${cycleLabel}` : parts.join(' ');
+}
+
+// Describes a charge by the tier and cycle it paid for; a row stored without a tier falls back to those of its subscription today.
+function describePayment(payment, subscription) {
+  if (!payment.tier) return describeTierAndCycle(subscription.tier, subscription.billingCycle);
+  if (payment.isUpgrade) return `${PAYMENT_DESCRIPTION_BRAND} ${payment.tier} — ${UPGRADE_LABEL}`;
+  return describeTierAndCycle(payment.tier, payment.billingCycle);
+}
+
+// Lists the stored charges of the trainer's subscription, newest first, in the shape of GET /trainer/platform-plan/payments.
+export async function listPlatformPayments(prisma, trainerId) {
+  const subscription = await prisma.platformSubscription.findUnique({ where: { trainerId } });
+  if (!subscription) return { payments: [] };
+  const payments = await prisma.platformSubscriptionPayment.findMany({
+    where: { subscriptionId: subscription.id },
+    orderBy: [{ dueDate: 'desc' }, { createdAt: 'desc' }],
+  });
+  return {
+    payments: payments.map((payment) => ({
+      id: payment.id,
+      description: describePayment(payment, subscription),
+      amount: Number(payment.amount),
+      billingType: payment.billingType,
+      status: payment.status,
+      dueDate: formatDateOnly(payment.dueDate),
+      paidAt: toIsoOrNull(payment.paidAt),
+      invoiceUrl: payment.invoiceUrl ?? null,
+    })),
+  };
 }

@@ -1,0 +1,169 @@
+import config from '../../config/index.js';
+import {
+  ASAAS_CYCLES,
+  FOUNDER_DISCOUNT_TIERS,
+  FOUNDER_MONTHLY_CENTS,
+  PLAN_PRICES,
+  PLATFORM_PLAN_TIERS,
+} from '../constants/platform-plan.js';
+import { addMonthsClamped } from './date-helpers.js';
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const CENTS_PER_UNIT = 100;
+const PERCENT = 100;
+const MONTHS_PER_YEAR = 12;
+const CPF_LENGTH = 11;
+const CNPJ_LENGTH = 14;
+const TAX_ID_MODULUS = 11;
+const CNPJ_FIRST_WEIGHTS = Object.freeze([5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
+const CNPJ_SECOND_WEIGHTS = Object.freeze([6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
+const REPEATED_DIGIT = /^(\d)\1+$/;
+
+// Parses a stored instant, answering null for an empty or unparseable value.
+function toDateOrNull(value) {
+  if (!value) return null;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+// Reads the platform billing settings at call time (never captured at import), with the beta end as a Date or null.
+export function getBillingSettings() {
+  const settings = config.platformBilling ?? {};
+  return {
+    enabled: settings.enabled === true,
+    betaEndsAt: toDateOrNull(settings.betaEndDate),
+    trialDays: settings.trialDays,
+    founderDiscountPercent: settings.founderDiscountPercent,
+    founderGraceDays: settings.founderGraceDays,
+  };
+}
+
+// Whether platform billing is switched on right now.
+export function isBillingEnabled() {
+  return getBillingSettings().enabled;
+}
+
+// Returns the instant `days` after the given date (fractions allowed).
+export function addDays(date, days) {
+  return new Date(date.getTime() + days * MS_PER_DAY);
+}
+
+// Rounds a BRL amount to cents.
+export function roundMoney(amount) {
+  return Math.round(amount * CENTS_PER_UNIT) / CENTS_PER_UNIT;
+}
+
+// Whether the cycle is the yearly one; anything else (including a legacy null) bills monthly.
+function isYearly(billingCycle) {
+  return billingCycle === ASAAS_CYCLES.YEARLY;
+}
+
+// List price of a paid tier for the cycle.
+export function getListPrice(tier, billingCycle) {
+  const prices = PLAN_PRICES[tier];
+  return isYearly(billingCycle) ? prices.yearly : prices.monthly;
+}
+
+// Founder price of a tier: the list price less the discount, floored, with the monthly one ending in ,90.
+function getFounderPrice(tier, billingCycle, discountPercent) {
+  const discounted = Math.floor((getListPrice(tier, billingCycle) * (PERCENT - discountPercent)) / PERCENT);
+  return isYearly(billingCycle) ? discounted : roundMoney(discounted + FOUNDER_MONTHLY_CENTS);
+}
+
+// Prices a tier for the cycle: `amount` is what the trainer pays, `listAmount` the public price.
+export function getPlanPrice(tier, billingCycle, founderEligible, settings = getBillingSettings()) {
+  const listAmount = getListPrice(tier, billingCycle);
+  const founderApplied = Boolean(founderEligible) && FOUNDER_DISCOUNT_TIERS.includes(tier);
+  const amount = founderApplied ? getFounderPrice(tier, billingCycle, settings.founderDiscountPercent) : listAmount;
+  return { listAmount, amount, founderApplied };
+}
+
+// Until when the founder offer of a BETA trainer lasts: the beta end plus the grace days, or null without a beta end.
+function betaFounderExpiry(settings) {
+  return settings.betaEndsAt ? addDays(settings.betaEndsAt, settings.founderGraceDays) : null;
+}
+
+// Whether the row holds a founder-priced Asaas subscription that was already paid (an open checkout does not count).
+function hasFounderSubscription(subscription) {
+  return Boolean(subscription?.founderPricing && subscription.asaasSubscriptionId && !subscription.checkoutPendingSince);
+}
+
+// Describes the founder offer of a trainer: subscribed at the founder price, still eligible (BETA or inside the window) or not.
+export function resolveFounderState(subscription, now, settings = getBillingSettings()) {
+  const discountPercent = settings.founderDiscountPercent;
+  if (hasFounderSubscription(subscription)) return { eligible: true, active: true, discountPercent, expiresAt: null };
+  if (subscription?.tier === PLATFORM_PLAN_TIERS.BETA) {
+    return { eligible: true, active: false, discountPercent, expiresAt: betaFounderExpiry(settings) };
+  }
+  const until = subscription?.founderEligibleUntil ?? null;
+  const eligible = until !== null && until.getTime() > now.getTime();
+  return { eligible, active: false, discountPercent, expiresAt: eligible ? until : null };
+}
+
+// Until when a trainer may still buy at the founder price once the given subscription is moved to FREE now.
+export function nextFounderEligibleUntil(subscription, now, settings = getBillingSettings()) {
+  const candidates = [];
+  if (subscription.founderEligibleUntil) candidates.push(subscription.founderEligibleUntil);
+  if (subscription.tier === PLATFORM_PLAN_TIERS.BETA && settings.betaEndsAt) candidates.push(betaFounderExpiry(settings));
+  if (subscription.founderPricing) candidates.push(addDays(now, settings.founderGraceDays));
+  if (candidates.length === 0) return null;
+  return new Date(Math.max(...candidates.map((candidate) => candidate.getTime())));
+}
+
+// Moves an instant by calendar months in UTC, keeping the time of day and clamping to the last day of the month (Jan 31 + 1 = Feb 28).
+function shiftMonths(date, months) {
+  const startOfDay = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
+  return new Date(addMonthsClamped(date, months).getTime() + (date.getTime() - startOfDay));
+}
+
+// Number of months one billing cycle lasts: twelve for YEARLY, one otherwise.
+function monthsPerCycle(billingCycle) {
+  return isYearly(billingCycle) ? MONTHS_PER_YEAR : 1;
+}
+
+// Returns the end of the billing period that starts at the given date: one year later for YEARLY, one month otherwise.
+export function addBillingCycle(date, billingCycle) {
+  return shiftMonths(date, monthsPerCycle(billingCycle));
+}
+
+// Start of the billing period of a subscription, derived from its end and cycle when it was never stored.
+export function resolvePeriodStart(subscription) {
+  if (subscription.currentPeriodStart) return subscription.currentPeriodStart;
+  if (!subscription.currentPeriodEnd) return null;
+  return shiftMonths(subscription.currentPeriodEnd, -monthsPerCycle(subscription.billingCycle));
+}
+
+// Check digit of a CPF or CNPJ from its leading digits and their weights.
+function taxIdCheckDigit(digits, weights) {
+  const sum = weights.reduce((total, weight, index) => total + Number(digits[index]) * weight, 0);
+  const remainder = sum % TAX_ID_MODULUS;
+  return remainder < 2 ? 0 : TAX_ID_MODULUS - remainder;
+}
+
+// Weights of a CPF check digit: from `first` down to 2.
+function cpfWeights(first) {
+  return Array.from({ length: first - 1 }, (_, index) => first - index);
+}
+
+// Whether the 11 digits are a CPF with valid check digits.
+function isValidCpf(digits) {
+  const first = taxIdCheckDigit(digits, cpfWeights(CPF_LENGTH - 1));
+  const second = taxIdCheckDigit(digits, cpfWeights(CPF_LENGTH));
+  return first === Number(digits[CPF_LENGTH - 2]) && second === Number(digits[CPF_LENGTH - 1]);
+}
+
+// Whether the 14 digits are a CNPJ with valid check digits.
+function isValidCnpj(digits) {
+  const first = taxIdCheckDigit(digits, CNPJ_FIRST_WEIGHTS);
+  const second = taxIdCheckDigit(digits, CNPJ_SECOND_WEIGHTS);
+  return first === Number(digits[CNPJ_LENGTH - 2]) && second === Number(digits[CNPJ_LENGTH - 1]);
+}
+
+// Reduces a CPF or CNPJ to its digits, answering null when it is missing or not a valid one.
+export function normalizeTaxId(rawTaxId) {
+  const digits = String(rawTaxId ?? '').replace(/\D/g, '');
+  if (REPEATED_DIGIT.test(digits)) return null;
+  if (digits.length === CPF_LENGTH) return isValidCpf(digits) ? digits : null;
+  if (digits.length === CNPJ_LENGTH) return isValidCnpj(digits) ? digits : null;
+  return null;
+}

@@ -334,7 +334,7 @@ e2eDescribe('e2e: admin trainer plan management', () => {
       expect(row.tier).toBe(FREE);
     });
 
-    it('blocks the oldest students over the new cap on a downgrade', async () => {
+    it('blocks the least recently active students over the new cap on a downgrade', async () => {
       const { accessToken: adminToken } = await createAdminWithToken(app);
       const { trainerId } = await createTrainerWithToken(app);
       await provisionTrainerPlan(trainerId, PRO);
@@ -342,6 +342,13 @@ e2eDescribe('e2e: admin trainer plan management', () => {
       const studentIds = await linkStudents(app, trainerId, {
         count: PLAN_LIMITS.FREE.studentCap + extraStudents,
       });
+      const lastWorkoutBase = Date.UTC(2026, 5, 1);
+      for (const [index, studentId] of studentIds.entries()) {
+        await prisma.trainerStudent.update({
+          where: { trainerId_studentId: { trainerId, studentId } },
+          data: { lastWorkoutAt: new Date(lastWorkoutBase - index * 86_400_000) },
+        });
+      }
 
       const response = await patchPlan(adminToken, trainerId, { tier: FREE });
 
@@ -352,7 +359,7 @@ e2eDescribe('e2e: admin trainer plan management', () => {
         select: { studentId: true },
       });
       expect(blocked.map((link) => link.studentId).sort()).toEqual(
-        studentIds.slice(0, extraStudents).sort()
+        studentIds.slice(-extraStudents).sort()
       );
     });
 

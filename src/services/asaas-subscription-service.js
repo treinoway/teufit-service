@@ -9,22 +9,34 @@
  * All functions use dependency injection for prisma and asaas client.
  */
 
-import { AppError, ConflictAppError } from '../errors/app-error.js';
+import { AppError } from '../errors/app-error.js';
 import {
   PLAN_PRICES,
+  PLATFORM_PLAN_ERRORS,
   PLATFORM_SUBSCRIPTION_STATUSES,
   ASAAS_CYCLES,
   PLATFORM_PLAN_TIERS,
-  PLATFORM_PLAN_ERRORS,
-  PURCHASABLE_TIERS,
   isTierUpgrade,
 } from '../constants/platform-plan.js';
 import {
   getTrainerPlan,
   enforceStudentCapAfterDowngrade,
   reactivateStudentsUpToCap,
+  resolveGuarantee,
 } from './platform-plan-service.js';
+import { refundUnderGuarantee } from './platform-refund-service.js';
 import * as asaasClient from '../billing/asaas-client.js';
+import { isBillingEnabled } from '../helpers/platform-billing.js';
+import {
+  assertHasPaidSubscription,
+  buildExternalReference,
+  findTrainerWithUser,
+  formatDateForAsaas,
+  parseTierFromExternalReference,
+  requireActiveSubscription,
+  validateTierUpgradeable,
+} from './asaas-subscription-shared.js';
+import { cancelPendingCheckout, changeBillingTier, createBillingCheckout } from './platform-checkout-service.js';
 
 const FREE_TIER = PLATFORM_PLAN_TIERS.FREE;
 
@@ -82,13 +94,14 @@ export async function createOrGetAsaasCustomer(prisma, asaasConfig, httpClient, 
   return asaasCustomer;
 }
 
-/**
- * Creates an Asaas subscription for a given tier and billing type.
- * Returns { checkoutUrl, dueDate, amount }.
- *
- * Does NOT flip tier — tier flips on PAYMENT_CONFIRMED webhook.
- */
-export async function createCheckout(prisma, asaasConfig, httpClient, { trainerId, tier, billingType }) {
+// Starts the checkout of a paid tier; the tier only flips on the PAYMENT_CONFIRMED webhook.
+export async function createCheckout(prisma, asaasConfig, httpClient, checkout) {
+  if (isBillingEnabled()) return createBillingCheckout(prisma, asaasConfig, httpClient, checkout);
+  return createLegacyCheckout(prisma, asaasConfig, httpClient, checkout);
+}
+
+// Checkout as it works with platform billing off: monthly, list price, link taken from the subscription object.
+async function createLegacyCheckout(prisma, asaasConfig, httpClient, { trainerId, tier, billingType }) {
   validateTierUpgradeable(tier);
 
   const trainer = await findTrainerWithUser(prisma, trainerId);
@@ -133,28 +146,80 @@ export async function createCheckout(prisma, asaasConfig, httpClient, { trainerI
   };
 }
 
-/**
- * Schedules cancellation at the end of the current billing period.
- */
-export async function cancelAtPeriodEnd(prisma, asaasConfig, httpClient, trainerId) {
-  const subscription = await requireActiveSubscription(prisma, trainerId);
-  assertHasPaidSubscription(subscription);
-
-  await prisma.platformSubscription.update({
-    where: { trainerId },
+// Stores the scheduled cancellation; with platform billing on only while the row still is the paid plan that was read, else 409.
+async function storeCancellation(prisma, trainerId, subscription) {
+  if (!isBillingEnabled()) {
+    await prisma.platformSubscription.update({
+      where: { trainerId },
+      data: { cancelAtPeriodEnd: true },
+    });
+    return;
+  }
+  const { count } = await prisma.platformSubscription.updateMany({
+    where: {
+      id: subscription.id,
+      tier: subscription.tier,
+      asaasSubscriptionId: subscription.asaasSubscriptionId,
+      checkoutPendingSince: null,
+    },
     data: { cancelAtPeriodEnd: true },
   });
+  if (count > 0) return;
+  const { code, messageCode, status } = PLATFORM_PLAN_ERRORS.CHECKOUT_CONFLICT;
+  throw new AppError({
+    httpStatus: status,
+    error: code,
+    messageCode,
+    message: 'Your plan changed in the meantime. Reload and try again.',
+  });
+}
 
+// Stores the scheduled cancellation and tells Asaas to stop billing at the next cycle.
+async function scheduleCancellation(prisma, asaasConfig, httpClient, subscription) {
+  await storeCancellation(prisma, subscription.trainerId, subscription);
   await asaasClient.cancelSubscriptionAtNextCycle(httpClient, asaasConfig, subscription.asaasSubscriptionId);
+}
 
-  return { cancelAtPeriodEnd: true };
+// Cancellation with platform billing on: an unpaid checkout is dropped, a plan inside the 7-day guarantee is refunded and ends now, any other is scheduled.
+async function cancelBilledPlan(prisma, asaas, subscription, logger) {
+  if (subscription.asaasSubscriptionId && subscription.checkoutPendingSince) {
+    return cancelPendingCheckout(prisma, asaas.config, asaas.httpClient, subscription);
+  }
+  assertHasPaidSubscription(subscription);
+  const guarantee = await resolveGuarantee(prisma, subscription);
+  if (guarantee.eligible) {
+    await refundUnderGuarantee(prisma, asaas, { subscription, paymentRow: guarantee.payment }, logger);
+    return { cancelAtPeriodEnd: false, refunded: true };
+  }
+  await scheduleCancellation(prisma, asaas.config, asaas.httpClient, subscription);
+  return { cancelAtPeriodEnd: true, refunded: false };
 }
 
 /**
- * Upgrades or downgrades to a new tier.
- * On downgrade, immediately enforces the student cap.
+ * Cancels the plan: scheduled for the end of the paid period, or at once with a refund inside the 7-day guarantee (platform billing on).
+ * @param {object} prisma
+ * @param {object} asaasConfig
+ * @param {Function} httpClient
+ * @param {string} trainerId
+ * @param {object} [logger] - defaults to console
+ * @returns {Promise<{ cancelAtPeriodEnd: boolean, refunded?: boolean }>}
  */
+export async function cancelAtPeriodEnd(prisma, asaasConfig, httpClient, trainerId, logger = console) {
+  const subscription = await requireActiveSubscription(prisma, trainerId);
+  if (isBillingEnabled()) return cancelBilledPlan(prisma, { config: asaasConfig, httpClient }, subscription, logger);
+  assertHasPaidSubscription(subscription);
+  await scheduleCancellation(prisma, asaasConfig, httpClient, subscription);
+  return { cancelAtPeriodEnd: true };
+}
+
+// Upgrades or downgrades the paid tier: prorated and scheduled with platform billing on, immediate with it off.
 export async function changeTier(prisma, asaasConfig, httpClient, trainerId, newTier) {
+  if (isBillingEnabled()) return changeBillingTier(prisma, asaasConfig, httpClient, trainerId, newTier);
+  return changeTierLegacy(prisma, asaasConfig, httpClient, trainerId, newTier);
+}
+
+// Tier change as it works with platform billing off: the tier flips at once, with no charge for the difference.
+async function changeTierLegacy(prisma, asaasConfig, httpClient, trainerId, newTier) {
   validateTierUpgradeable(newTier);
 
   const { tier: currentTier } = await getTrainerPlan(prisma, trainerId);
@@ -188,80 +253,6 @@ export async function changeTier(prisma, asaasConfig, httpClient, trainerId, new
   }
 
   return { tier: newTier };
-}
-
-// ─── Internal helpers ──────────────────────────────────────────────────────────
-
-// Rejects tiers that cannot be bought through Asaas (FREE, BETA, unknown).
-function validateTierUpgradeable(tier) {
-  if (!PURCHASABLE_TIERS.includes(tier)) {
-    throw new AppError({
-      httpStatus: 400,
-      error: 'INVALID_TIER',
-      messageCode: 'platformPlan.invalidTier',
-      message: 'Invalid plan tier.',
-    });
-  }
-}
-
-// Blocks plan changes on rows without an Asaas subscription or whose checkout was never paid.
-function assertHasPaidSubscription(subscription) {
-  if (subscription.asaasSubscriptionId && !subscription.checkoutPendingSince) return;
-  const { code, messageCode } = PLATFORM_PLAN_ERRORS.NO_PAID_SUBSCRIPTION;
-  throw new ConflictAppError({
-    error: code,
-    messageCode,
-    message: 'This plan is not billed through a paid subscription.',
-    details: {},
-  });
-}
-
-async function findTrainerWithUser(prisma, trainerId) {
-  const trainer = await prisma.trainer.findUnique({
-    where: { id: trainerId },
-    include: { user: { select: { firstName: true, lastName: true, email: true } } },
-  });
-  if (!trainer) {
-    throw new AppError({
-      httpStatus: 404,
-      error: 'TRAINER_NOT_FOUND',
-      messageCode: 'trainer.notFound',
-      message: 'Trainer profile not found.',
-    });
-  }
-  return trainer;
-}
-
-async function requireActiveSubscription(prisma, trainerId) {
-  const subscription = await prisma.platformSubscription.findUnique({
-    where: { trainerId },
-  });
-  if (!subscription) {
-    throw new AppError({
-      httpStatus: 404,
-      error: 'SUBSCRIPTION_NOT_FOUND',
-      messageCode: 'platformPlan.invalidTier',
-      message: 'No active subscription found.',
-    });
-  }
-  return subscription;
-}
-
-function formatDateForAsaas(date) {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-function buildExternalReference(tier, trainerId) {
-  return `tier:${tier}:trainer:${trainerId}`;
-}
-
-function parseTierFromExternalReference(externalReference) {
-  if (!externalReference) return null;
-  const match = externalReference.match(/^tier:([A-Z]+):trainer:/);
-  return match ? match[1] : null;
 }
 
 export { parseTierFromExternalReference };
