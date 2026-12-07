@@ -93449,11 +93449,15 @@
                             },
                             "status": {
                               "type": "string",
+                              "x-i18n": "consistencyWeekStatus",
                               "enum": [
                                 "valid",
                                 "neutral",
                                 "paused"
                               ]
+                            },
+                            "statusLabel": {
+                              "type": "string"
                             },
                             "paused": {
                               "type": "boolean"
@@ -93469,6 +93473,7 @@
                                 "properties": {
                                   "pillar": {
                                     "type": "string",
+                                    "x-i18n": "consistencyPillar",
                                     "enum": [
                                       "workouts",
                                       "diet",
@@ -93476,6 +93481,9 @@
                                       "feedback",
                                       "hydration"
                                     ]
+                                  },
+                                  "pillarLabel": {
+                                    "type": "string"
                                   },
                                   "done": {
                                     "type": "integer"
@@ -93513,6 +93521,7 @@
                               },
                               "status": {
                                 "type": "string",
+                                "x-i18n": "consistencyWeekStripStatus",
                                 "enum": [
                                   "full",
                                   "below",
@@ -93521,6 +93530,9 @@
                                   "live",
                                   "future"
                                 ]
+                              },
+                              "statusLabel": {
+                                "type": "string"
                               },
                               "score": {
                                 "type": "number",
@@ -93536,6 +93548,7 @@
                             "properties": {
                               "pillar": {
                                 "type": "string",
+                                "x-i18n": "consistencyPillar",
                                 "enum": [
                                   "workouts",
                                   "diet",
@@ -93543,6 +93556,9 @@
                                   "feedback",
                                   "hydration"
                                 ]
+                              },
+                              "pillarLabel": {
+                                "type": "string"
                               },
                               "weight": {
                                 "type": "integer"
@@ -131619,11 +131635,15 @@
                         },
                         "status": {
                           "type": "string",
+                          "x-i18n": "consistencyWeekStatus",
                           "enum": [
                             "valid",
                             "neutral",
                             "paused"
                           ]
+                        },
+                        "statusLabel": {
+                          "type": "string"
                         },
                         "paused": {
                           "type": "boolean"
@@ -131639,6 +131659,7 @@
                             "properties": {
                               "pillar": {
                                 "type": "string",
+                                "x-i18n": "consistencyPillar",
                                 "enum": [
                                   "workouts",
                                   "diet",
@@ -131646,6 +131667,9 @@
                                   "feedback",
                                   "hydration"
                                 ]
+                              },
+                              "pillarLabel": {
+                                "type": "string"
                               },
                               "done": {
                                 "type": "integer"

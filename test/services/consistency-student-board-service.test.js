@@ -24,6 +24,7 @@ const JOINED = new Date('2026-10-01T12:00:00.000Z');
 const WEIGHTS = { workouts: 30, diet: 30, cardio: 15, feedback: 15, hydration: 10 };
 
 let world;
+let s3BucketHandler;
 
 // Weekly championship row as Prisma stores it; endDate is the Sunday of its last week. Verão 2027 runs 6 weeks from 2026-11-09 (now in week 3)
 function championship(overrides = {}) {
@@ -94,11 +95,24 @@ function exampleTeam(overrides = {}) {
   return addChampionship(championship(overrides), ['ana', 'camila', 'bruno']);
 }
 
+// Stand-in for s3BucketHandler.resolveUrl: null stays null, a full URL passes through, an S3 key becomes a signed URL
+async function fakeResolveUrl(storedValue) {
+  if (!storedValue) return null;
+  if (storedValue.startsWith('http://') || storedValue.startsWith('https://')) return storedValue;
+  return `https://signed.example/${storedValue}?sig=test`;
+}
+
 // Board of Verão 2027 as Camila sees it
-const camilaBoard = (options = {}, challengeId = 'verao') => getStudentBoard(world.prisma, 'camila', challengeId, options, NOW);
+const camilaBoard = (options = {}, challengeId = 'verao') => getStudentBoard(world.prisma, 'camila', challengeId, { s3BucketHandler, ...options }, NOW);
+
+// Stored avatarUrl column of a seeded user
+function setStoredAvatar(studentId, avatarUrl) {
+  world.tables.user.find((user) => user.id === studentId).avatarUrl = avatarUrl;
+}
 
 beforeEach(() => {
   world = createWorld();
+  s3BucketHandler = { resolveUrl: vi.fn(fakeResolveUrl) };
   materializeTargets.mockImplementation(countsFrom(world.targets));
   countDone.mockImplementation(countsFrom(world.done));
 });
@@ -245,7 +259,7 @@ describe('getStudentBoard', () => {
     addChampionship(championship(), ['ana', 'camila', 'bruno', 'lucas']);
 
     const { me, board } = await camilaBoard();
-    const lucasView = await getStudentBoard(world.prisma, 'lucas', 'verao', {}, NOW);
+    const lucasView = await getStudentBoard(world.prisma, 'lucas', 'verao', { s3BucketHandler }, NOW);
 
     expect(me).toMatchObject({ position: 1, firstPlaceShared: 2 });
     expect(board.podium.map((row) => [row.position, row.shared])).toEqual([[1, true], [1, true], [1, true]]);
@@ -272,7 +286,7 @@ describe('getStudentBoard', () => {
     world.tables.user.find((user) => user.id === 'bruno').birthDate = dateOnly('2010-03-15');
 
     const camilaView = await camilaBoard();
-    const brunoView = await getStudentBoard(world.prisma, 'bruno', 'verao', {}, NOW);
+    const brunoView = await getStudentBoard(world.prisma, 'bruno', 'verao', { s3BucketHandler }, NOW);
 
     const bruno = camilaView.board.items.find((row) => row.position === 3);
     expect(bruno).toMatchObject({ displayName: 'Aluno do time', avatarUrl: null, initials: '' });
@@ -336,7 +350,7 @@ describe('getStudentBoard', () => {
     addChampionship(championship({ id: 'xp', format: 'dates', weights: null, activePillars: [] }), ['camila']);
 
     for (const [studentId, challengeId] of [['outra', 'verao'], ['camila', 'cancelado'], ['camila', 'xp'], ['camila', 'nao-existe']]) {
-      await expect(getStudentBoard(world.prisma, studentId, challengeId, {}, NOW)).rejects.toMatchObject({
+      await expect(getStudentBoard(world.prisma, studentId, challengeId, { s3BucketHandler }, NOW)).rejects.toMatchObject({
         httpStatus: 404,
         error: ChallengeErrorCode.CHALLENGE_NOT_FOUND,
         messageCode: ChallengeMessageCode.CHALLENGE_NOT_FOUND,
@@ -357,5 +371,41 @@ describe('getStudentBoard', () => {
     expect(off.board).toBeNull();
     expect(off.me).toMatchObject({ position: null, total: null, faixa: null, average: null, weeks100: null, streak: null });
     expect(off.me.week).toMatchObject({ score: 50 });
+  });
+
+  describe('peer photos stored as S3 keys', () => {
+    const ANA_KEY = 'avatars/ana/photo.jpg';
+    const BRUNO_KEY = 'avatars/bruno/photo.jpg';
+
+    it('returns the URL s3BucketHandler.resolveUrl gives for a peer shown by name whose photo is an S3 key', async () => {
+      exampleTeam();
+      setStoredAvatar('ana', ANA_KEY);
+
+      const { board } = await camilaBoard();
+
+      const ana = board.items.find((row) => row.position === 1);
+      expect(ana).toMatchObject({ displayName: 'Ana S.', avatarUrl: await fakeResolveUrl(ANA_KEY) });
+      expect(board.podium.find((row) => row.position === 1).avatarUrl).toBe(await fakeResolveUrl(ANA_KEY));
+      expect(s3BucketHandler.resolveUrl).toHaveBeenCalledWith(ANA_KEY);
+    });
+
+    it('returns null for a peer without a stored photo', async () => {
+      exampleTeam();
+      setStoredAvatar('ana', null);
+
+      const { board } = await camilaBoard();
+
+      expect(board.items.find((row) => row.position === 1)).toMatchObject({ displayName: 'Ana S.', avatarUrl: null });
+    });
+
+    it('keeps a peer shown as Aluno do time without a photo even when the stored photo is an S3 key', async () => {
+      exampleTeam();
+      setStoredAvatar('bruno', BRUNO_KEY);
+      world.tables.consistencyPrivacyPref.find((pref) => pref.studentId === 'bruno').appearAs = AppearAs.ANONYMOUS;
+
+      const { board } = await camilaBoard();
+
+      expect(board.items.find((row) => row.position === 3)).toMatchObject({ displayName: 'Aluno do time', avatarUrl: null, initials: '' });
+    });
   });
 });

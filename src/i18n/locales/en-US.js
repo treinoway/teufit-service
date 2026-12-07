@@ -213,6 +213,26 @@ export default {
       back: 'Back',
       free: 'Free pose',
     },
+    consistencyPillar: {
+      workouts: 'Workouts',
+      diet: 'Diet',
+      cardio: 'Cardio',
+      feedback: 'Feedback',
+      hydration: 'Hydration',
+    },
+    consistencyWeekStatus: {
+      valid: 'Valid',
+      neutral: 'Neutral',
+      paused: 'Paused',
+    },
+    consistencyWeekStripStatus: {
+      full: 'Complete',
+      below: 'Below',
+      paused: 'Paused',
+      neutral: 'Neutral',
+      live: 'In progress',
+      future: 'Upcoming',
+    },
   },
 
   errors: {
