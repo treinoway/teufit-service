@@ -12,7 +12,8 @@ import { buildPlatformPlanForMe } from './platform-plan-service.js';
 import { hasBetaAccess } from '../helpers/beta-access.js';
 import { parseBool } from '../helpers/env.js';
 import { isUserEmailVerified } from './email-verification-service.js';
-import { PLATFORM_PLAN_TIERS, PLATFORM_SUBSCRIPTION_STATUSES } from '../constants/platform-plan.js';
+import { PLATFORM_PLAN_TIERS, PLATFORM_SUBSCRIPTION_STATUSES, TRIAL_TIER } from '../constants/platform-plan.js';
+import { addDays, getBillingSettings, isBillingEnabledForRoles } from '../helpers/platform-billing.js';
 
 async function computeHasActiveTrainer(userId) {
 	const link = await prisma.trainerStudent.findFirst({
@@ -204,21 +205,33 @@ function sendTrainerWelcomeEmailSafely({ to, firstName }) {
 	}
 }
 
-// Ensures the Trainer row on the given client; a row created now also gets its BETA subscription (every new trainer is BETA).
-async function ensureTrainerProfileOn(db, userId) {
+// Subscription a brand-new trainer starts with: a free trial with platform billing on for the user's stored roles, the BETA plan with it off.
+function buildFirstSubscriptionData(trainerId, roles) {
+	const billing = getBillingSettings();
+	if (!isBillingEnabledForRoles(roles)) {
+		return { trainerId, tier: PLATFORM_PLAN_TIERS.BETA, status: PLATFORM_SUBSCRIPTION_STATUSES.ACTIVE };
+	}
+	return {
+		trainerId,
+		tier: TRIAL_TIER,
+		status: PLATFORM_SUBSCRIPTION_STATUSES.TRIALING,
+		trialEndsAt: addDays(new Date(), billing.trialDays),
+	};
+}
+
+// Ensures the Trainer row on the given client; a row created now also gets its first subscription (trial or BETA) for the user's stored roles.
+async function ensureTrainerProfileOn(db, userId, roles) {
 	const profile = await ensureProfileForUser({ userId, role: Roles.TRAINER, tx: db });
 	if (profile?.created) {
-		await db.platformSubscription.create({
-			data: { trainerId: profile.trainerId, tier: PLATFORM_PLAN_TIERS.BETA, status: PLATFORM_SUBSCRIPTION_STATUSES.ACTIVE },
-		});
+		await db.platformSubscription.create({ data: buildFirstSubscriptionData(profile.trainerId, roles) });
 	}
 	return profile;
 }
 
 // Ensures the Trainer row and, only when it is created, its BETA subscription, atomically (own transaction unless the caller passed one).
-async function ensureTrainerProfileWithBeta(userId, tx) {
-	if (tx) return ensureTrainerProfileOn(tx, userId);
-	return prisma.$transaction((transaction) => ensureTrainerProfileOn(transaction, userId));
+async function ensureTrainerProfileWithBeta(userId, tx, roles) {
+	if (tx) return ensureTrainerProfileOn(tx, userId, roles);
+	return prisma.$transaction((transaction) => ensureTrainerProfileOn(transaction, userId, roles));
 }
 
 /**
@@ -264,7 +277,7 @@ export async function setActiveProfileToTrainer(userId, { tx, onCommit } = {}) {
 		});
 	}
 
-	const profile = await ensureTrainerProfileWithBeta(userId, tx);
+	const profile = await ensureTrainerProfileWithBeta(userId, tx, currentRoles);
 	if (profile?.created) {
 		const seedRoutine = () => seedExampleRoutineSafely({ trainerId: profile.trainerId });
 		const sendWelcomeEmail = () => sendTrainerWelcomeEmailSafely({ to: user.email, firstName: user.firstName });

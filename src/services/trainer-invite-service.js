@@ -18,6 +18,7 @@ import { setActiveProfileToTrainer } from './user-service.js';
 import { markEmailVerifiedFromInboxProof } from './email-verification-service.js';
 import emailHandler from '../config/email-handler.js';
 import { PLATFORM_PLAN_TIERS, PLATFORM_SUBSCRIPTION_STATUSES } from '../constants/platform-plan.js';
+import { isBillingEnabledForTrainer } from '../helpers/platform-billing.js';
 import { reactivateStudentsUpToCap } from './platform-plan-service.js';
 import { hasBetaAccess } from '../helpers/beta-access.js';
 import { findUserIdByEmailCaseInsensitive } from '../helpers/email-lookup.js';
@@ -407,6 +408,8 @@ async function writeBetaGrant(tx, trainerId) {
   await lockSubscriptionRow(tx, trainerId);
   const subscription = await tx.platformSubscription.findUnique({ where: { trainerId } });
   if (!canReceiveBeta(subscription)) return false;
+  // why: with platform billing on the beta is closed to new entrants; new trainers get the trial instead.
+  if (await isBillingEnabledForTrainer(tx, trainerId)) return false;
 
   const grant = { tier: PLATFORM_PLAN_TIERS.BETA, status: PLATFORM_SUBSCRIPTION_STATUSES.ACTIVE };
   await tx.platformSubscription.upsert({

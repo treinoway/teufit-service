@@ -10746,6 +10746,7 @@
                           "type": "string",
                           "enum": [
                             "FREE",
+                            "STARTER",
                             "PRO",
                             "PLATINUM",
                             "DIAMOND",
@@ -10761,6 +10762,12 @@
                             "CANCELED"
                           ]
                         },
+                        "currentPeriodStart": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true,
+                          "description": "Start of the billing period the last confirmed charge paid for; in the future for a BETA trainer who paid before the due date"
+                        },
                         "currentPeriodEnd": {
                           "type": "string",
                           "format": "date-time",
@@ -10768,6 +10775,101 @@
                         },
                         "cancelAtPeriodEnd": {
                           "type": "boolean"
+                        },
+                        "billingEnabled": {
+                          "type": "boolean",
+                          "description": "Whether platform billing (PLATFORM_BILLING_ENABLED) is on"
+                        },
+                        "billingCycle": {
+                          "type": "string",
+                          "enum": [
+                            "MONTHLY",
+                            "YEARLY",
+                            null
+                          ],
+                          "nullable": true
+                        },
+                        "priceAmount": {
+                          "type": "number",
+                          "nullable": true,
+                          "description": "What the trainer pays per cycle, in BRL"
+                        },
+                        "trialEndsAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true
+                        },
+                        "betaEndsAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true,
+                          "description": "Only for tier BETA when BETA_END_DATE is configured"
+                        },
+                        "pendingTier": {
+                          "type": "string",
+                          "enum": [
+                            "FREE",
+                            "STARTER",
+                            "PRO",
+                            "PLATINUM",
+                            "DIAMOND",
+                            "BETA",
+                            null
+                          ],
+                          "nullable": true,
+                          "description": "Scheduled downgrade, upgrade awaiting its prorated charge, or (tier BETA) plan bought during the beta that starts on currentPeriodStart"
+                        },
+                        "founder": {
+                          "type": "object",
+                          "properties": {
+                            "eligible": {
+                              "type": "boolean"
+                            },
+                            "active": {
+                              "type": "boolean",
+                              "description": "Subscribed at the founder price"
+                            },
+                            "discountPercent": {
+                              "type": "number"
+                            },
+                            "expiresAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "nullable": true,
+                              "description": "null while subscribed at the founder price, or when not eligible"
+                            }
+                          }
+                        },
+                        "paymentMethod": {
+                          "type": "object",
+                          "nullable": true,
+                          "properties": {
+                            "billingType": {
+                              "type": "string",
+                              "enum": [
+                                "PIX",
+                                "CREDIT_CARD",
+                                "BOLETO",
+                                "UNDEFINED"
+                              ]
+                            }
+                          }
+                        },
+                        "guarantee": {
+                          "type": "object",
+                          "description": "7-day money-back guarantee of the first payment; always not eligible while platform billing is off",
+                          "properties": {
+                            "eligible": {
+                              "type": "boolean",
+                              "description": "Whether cancelling now refunds the first payment and ends the plan at once"
+                            },
+                            "endsAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "nullable": true,
+                              "description": "When the guarantee ends (7 days after the first payment); null when there is no single paid first payment"
+                            }
+                          }
                         },
                         "limits": {
                           "type": "object",
@@ -78805,6 +78907,7 @@
                               "type": "string",
                               "enum": [
                                 "FREE",
+                                "STARTER",
                                 "PRO",
                                 "PLATINUM",
                                 "DIAMOND",
@@ -79231,6 +79334,7 @@
                               "type": "string",
                               "enum": [
                                 "FREE",
+                                "STARTER",
                                 "PRO",
                                 "PLATINUM",
                                 "DIAMOND",
@@ -79529,6 +79633,7 @@
                       "type": "string",
                       "enum": [
                         "FREE",
+                        "STARTER",
                         "PRO",
                         "PLATINUM",
                         "DIAMOND",
@@ -79651,6 +79756,7 @@
                         "type": "string",
                         "enum": [
                           "FREE",
+                          "STARTER",
                           "PRO",
                           "PLATINUM",
                           "DIAMOND",
@@ -80044,6 +80150,7 @@
                       "type": "string",
                       "enum": [
                         "FREE",
+                        "STARTER",
                         "PRO",
                         "PLATINUM",
                         "DIAMOND",
@@ -80177,6 +80284,7 @@
                         "type": "string",
                         "enum": [
                           "FREE",
+                          "STARTER",
                           "PRO",
                           "PLATINUM",
                           "DIAMOND",
@@ -82034,11 +82142,11 @@
             }
           },
           "403": {
-            "description": "Plan does not allow the AI assistant, or email not confirmed (emailVerification.required; checked after the plan, before any model call)",
+            "description": "Plan does not allow the AI assistant (platformPlan.aiNotAvailable, platformPlan.aiActionsExceeded, or platformPlan.aiTrialDailyLimit after 30 messages in one day of the free trial), or email not confirmed (emailVerification.required; checked after the plan, before any model call)",
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "Plan does not allow the AI assistant, or email not confirmed (emailVerification.required; checked after the plan, before any model call)",
+                  "description": "Plan does not allow the AI assistant (platformPlan.aiNotAvailable, platformPlan.aiActionsExceeded, or platformPlan.aiTrialDailyLimit after 30 messages in one day of the free trial), or email not confirmed (emailVerification.required; checked after the plan, before any model call)",
                   "type": "object",
                   "required": [
                     "error",
@@ -82598,11 +82706,11 @@
             }
           },
           "403": {
-            "description": "Plan does not allow the AI assistant, or email not confirmed (emailVerification.required); answered as JSON before any SSE event",
+            "description": "Plan does not allow the AI assistant (platformPlan.aiNotAvailable, platformPlan.aiActionsExceeded, or platformPlan.aiTrialDailyLimit after 30 messages in one day of the free trial), or email not confirmed (emailVerification.required); answered as JSON before any SSE event",
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "Plan does not allow the AI assistant, or email not confirmed (emailVerification.required); answered as JSON before any SSE event",
+                  "description": "Plan does not allow the AI assistant (platformPlan.aiNotAvailable, platformPlan.aiActionsExceeded, or platformPlan.aiTrialDailyLimit after 30 messages in one day of the free trial), or email not confirmed (emailVerification.required); answered as JSON before any SSE event",
                   "type": "object",
                   "required": [
                     "error",
@@ -139855,6 +139963,7 @@
                       "type": "string",
                       "enum": [
                         "FREE",
+                        "STARTER",
                         "PRO",
                         "PLATINUM",
                         "DIAMOND",
@@ -139864,6 +139973,12 @@
                     "status": {
                       "type": "string"
                     },
+                    "currentPeriodStart": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true,
+                      "description": "Start of the billing period the last confirmed charge paid for; in the future for a BETA trainer who paid before the due date"
+                    },
                     "currentPeriodEnd": {
                       "type": "string",
                       "format": "date-time",
@@ -139871,6 +139986,117 @@
                     },
                     "cancelAtPeriodEnd": {
                       "type": "boolean"
+                    },
+                    "billingEnabled": {
+                      "type": "boolean",
+                      "description": "Whether platform billing (PLATFORM_BILLING_ENABLED) is on"
+                    },
+                    "billingCycle": {
+                      "type": "string",
+                      "enum": [
+                        "MONTHLY",
+                        "YEARLY",
+                        null
+                      ],
+                      "nullable": true
+                    },
+                    "priceAmount": {
+                      "type": "number",
+                      "nullable": true,
+                      "description": "What the trainer pays per cycle, in BRL"
+                    },
+                    "trialEndsAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true
+                    },
+                    "betaEndsAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true,
+                      "description": "Only for tier BETA when BETA_END_DATE is configured"
+                    },
+                    "pendingTier": {
+                      "type": "string",
+                      "enum": [
+                        "FREE",
+                        "STARTER",
+                        "PRO",
+                        "PLATINUM",
+                        "DIAMOND",
+                        "BETA",
+                        null
+                      ],
+                      "nullable": true,
+                      "description": "Scheduled downgrade, upgrade awaiting its prorated charge, or (tier BETA) plan bought during the beta that starts on currentPeriodStart"
+                    },
+                    "founder": {
+                      "type": "object",
+                      "properties": {
+                        "eligible": {
+                          "type": "boolean"
+                        },
+                        "active": {
+                          "type": "boolean",
+                          "description": "Subscribed at the founder price"
+                        },
+                        "discountPercent": {
+                          "type": "number"
+                        },
+                        "expiresAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true,
+                          "description": "null while subscribed at the founder price, or when not eligible"
+                        }
+                      }
+                    },
+                    "paymentMethod": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "billingType": {
+                          "type": "string",
+                          "enum": [
+                            "PIX",
+                            "CREDIT_CARD",
+                            "BOLETO",
+                            "UNDEFINED"
+                          ]
+                        }
+                      }
+                    },
+                    "guarantee": {
+                      "type": "object",
+                      "description": "7-day money-back guarantee of the first payment; always not eligible while platform billing is off",
+                      "properties": {
+                        "eligible": {
+                          "type": "boolean",
+                          "description": "Whether cancelling now refunds the first payment and ends the plan at once"
+                        },
+                        "endsAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true,
+                          "description": "When the guarantee ends (7 days after the first payment); null when there is no single paid first payment"
+                        }
+                      }
+                    },
+                    "checkoutPending": {
+                      "type": "boolean",
+                      "description": "Whether a checkout is open and its first charge not paid yet"
+                    },
+                    "guaranteeReason": {
+                      "type": "string",
+                      "enum": [
+                        "OTHER_PAYMENT",
+                        "WINDOW_ENDED",
+                        "AI_ACTIONS_EXCEEDED",
+                        "AI_MESSAGES_EXCEEDED",
+                        null
+                      ],
+                      "nullable": true,
+                      "description": "Why the 7-day guarantee does not refund a plan that was paid, the first that applies in this order: another payment was ever paid (OTHER_PAYMENT), the 7 days are over (WINDOW_ENDED), too many iArnold actions (AI_ACTIONS_EXCEEDED) or messages (AI_MESSAGES_EXCEEDED) since paying; null while eligible or when nothing was paid"
                     },
                     "limits": {
                       "type": "object",
@@ -139948,6 +140174,11 @@
                             "active": {
                               "type": "integer",
                               "minimum": 0
+                            },
+                            "blocked": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "students linked to the trainer but paused on the plan"
                             },
                             "cap": {
                               "type": [
@@ -140114,6 +140345,7 @@
                   "tier": {
                     "type": "string",
                     "enum": [
+                      "STARTER",
                       "PRO",
                       "PLATINUM",
                       "DIAMOND"
@@ -140127,6 +140359,19 @@
                       "BOLETO",
                       "UNDEFINED"
                     ]
+                  },
+                  "billingCycle": {
+                    "type": "string",
+                    "enum": [
+                      "MONTHLY",
+                      "YEARLY"
+                    ],
+                    "description": "Defaults to MONTHLY"
+                  },
+                  "cpfCnpj": {
+                    "type": "string",
+                    "maxLength": 18,
+                    "description": "CPF or CNPJ, digits or formatted. Required with platform billing on when none is stored (400 platformPlan.invalidTaxId)."
                   }
                 }
               }
@@ -140149,18 +140394,37 @@
                   "properties": {
                     "checkoutUrl": {
                       "type": "string",
-                      "nullable": true
+                      "nullable": true,
+                      "description": "Invoice page of the charge; null while Asaas has not generated it"
                     },
                     "qrCode": {
                       "type": "string",
-                      "nullable": true
+                      "nullable": true,
+                      "description": "Pix QR code, base64 PNG"
+                    },
+                    "pixCopyPaste": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "Pix copy-and-paste code"
                     },
                     "dueDate": {
                       "type": "string",
                       "format": "date"
                     },
+                    "firstChargeDate": {
+                      "type": "string",
+                      "format": "date",
+                      "description": "Day of the first charge (deferred for BETA trainers)"
+                    },
                     "amount": {
                       "type": "number"
+                    },
+                    "billingCycle": {
+                      "type": "string",
+                      "enum": [
+                        "MONTHLY",
+                        "YEARLY"
+                      ]
                     },
                     "subscriptionId": {
                       "type": "string"
@@ -140444,6 +140708,7 @@
         "tags": [
           "Platform Plan"
         ],
+        "description": "Schedules the cancellation for the end of the paid period. With platform billing on and inside the 7-day guarantee (guarantee.eligible), the first payment is refunded and the plan ends at once instead.",
         "security": [
           {
             "bearerAuth": []
@@ -140458,7 +140723,12 @@
                   "type": "object",
                   "properties": {
                     "cancelAtPeriodEnd": {
-                      "type": "boolean"
+                      "type": "boolean",
+                      "description": "false when the plan ended now (refund under the guarantee, or an unpaid checkout dropped)"
+                    },
+                    "refunded": {
+                      "type": "boolean",
+                      "description": "Whether the first payment was refunded under the 7-day guarantee; absent with platform billing off and when an unpaid checkout was dropped"
                     }
                   }
                 }
@@ -140674,6 +140944,48 @@
                 }
               }
             }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
           }
         }
       }
@@ -140697,6 +141009,7 @@
                   "tier": {
                     "type": "string",
                     "enum": [
+                      "STARTER",
                       "PRO",
                       "PLATINUM",
                       "DIAMOND"
@@ -140725,11 +141038,51 @@
                       "type": "string",
                       "enum": [
                         "FREE",
+                        "STARTER",
                         "PRO",
                         "PLATINUM",
                         "DIAMOND",
                         "BETA"
-                      ]
+                      ],
+                      "description": "Tier in force after the call"
+                    },
+                    "pendingTier": {
+                      "type": "string",
+                      "enum": [
+                        "FREE",
+                        "STARTER",
+                        "PRO",
+                        "PLATINUM",
+                        "DIAMOND",
+                        "BETA",
+                        null
+                      ],
+                      "nullable": true
+                    },
+                    "checkoutUrl": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "Invoice page of the charge; null while Asaas has not generated it"
+                    },
+                    "qrCode": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "Pix QR code, base64 PNG"
+                    },
+                    "pixCopyPaste": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "Pix copy-and-paste code"
+                    },
+                    "amount": {
+                      "type": "number",
+                      "description": "Prorated charge of an upgrade"
+                    },
+                    "effectiveAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true,
+                      "description": "When a scheduled downgrade takes effect"
                     }
                   }
                 }
@@ -141004,6 +141357,1222 @@
         }
       }
     },
+    "/trainer/platform-plan/change/preview": {
+      "get": {
+        "summary": "Preview an upgrade or downgrade of the plan tier",
+        "tags": [
+          "Platform Plan"
+        ],
+        "description": "Answers what POST /trainer/platform-plan/change would do for the tier, with the same refusals, without charging or changing anything. Asking for the current tier answers 409 even while a change is pending. Answers 404 while platform billing is off.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "STARTER",
+                "PRO",
+                "PLATINUM",
+                "DIAMOND"
+              ]
+            },
+            "in": "query",
+            "name": "tier",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "tier": {
+                      "type": "string",
+                      "enum": [
+                        "STARTER",
+                        "PRO",
+                        "PLATINUM",
+                        "DIAMOND"
+                      ],
+                      "description": "Tier asked for"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "UPGRADE",
+                        "DOWNGRADE"
+                      ]
+                    },
+                    "amount": {
+                      "type": "number",
+                      "nullable": true,
+                      "description": "Prorated charge POST /change would create for an upgrade (0 when it is below the Asaas minimum and the upgrade applies at once); null for a downgrade"
+                    },
+                    "effectiveAt": {
+                      "type": "string",
+                      "format": "date",
+                      "nullable": true,
+                      "description": "São Paulo day (YYYY-MM-DD): today for an upgrade, the renewal day for a downgrade"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "error",
+                        "messageCode",
+                        "message",
+                        "details"
+                      ],
+                      "properties": {
+                        "error": {
+                          "type": "string",
+                          "enum": [
+                            "VALIDATION_ERROR"
+                          ]
+                        },
+                        "messageCode": {
+                          "type": "string",
+                          "enum": [
+                            "validation.failed"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "field": {
+                                "type": "string"
+                              },
+                              "validations": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "messageCode": {
+                                "type": "string"
+                              },
+                              "message": {
+                                "type": "string"
+                              }
+                            },
+                            "additionalProperties": true
+                          }
+                        }
+                      },
+                      "additionalProperties": true
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "error",
+                        "messageCode",
+                        "message"
+                      ],
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "messageCode": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "additionalProperties": true
+                            },
+                            {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": true
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      "additionalProperties": true
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/trainer/platform-plan/catalog": {
+      "get": {
+        "summary": "List the purchasable plans with the prices of this trainer",
+        "tags": [
+          "Platform Plan"
+        ],
+        "description": "Answers 404 while platform billing is off.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "trialDays": {
+                      "type": "integer"
+                    },
+                    "plans": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "tier": {
+                            "type": "string",
+                            "enum": [
+                              "STARTER",
+                              "PRO",
+                              "PLATINUM",
+                              "DIAMOND"
+                            ]
+                          },
+                          "founderApplied": {
+                            "type": "boolean"
+                          },
+                          "monthly": {
+                            "type": "object",
+                            "properties": {
+                              "listAmount": {
+                                "type": "number"
+                              },
+                              "amount": {
+                                "type": "number",
+                                "description": "What this trainer pays (founder price when it applies)"
+                              }
+                            }
+                          },
+                          "yearly": {
+                            "type": "object",
+                            "properties": {
+                              "listAmount": {
+                                "type": "number"
+                              },
+                              "amount": {
+                                "type": "number",
+                                "description": "What this trainer pays (founder price when it applies)"
+                              }
+                            }
+                          },
+                          "limits": {
+                            "type": "object",
+                            "properties": {
+                              "studentCap": {
+                                "type": [
+                                  "null",
+                                  "integer"
+                                ]
+                              },
+                              "aiActionsPerStudent": {
+                                "type": [
+                                  "null",
+                                  "integer"
+                                ]
+                              },
+                              "aiActionsTrainerCap": {
+                                "type": [
+                                  "null",
+                                  "integer"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/trainer/platform-plan/payments": {
+      "get": {
+        "summary": "List the charges of the platform subscription, newest first",
+        "tags": [
+          "Platform Plan"
+        ],
+        "description": "Answers 404 while platform billing is off.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "payments": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "amount": {
+                            "type": "number"
+                          },
+                          "billingType": {
+                            "type": "string",
+                            "enum": [
+                              "PIX",
+                              "CREDIT_CARD",
+                              "BOLETO",
+                              "UNDEFINED"
+                            ]
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "dueDate": {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          "paidAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "nullable": true
+                          },
+                          "invoiceUrl": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/trainer/platform-plan/active-students": {
+      "put": {
+        "summary": "Choose which students stay active on the plan",
+        "tags": [
+          "Platform Plan"
+        ],
+        "description": "Exactly the given students become active; the others are paused. Answers 404 while platform billing is off.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "studentIds"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "studentIds": {
+                    "type": "array",
+                    "maxItems": 5000,
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "active": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "blocked": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "cap": {
+                      "type": [
+                        "null",
+                        "integer"
+                      ],
+                      "description": "null means unlimited"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "error",
+                        "messageCode",
+                        "message",
+                        "details"
+                      ],
+                      "properties": {
+                        "error": {
+                          "type": "string",
+                          "enum": [
+                            "VALIDATION_ERROR"
+                          ]
+                        },
+                        "messageCode": {
+                          "type": "string",
+                          "enum": [
+                            "validation.failed"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "field": {
+                                "type": "string"
+                              },
+                              "validations": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "messageCode": {
+                                "type": "string"
+                              },
+                              "message": {
+                                "type": "string"
+                              }
+                            },
+                            "additionalProperties": true
+                          }
+                        }
+                      },
+                      "additionalProperties": true
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "error",
+                        "messageCode",
+                        "message"
+                      ],
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "messageCode": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "additionalProperties": true
+                            },
+                            {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": true
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      "additionalProperties": true
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/trainers": {
       "get": {
         "summary": "List trainers with plan and student usage — admin only",
@@ -141133,6 +142702,7 @@
                             "type": "string",
                             "enum": [
                               "FREE",
+                              "STARTER",
                               "PRO",
                               "PLATINUM",
                               "DIAMOND",
@@ -141478,6 +143048,7 @@
                     "type": "string",
                     "enum": [
                       "FREE",
+                      "STARTER",
                       "PRO",
                       "PLATINUM",
                       "DIAMOND",
@@ -141538,6 +143109,7 @@
                       "type": "string",
                       "enum": [
                         "FREE",
+                        "STARTER",
                         "PRO",
                         "PLATINUM",
                         "DIAMOND",
@@ -141548,6 +143120,7 @@
                       "type": "string",
                       "enum": [
                         "FREE",
+                        "STARTER",
                         "PRO",
                         "PLATINUM",
                         "DIAMOND",
@@ -142212,6 +143785,7 @@
                                 "type": "string",
                                 "enum": [
                                   "FREE",
+                                  "STARTER",
                                   "PRO",
                                   "PLATINUM",
                                   "DIAMOND",
@@ -142245,6 +143819,7 @@
                             "type": "string",
                             "enum": [
                               "FREE",
+                              "STARTER",
                               "PRO",
                               "PLATINUM",
                               "DIAMOND",
@@ -142315,6 +143890,7 @@
                             "type": "string",
                             "enum": [
                               "FREE",
+                              "STARTER",
                               "PRO",
                               "PLATINUM",
                               "DIAMOND",
@@ -155913,6 +157489,7 @@
                             "type": "string",
                             "enum": [
                               "FREE",
+                              "STARTER",
                               "PRO",
                               "PLATINUM",
                               "DIAMOND",

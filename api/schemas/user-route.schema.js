@@ -2,6 +2,7 @@ import { ALLOWED_USER_RELATIONS } from '../../src/constants/user-relations.js';
 import { badRequestErrorResponseSchema, errorResponseSchema } from './error-response.schema.js';
 import { i18nField, i18nArrayField } from '../../src/i18n/schema-helpers.js';
 import { PLATFORM_PLAN_TIERS, PLATFORM_SUBSCRIPTION_STATUSES } from '../../src/constants/platform-plan.js';
+import { platformPlanBillingProperties, platformPlanPeriodStartSchema } from './platform-plan-route.schema.js';
 
 // Shared across GET /me, PATCH /me/profile (this file), and POST
 // /invite/redeem (trainer-invite-route.schema.js) — all three surface the
@@ -24,8 +25,10 @@ const platformPlanShape = {
   properties: {
     tier: { type: 'string', enum: Object.values(PLATFORM_PLAN_TIERS) },
     status: { type: 'string', enum: Object.values(PLATFORM_SUBSCRIPTION_STATUSES) },
+    currentPeriodStart: platformPlanPeriodStartSchema,
     currentPeriodEnd: { type: 'string', format: 'date-time', nullable: true },
     cancelAtPeriodEnd: { type: 'boolean' },
+    ...platformPlanBillingProperties,
     limits: {
       type: 'object',
       additionalProperties: false,

@@ -1937,14 +1937,15 @@ async function* runToolCall(turn, { userId, provider, params, response, callOpti
 
 /**
  * The single turn engine behind processAiChat and processAiChatStream.
- * Order: availability, trainer, student ownership, plan gate, then conversation setup, so a
- * refused turn never writes. Yields status / text_delta events and a final done event.
+ * Order: availability, trainer, student ownership, plan gate (plan caps, verified email, then recording the trainer's message
+ * against the trial's daily cap), then conversation setup, so a refused turn writes at most that message event, and none when
+ * refused before the trial cap. Yields status / text_delta events and a final done event.
  */
 async function* runTurn(userId, { message, conversationId, studentId = null }, { signal, meter, streaming, language, trace = NOOP_TRACE, provider }) {
   assertAiAvailable();
   const trainerId = await resolveTrainerId(userId);
   if (studentId) await assertStudentOwned(trainerId, studentId);
-  await assertCanUseAi(prisma, trainerId, studentId ?? null);
+  await assertCanUseAi(prisma, trainerId, studentId ?? null, { recordMessage: true });
   const studentFocus = studentId ? await loadStudentFocus(userId, trainerId, studentId) : null;
 
   const turnProvider = provider ?? getLlmProvider();

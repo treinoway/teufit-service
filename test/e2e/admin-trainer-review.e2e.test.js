@@ -171,16 +171,29 @@ e2eDescribe('e2e: admin trainer plan management — review fixes', () => {
   });
 
   describe('partial reactivation up to the new cap', () => {
-    it('reactivates only the oldest blocked students when free slots are fewer than blocked links', async () => {
+    const lastWorkoutBase = Date.UTC(2026, 5, 1);
+    const NEVER_TRAINED = null;
+    const blockedLastWorkoutDaysAgo = [NEVER_TRAINED, 3, 1, 2, 4];
+    const mostRecentlyActiveBlockedIndexes = [2, 3];
+
+    it('reactivates the most recently active blocked students, never-trained last, when free slots are fewer than blocked links', async () => {
       const { accessToken: adminToken } = await createAdminWithToken(app);
       const { trainerId } = await createTrainerWithToken(app);
-      const blockedCount = 5;
-      const freeSlots = 2;
+      const blockedCount = blockedLastWorkoutDaysAgo.length;
+      const freeSlots = mostRecentlyActiveBlockedIndexes.length;
       const activeCount = PLAN_LIMITS.PRO.studentCap - freeSlots;
       const studentIds = await linkStudents(app, trainerId, {
         count: blockedCount + activeCount,
         blockedCount,
       });
+      const blockedIds = studentIds.slice(0, blockedCount);
+      for (const [index, studentId] of blockedIds.entries()) {
+        const daysAgo = blockedLastWorkoutDaysAgo[index];
+        await prisma.trainerStudent.update({
+          where: { trainerId_studentId: { trainerId, studentId } },
+          data: { lastWorkoutAt: daysAgo === NEVER_TRAINED ? null : new Date(lastWorkoutBase - daysAgo * MS_PER_DAY) },
+        });
+      }
 
       const response = await patchPlan(adminToken, trainerId, { tier: PRO });
 
@@ -190,9 +203,8 @@ e2eDescribe('e2e: admin trainer plan management — review fixes', () => {
         where: { trainerId, activeOnPlan: false },
         select: { studentId: true },
       });
-      expect(stillBlocked.map((link) => link.studentId).sort()).toEqual(
-        studentIds.slice(freeSlots, blockedCount).sort()
-      );
+      const leastRecentlyActiveIds = blockedIds.filter((_, index) => !mostRecentlyActiveBlockedIndexes.includes(index));
+      expect(stillBlocked.map((link) => link.studentId).sort()).toEqual(leastRecentlyActiveIds.sort());
     });
   });
 });

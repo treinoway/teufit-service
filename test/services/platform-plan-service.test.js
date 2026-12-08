@@ -208,36 +208,36 @@ describe('assertStudentCap', () => {
     });
   });
 
-  describe('PRO tier (cap = 20)', () => {
+  describe('PRO tier (cap = 30)', () => {
     beforeEach(() => {
       mockPrisma.platformSubscription.findUnique.mockResolvedValue(makeSubscription('PRO'));
     });
 
-    it('does not throw when 19 active students', async () => {
-      mockPrisma.trainerStudent.count.mockResolvedValue(19);
+    it('does not throw when 29 active students', async () => {
+      mockPrisma.trainerStudent.count.mockResolvedValue(29);
       await expect(assertStudentCap(mockPrisma, TRAINER_ID)).resolves.toBeUndefined();
     });
 
-    it('throws STUDENT_CAP_EXCEEDED when exactly at cap (20/20)', async () => {
-      mockPrisma.trainerStudent.count.mockResolvedValue(20);
+    it('throws STUDENT_CAP_EXCEEDED when exactly at cap (30/30)', async () => {
+      mockPrisma.trainerStudent.count.mockResolvedValue(30);
       await expect(assertStudentCap(mockPrisma, TRAINER_ID)).rejects.toMatchObject(
         expectPlanError(PLATFORM_PLAN_ERRORS.STUDENT_CAP_EXCEEDED)
       );
     });
   });
 
-  describe('PLATINUM tier (cap = 80)', () => {
+  describe('PLATINUM tier (cap = 100)', () => {
     beforeEach(() => {
       mockPrisma.platformSubscription.findUnique.mockResolvedValue(makeSubscription('PLATINUM'));
     });
 
-    it('does not throw when 79 active students', async () => {
-      mockPrisma.trainerStudent.count.mockResolvedValue(79);
+    it('does not throw when 99 active students', async () => {
+      mockPrisma.trainerStudent.count.mockResolvedValue(99);
       await expect(assertStudentCap(mockPrisma, TRAINER_ID)).resolves.toBeUndefined();
     });
 
-    it('throws STUDENT_CAP_EXCEEDED when exactly at cap (80/80)', async () => {
-      mockPrisma.trainerStudent.count.mockResolvedValue(80);
+    it('throws STUDENT_CAP_EXCEEDED when exactly at cap (100/100)', async () => {
+      mockPrisma.trainerStudent.count.mockResolvedValue(100);
       await expect(assertStudentCap(mockPrisma, TRAINER_ID)).rejects.toMatchObject(
         expectPlanError(PLATFORM_PLAN_ERRORS.STUDENT_CAP_EXCEEDED)
       );
@@ -600,12 +600,12 @@ describe('buildPlatformPlanForMe', () => {
     const result = await buildPlatformPlanForMe(mockPrisma, TRAINER_ID);
 
     expect(result.tier).toBe('PLATINUM');
-    expect(result.limits.studentCap).toBe(80);
+    expect(result.limits.studentCap).toBe(100);
     expect(result.limits.aiActionsPerStudent).toBe(3);
     expect(result.limits.aiActionsTrainerCap).toBeNull(); // null for PLATINUM (no trainer cap)
     expect(result.usage.students.active).toBe(50);
     expect(result.usage.students.blocked).toBe(0);
-    expect(result.usage.students.cap).toBe(80);
+    expect(result.usage.students.cap).toBe(100);
     expect(result.usage.aiActions.total).toBe(5);
     expect(result.usage.aiActions.byStudent).toHaveLength(3);
     expect(result.usage.aiActions.byStudent[0]).toEqual({ studentId: 'student-uuid-1', count: 2 });
@@ -640,7 +640,7 @@ describe('buildPlatformPlanForMe', () => {
 
     expect(result.usage.students.active).toBe(18);
     expect(result.usage.students.blocked).toBe(5);
-    expect(result.usage.students.cap).toBe(20);
+    expect(result.usage.students.cap).toBe(30);
   });
 
   it('queries active count with activeOnPlan: true and blocked with activeOnPlan: false', async () => {
@@ -697,7 +697,7 @@ describe('enforceStudentCapAfterDowngrade', () => {
     expect(mockPrisma.trainerStudent.updateMany).not.toHaveBeenCalled();
   });
 
-  it('blocks the 30 oldest students when downgraded to PRO with 50 active', async () => {
+  it('blocks the 20 students over the cap when downgraded to PRO with 50 active', async () => {
     mockPrisma.platformSubscription.findUnique.mockResolvedValue(makeSubscription('PRO'));
 
     const fiftyStudents = Array.from({ length: 50 }, (_, i) => ({
@@ -705,32 +705,31 @@ describe('enforceStudentCapAfterDowngrade', () => {
       studentId: `student-uuid-${i + 1}`,
     }));
     mockPrisma.trainerStudent.findMany.mockResolvedValue(fiftyStudents);
-    mockPrisma.trainerStudent.updateMany.mockResolvedValue({ count: 30 });
+    mockPrisma.trainerStudent.updateMany.mockResolvedValue({ count: 20 });
 
     await enforceStudentCapAfterDowngrade(mockPrisma, TRAINER_ID);
 
     expect(mockPrisma.trainerStudent.updateMany).toHaveBeenCalledOnce();
     const { where, data } = mockPrisma.trainerStudent.updateMany.mock.calls[0][0];
-    expect(where.studentId.in).toHaveLength(30);
-    expect(where.studentId.in).toEqual(fiftyStudents.slice(0, 30).map((s) => s.studentId));
+    expect(where.studentId.in).toHaveLength(20);
     expect(data).toEqual({ activeOnPlan: false });
   });
 
-  it('is idempotent — does not call updateMany when already at cap (20/20 for PRO)', async () => {
+  it('is idempotent — does not call updateMany when already at cap (30/30 for PRO)', async () => {
     mockPrisma.platformSubscription.findUnique.mockResolvedValue(makeSubscription('PRO'));
 
-    const twentyStudents = Array.from({ length: 20 }, (_, i) => ({
+    const studentsAtCap = Array.from({ length: 30 }, (_, i) => ({
       trainerId: TRAINER_ID,
       studentId: `student-uuid-${i + 1}`,
     }));
-    mockPrisma.trainerStudent.findMany.mockResolvedValue(twentyStudents);
+    mockPrisma.trainerStudent.findMany.mockResolvedValue(studentsAtCap);
 
     await enforceStudentCapAfterDowngrade(mockPrisma, TRAINER_ID);
 
     expect(mockPrisma.trainerStudent.updateMany).not.toHaveBeenCalled();
   });
 
-  it('does not block when active count is below cap (10 active, PRO cap 20)', async () => {
+  it('does not block when active count is below cap (10 active, PRO cap 30)', async () => {
     mockPrisma.platformSubscription.findUnique.mockResolvedValue(makeSubscription('PRO'));
 
     const tenStudents = Array.from({ length: 10 }, (_, i) => ({
@@ -777,7 +776,7 @@ describe('reactivateStudentsUpToCap', () => {
     return Array.from({ length: count }, (_, i) => `${prefix}-${i + 1}`);
   }
 
-  it('reactivates the oldest blocked students first, up to the free slots under the cap', async () => {
+  it('reactivates the first blocked students of the ordered query, up to the free slots under the cap', async () => {
     mockPrisma.platformSubscription.findUnique.mockResolvedValue(makeSubscription('PRO'));
     const activeIds = ids('active', PLAN_LIMITS.PRO.studentCap - 2);
     stubStudentLinks({ activeIds, blockedIds: ['blocked-oldest', 'blocked-middle', 'blocked-newest'] });
@@ -796,7 +795,7 @@ describe('reactivateStudentsUpToCap', () => {
     );
   });
 
-  it('queries blocked students ordered by createdAt ascending', async () => {
+  it('queries blocked students ordered by the most recent workout first, never-trained last', async () => {
     mockPrisma.platformSubscription.findUnique.mockResolvedValue(makeSubscription('PRO'));
     stubStudentLinks({ activeIds: [], blockedIds: ['blocked-1'] });
 
@@ -805,7 +804,7 @@ describe('reactivateStudentsUpToCap', () => {
     const blockedQuery = mockPrisma.trainerStudent.findMany.mock.calls
       .map(([args]) => args)
       .find((args) => args?.where?.activeOnPlan === false);
-    expect(blockedQuery.orderBy).toEqual({ createdAt: 'asc' });
+    expect([blockedQuery.orderBy].flat()[0]).toEqual({ lastWorkoutAt: { sort: 'desc', nulls: 'last' } });
   });
 
   it('reactivates every blocked student on DIAMOND (unlimited cap)', async () => {

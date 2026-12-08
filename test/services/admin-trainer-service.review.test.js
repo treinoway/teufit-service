@@ -58,7 +58,14 @@ describe('setTrainerTier — update branch of the upsert', () => {
     await setTrainerTier(mockPrisma, { trainerId: TRAINER_ID, tier: PRO });
 
     const { update } = mockPrisma.platformSubscription.upsert.mock.calls[0][0];
-    expect(update).toEqual({ tier: PRO, status: ACTIVE, pastDueSince: null });
+    expect(update).toEqual({
+      tier: PRO,
+      status: ACTIVE,
+      pastDueSince: null,
+      pendingTier: null,
+      pendingUpgradePaymentId: null,
+      cancelAtPeriodEnd: false,
+    });
   });
 
   it('reactivates a canceled row as ACTIVE', async () => {

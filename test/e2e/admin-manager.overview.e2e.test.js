@@ -532,6 +532,7 @@ e2eDescribe('e2e: admin manager overview', () => {
 
       expect(body.plans).toEqual([
         { tier: FREE, count: 1 },
+        { tier: PLATFORM_PLAN_TIERS.STARTER, count: 0 },
         { tier: PRO, count: 2 },
         { tier: PLATINUM, count: 0 },
         { tier: DIAMOND, count: 0 },

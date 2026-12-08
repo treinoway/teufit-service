@@ -628,7 +628,7 @@
   },
   "src/services/asaas-subscription-service.js": {
     "local/function-header-comment": {
-      "count": 9
+      "count": 2
     },
     "local/no-comments-in-function": {
       "count": 2
@@ -636,10 +636,10 @@
   },
   "src/services/asaas-webhook-service.js": {
     "local/function-header-comment": {
-      "count": 11
+      "count": 9
     },
     "local/no-comments-in-function": {
-      "count": 11
+      "count": 8
     }
   },
   "src/services/auth-service.js": {
@@ -680,7 +680,7 @@
       "count": 2
     },
     "local/no-comments-in-function": {
-      "count": 12
+      "count": 11
     }
   },
   "src/services/challenge-service.js": {
@@ -765,10 +765,7 @@
   },
   "src/services/platform-plan-service.js": {
     "local/function-header-comment": {
-      "count": 9
-    },
-    "local/no-comments-in-function": {
-      "count": 2
+      "count": 8
     }
   },
   "src/services/signup-service.js": {

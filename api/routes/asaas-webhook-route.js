@@ -62,7 +62,7 @@ export async function asaasWebhookRoutes(fastify) {
       }
 
       try {
-        await handleWebhookEvent(prisma, request.body, request.log);
+        await handleWebhookEvent(prisma, request.body, request.log, { config: config.asaas, httpClient: fetch });
       } catch (error) {
         // Log but always ACK to Asaas to prevent retry storms
         request.log.error(

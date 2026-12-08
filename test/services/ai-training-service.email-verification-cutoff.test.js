@@ -8,6 +8,7 @@ vi.mock('../../src/db.js', () => ({
     trainerStudent: { findMany: vi.fn(), findUnique: vi.fn(), findFirst: vi.fn(), count: vi.fn() },
     platformSubscription: { findUnique: vi.fn(), update: vi.fn() },
     aiUsageEvent: { count: vi.fn(), create: vi.fn(), groupBy: vi.fn() },
+    aiMessageEvent: { count: vi.fn(), create: vi.fn() },
     anamnesisResponse: { findMany: vi.fn() },
     trainingProtocolTemplate: { findMany: vi.fn() },
     trainingTemplate: { findMany: vi.fn() },

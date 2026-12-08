@@ -1,5 +1,6 @@
 import { parseBool } from '../../src/helpers/env.js';
 import { LANGFUSE_CONTENT_MODES, LANGFUSE_DEFAULTS } from '../../src/constants/ai-tracing.js';
+import { PLATFORM_BILLING_MODES } from '../../src/constants/platform-plan.js';
 
 const DEFAULT_EMAIL_VERIFICATION_ENFORCED_FROM = '2026-11-18T00:00:00.000Z';
 
@@ -11,6 +12,13 @@ function parseEmailAllowlist(raw) {
     .split(',')
     .map((email) => email.trim().toLowerCase())
     .filter(Boolean);
+}
+
+// Parses PLATFORM_BILLING_ENABLED: `admins` (trimmed, any case) bills only the admin trainers; anything else is read as a boolean switch.
+function parseBillingMode(raw) {
+  const normalized = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  if (normalized === PLATFORM_BILLING_MODES.ADMINS) return PLATFORM_BILLING_MODES.ADMINS;
+  return parseBool(raw, false);
 }
 
 // Parses a positive integer env var, falling back when unset, blank or invalid.
@@ -34,6 +42,14 @@ function hasLangfuseKeys() {
 function parseEnforcedFrom(raw) {
   const candidate = typeof raw === 'string' ? raw.trim() : '';
   return candidate && !Number.isNaN(new Date(candidate).getTime()) ? candidate : DEFAULT_EMAIL_VERIFICATION_ENFORCED_FROM;
+}
+
+// Resolves BETA_END_DATE to an ISO instant, or null when unset or unparseable (the beta then never ends).
+function parseBetaEndDate(raw) {
+  const candidate = typeof raw === 'string' ? raw.trim() : '';
+  if (!candidate) return null;
+  const parsed = new Date(candidate);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
 }
 
 export default {
@@ -101,6 +117,17 @@ export default {
     apiKey: process.env.ASAAS_API_KEY,
     webhookSecret: process.env.ASAAS_WEBHOOK_SECRET,
     env: process.env.ASAAS_ENV || 'sandbox',
+  },
+  // Platform subscriptions of trainers. Read at call time by the services, never captured at import.
+  platformBilling: {
+    // Master switch: true bills every trainer, false keeps every trainer on the free beta behaviour, 'admins' bills only the trainers whose user holds the admin role.
+    enabled: parseBillingMode(process.env.PLATFORM_BILLING_ENABLED),
+    // ISO instant the beta ends (e.g. 2027-02-15T23:59:59-03:00); null means the beta has no end.
+    betaEndDate: parseBetaEndDate(process.env.BETA_END_DATE),
+    trialDays: parsePositiveInt(process.env.PLATFORM_TRIAL_DAYS, 14),
+    founderDiscountPercent: parsePositiveInt(process.env.FOUNDER_DISCOUNT_PERCENT, 40),
+    // Days a former founder keeps the offer without a subscription, and days after the beta end of the first charge.
+    founderGraceDays: parsePositiveInt(process.env.FOUNDER_GRACE_DAYS, 30),
   },
   web: {
     // Web app origin: trainer-invite magic link (`${baseUrl}/invite?code=...`), dashboard link and email image assets (`${baseUrl}/img/...`).
@@ -279,6 +306,7 @@ export default {
       checkout: { max: 5, timeWindow: '1 minute' },
       cancel: { max: 5, timeWindow: '1 minute' },
       change: { max: 5, timeWindow: '1 minute' },
+      activeStudents: { max: 20, timeWindow: '1 minute' },
     },
     exerciseVideo: {
       uploadUrl: { max: 20, timeWindow: '1 minute' },

@@ -179,7 +179,7 @@ describe('per-student AI quota (AC 2)', () => {
 
     await processAiChat(USER_ID, { message: 'Como vai a Ana?', studentId: STUDENT_ID })
 
-    expect(assertCanUseAi).toHaveBeenCalledWith(expect.anything(), TRAINER_ID, STUDENT_ID)
+    expect(assertCanUseAi).toHaveBeenCalledWith(expect.anything(), TRAINER_ID, STUDENT_ID, { recordMessage: true })
   })
 
   it('should reject a turn that targets a student over quota with platformPlan.aiActionsExceeded', async () => {
