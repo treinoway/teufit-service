@@ -4,8 +4,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import prismaClient from '@prisma/client';
-import { PrismaPg } from '@prisma/adapter-pg';
 import pg from 'pg';
 
 /**
@@ -13,6 +11,9 @@ import pg from 'pg';
  * row and the ones on FREE that do not pay through Asaas. The scenario runs on its own throwaway
  * database inside the Testcontainers Postgres: every migration BEFORE the one under test is applied,
  * legacy rows are created, then the migration SQL is executed and the result asserted.
+ *
+ * Legacy rows are written with raw SQL naming only the columns that exist at that point in history:
+ * the current Prisma client knows columns added by later migrations and cannot write to this schema.
  *
  * The migration directory is found by its suffix so its timestamp stays free.
  */
@@ -29,10 +30,10 @@ const ACTIVE = 'ACTIVE';
 const PAST_DUE = 'PAST_DUE';
 const PAST_DUE_SINCE = new Date('2026-11-10T00:00:00.000Z');
 
+const TRAINER_ROLE = 'trainer';
+
 const hasDatabaseUrl = !!process.env.DATABASE_URL;
 const e2eDescribe = hasDatabaseUrl ? describe : describe.skip;
-
-const { PrismaClient } = prismaClient;
 
 // Returns the connection string pointing at another database of the same server.
 function withDatabaseName(connectionString, databaseName) {
@@ -87,32 +88,49 @@ e2eDescribe('e2e: migration — every existing trainer without a paid plan becom
   const migrationName = listMigrations().find((name) => name.endsWith(MIGRATION_SUFFIX));
   let databaseName;
   let connectionString;
-  let pool;
-  let prisma;
   let seq = 0;
   let trainers;
   let migrationSql;
 
   async function createUser() {
     seq += 1;
-    return prisma.user.create({ data: { email: `beta-backfill-${seq}@example.com`, roles: ['trainer'] }, select: { id: true } });
+    const [user] = await runSql(
+      connectionString,
+      'INSERT INTO users (id, email, roles) VALUES (gen_random_uuid(), $1, $2) RETURNING id',
+      [`beta-backfill-${seq}@example.com`, [TRAINER_ROLE]],
+    );
+    return user.id;
+  }
+
+  async function createSubscription(trainerId, { tier, status, asaasSubscriptionId = null, pastDueSince = null }) {
+    await runSql(
+      connectionString,
+      `INSERT INTO platform_subscriptions (id, trainer_id, tier, status, asaas_subscription_id, past_due_since, created_at, updated_at)
+       VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, NOW(), NOW())`,
+      [trainerId, tier, status, asaasSubscriptionId, pastDueSince],
+    );
   }
 
   async function createTrainer(subscription) {
-    const user = await createUser();
-    const trainer = await prisma.trainer.create({ data: { userId: user.id }, select: { id: true } });
+    const userId = await createUser();
+    const [trainer] = await runSql(
+      connectionString,
+      'INSERT INTO trainers (id, user_id) VALUES (gen_random_uuid(), $1) RETURNING id',
+      [userId],
+    );
     if (subscription) {
-      await prisma.platformSubscription.create({ data: { trainerId: trainer.id, ...subscription }, select: { id: true } });
+      await createSubscription(trainer.id, subscription);
     }
     return trainer.id;
   }
 
   async function linkBlockedStudent(trainerId) {
-    const student = await createUser();
-    await prisma.trainerStudent.create({
-      data: { trainerId, studentId: student.id, activeOnPlan: false },
-      select: { trainerId: true },
-    });
+    const studentId = await createUser();
+    await runSql(
+      connectionString,
+      'INSERT INTO trainer_students (id, trainer_id, student_id, active_on_plan) VALUES (gen_random_uuid(), $1, $2, FALSE)',
+      [trainerId, studentId],
+    );
   }
 
   beforeAll(async () => {
@@ -125,9 +143,6 @@ e2eDescribe('e2e: migration — every existing trainer without a paid plan becom
     for (const migration of listMigrations().filter((name) => name < migrationName)) {
       await runSql(connectionString, readMigrationSql(migration));
     }
-
-    pool = new pg.Pool({ connectionString });
-    prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
 
     trainers = {
       withoutSubscription: await createTrainer(null),
@@ -151,8 +166,6 @@ e2eDescribe('e2e: migration — every existing trainer without a paid plan becom
   });
 
   afterAll(async () => {
-    await prisma?.$disconnect();
-    await pool?.end().catch(() => {});
     if (databaseName) {
       await runSql(serverUrl, `DROP DATABASE IF EXISTS ${databaseName} WITH (FORCE)`);
     }
