@@ -18,13 +18,14 @@ import {
   visibleFigures,
 } from '../helpers/consistency-anonymize.js';
 import { weeklyStatus } from '../helpers/challenge-weeks.js';
+import { entryInstantOf, weekCountsFrom } from '../helpers/championship-entry.js';
 import { rescoreClosedWeek } from '../helpers/championship-score.js';
 import { weekBounds, weekStartFor } from '../helpers/consistency-week.js';
 import { civilDateInTimeZone, formatDateOnly } from '../helpers/date-helpers.js';
 import { computeChallengeStandings, frozenStandings } from './challenge-consistency-service.js';
 import { getConfig, ruleForWeek } from './consistency-config-service.js';
 import { getPrivacy, privacyByStudent } from './consistency-privacy-service.js';
-import { championshipScoring, studentWeek } from './consistency-student-overview-service.js';
+import { championshipScoring, runningWeekCounts, studentWeek } from './consistency-student-overview-service.js';
 
 const MS_PER_WEEK = 7 * 86400000;
 const FULL_SCORE = 100;
@@ -94,13 +95,6 @@ function effectiveWeightsOf(scoring) {
   });
 }
 
-// Instant the participant started counting: the entry, or a later edit that moved the start (CAMP-11, CAMP-17)
-function entryInstantOf(participant, challenge) {
-  const entry = participant.createdAt;
-  const moved = challenge.startScheduledAt;
-  return moved && moved.getTime() > entry.getTime() ? moved : entry;
-}
-
 // Strip status of a stored closed week rescored with the championship rule
 function closedWeekStatus(row, scoring, entry) {
   const outcome = scoring ? rescoreClosedWeek(row, scoring, entry) : { status: row.status, score: row.score };
@@ -113,7 +107,7 @@ function closedWeekStatus(row, scoring, entry) {
 // Status and score of one championship week for the student
 function stripWeek(monday, startInstant, ctx) {
   if (monday.getTime() > ctx.currentMonday.getTime()) return { status: WeekStripStatus.FUTURE, score: null };
-  if (startInstant.getTime() < ctx.entryInstant.getTime()) return { status: WeekStripStatus.NEUTRAL, score: null };
+  if (!weekCountsFrom(startInstant, ctx.entryInstant)) return { status: WeekStripStatus.NEUTRAL, score: null };
   const stored = ctx.results.get(formatDateOnly(monday));
   if (stored) return closedWeekStatus(stored, ctx.scoring, { linkedAt: ctx.linkedAt, weekStartInstant: startInstant });
   if (monday.getTime() === ctx.currentMonday.getTime() && ctx.liveWeek) {
@@ -224,10 +218,11 @@ async function standingsOf(prisma, challenge, status, now) {
   return { ...live, closedWeeks: Math.max(live.currentWeek - 1, 0) };
 }
 
-// Live week of the student in the running championship (APP-28), or null when closed or without an active link
-async function liveWeekOf(prisma, studentId, link, scoring, timeZone, status, now) {
+// Live week of the student in the running championship (APP-28), or null when closed, without an active link or before their entry
+async function liveWeekOf(prisma, { challenge, participant, link, scoring, timeZone, status }, now) {
   if (status !== ChallengeStatus.ACTIVE || !link) return null;
-  return studentWeek(prisma, studentId, link, scoring, timeZone, now);
+  if (!(await runningWeekCounts(prisma, participant, challenge, timeZone, now))) return null;
+  return studentWeek(prisma, participant.studentId, link, scoring, timeZone, now);
 }
 
 // Full anonymized classification for a championship with visibility "full"
@@ -245,7 +240,7 @@ async function meOf(prisma, { challenge, participant, viewer, standings, status,
     where: { trainerId: challenge.trainerId, studentId: viewer.id, activeOnPlan: true },
     select: { trainerId: true, createdAt: true },
   });
-  const liveWeek = await liveWeekOf(prisma, viewer.id, link, scoring, timeZone, status, now);
+  const liveWeek = await liveWeekOf(prisma, { challenge, participant, link, scoring, timeZone, status }, now);
   const weekStrip = await weekStripOf(prisma, challenge, viewer.id, {
     currentMonday: dbDateOf(weekStartFor(now, timeZone)),
     entryInstant: entryInstantOf(participant, challenge),

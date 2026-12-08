@@ -184,4 +184,4 @@ export const PILLAR_MISSING_NOUNS = Object.freeze({
 });
 
 // Sentence of a week with nothing missing in the active pillars (APP-04)
-export const WEEK_COMPLETE_SENTENCE = 'Tudo feito: tua semana tá fechada em 100%.';
+export const WEEK_COMPLETE_SENTENCE = 'Tudo feito: tua semana tá completa.';
