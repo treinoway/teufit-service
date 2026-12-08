@@ -1,0 +1,18 @@
+# Accepted response changes for oasdiff (openapi-contract.yml, --err-ignore).
+# One line per accepted change: METHOD PATH and the oasdiff message. Keep it short-lived:
+# entries can be removed once master carries the change in openapi/openapi.json.
+# 2026-12-08 platform subscriptions: new STARTER plan tier; no released mobile build reads trainer tiers.
+GET /admin/ai-usage added the new `STARTER` enum value to the `trainers/items/tier` response property for the response status `200`
+GET /admin/banners added the new `STARTER` enum value to the `items/items/planTiers/items` response property for the response status `200`
+POST /admin/banners added the new `STARTER` enum value to the `planTiers/items` response property for the response status `201`
+PATCH /admin/banners/reorder added the new `STARTER` enum value to the `items/items/planTiers/items` response property for the response status `200`
+PUT /admin/banners/{bannerId} added the new `STARTER` enum value to the `planTiers/items` response property for the response status `200`
+GET /admin/manager/overview added the new `STARTER` enum value to the `ai/topTrainers/items/tier` response property for the response status `200`
+GET /admin/manager/overview added the new `STARTER` enum value to the `latestTrainers/items/tier` response property for the response status `200`
+GET /admin/manager/overview added the new `STARTER` enum value to the `plans/items/tier` response property for the response status `200`
+GET /admin/trainers added the new `STARTER` enum value to the `items/items/tier` response property for the response status `200`
+PATCH /admin/trainers/{trainerId}/platform-plan added the new `STARTER` enum value to the `previousTier` response property for the response status `200`
+PATCH /admin/trainers/{trainerId}/platform-plan added the new `STARTER` enum value to the `tier` response property for the response status `200`
+GET /me added the new `STARTER` enum value to the `platformPlan/tier` response property for the response status `200`
+GET /trainer/platform-plan added the new `STARTER` enum value to the `tier` response property for the response status `200`
+POST /trainer/platform-plan/change added the new `STARTER` enum value to the `tier` response property for the response status `200`
