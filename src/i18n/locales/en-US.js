@@ -227,9 +227,9 @@ export default {
     },
     consistencyWeekStripStatus: {
       full: 'Complete',
-      below: 'Below',
+      below: 'Incomplete',
       paused: 'Paused',
-      neutral: 'Neutral',
+      neutral: "Doesn't count",
       live: 'In progress',
       future: 'Upcoming',
     },

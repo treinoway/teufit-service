@@ -7,6 +7,7 @@ import {
   pillarValues,
 } from '../constants/consistency-ranking.js';
 import { effectiveVisibility, isMinor, visibleFigures } from '../helpers/consistency-anonymize.js';
+import { entryInstantOf, weekCountsFrom } from '../helpers/championship-entry.js';
 import { weeklyStatus } from '../helpers/challenge-weeks.js';
 import { weekBounds, weekStartFor } from '../helpers/consistency-week.js';
 import { civilDateInTimeZone } from '../helpers/date-helpers.js';
@@ -44,7 +45,7 @@ function countText(pillar, count) {
   return `${count} ${count === 1 ? singular : plural}`;
 }
 
-// "Faltam 2 treinos e 1 cardio pra fechar tua semana.", the complete-week sentence, or null without any target
+// "Faltam 2 treinos e 1 cardio pra completar tua semana.", the complete-week sentence, or null without any target
 function missingPhraseOf(pillars) {
   if (pillars.length === 0) return null;
   const missing = pillars.filter((row) => row.missing > 0);
@@ -52,7 +53,7 @@ function missingPhraseOf(pillars) {
   const items = missing.map((row) => countText(row.pillar, row.missing));
   const list = items.length === 1 ? items[0] : `${items.slice(0, -1).join(', ')} e ${items[items.length - 1]}`;
   const verb = missing.length === 1 && missing[0].missing === 1 ? 'Falta' : 'Faltam';
-  return `${verb} ${list} pra fechar tua semana.`;
+  return `${verb} ${list} pra completar tua semana.`;
 }
 
 // Pillar rows of the week: only the active, weighted pillars with a target, in the pillar order (APP-03, AD-063)
@@ -102,6 +103,31 @@ export async function studentWeek(prisma, studentId, link, scoring, timeZone, no
   const options = scoring ? { scoring } : {};
   const outcomes = await evaluateRunningWeek(prisma, link.trainerId, dbDateOf(weekStart), [{ studentId, createdAt: link.createdAt }], options);
   return weekBlockOf(outcomes.get(studentId), scoring ?? rule, weekBounds(weekStart, rule).closeInstant);
+}
+
+/**
+ * Whether the running week counts for the participant in the championship: it started at or after their entry (CAMP-11, CAMP-17).
+ *
+ * @param {object} prisma
+ * @param {{ createdAt: Date }} participant - ChallengeParticipant row
+ * @param {{ trainerId: string, startScheduledAt: Date|null }} challenge
+ * @param {string} timeZone - trainer's time zone
+ * @param {Date} now
+ * @returns {Promise<boolean>}
+ */
+export async function runningWeekCounts(prisma, participant, challenge, timeZone, now) {
+  const weekStart = weekStartFor(now, timeZone);
+  const rule = await ruleForWeek(prisma, challenge.trainerId, weekStart);
+  return weekCountsFrom(weekBounds(weekStart, rule).startInstant, entryInstantOf(participant, challenge));
+}
+
+// Running week scored with the highlighted championship rule, or null when it does not count for the student there
+async function highlightedWeek(prisma, studentId, link, highlighted, timeZone, now) {
+  const participant = await prisma.challengeParticipant.findUnique({
+    where: { challengeId_studentId: { challengeId: highlighted.id, studentId } },
+  });
+  if (!(await runningWeekCounts(prisma, participant, highlighted, timeZone, now))) return null;
+  return studentWeek(prisma, studentId, link, championshipScoring(highlighted), timeZone, now);
 }
 
 // Active trainer links of the student, newest first
@@ -175,7 +201,7 @@ export async function getStudentOverview(prisma, studentId, now = new Date()) {
   const link = highlighted ? links.find((row) => row.trainerId === highlighted.trainerId) : links[0];
   const timeZone = timeZones.get(link.trainerId);
   const [week, minor] = await Promise.all([
-    studentWeek(prisma, studentId, link, highlighted ? championshipScoring(highlighted) : null, timeZone, now),
+    highlighted ? highlightedWeek(prisma, studentId, link, highlighted, timeZone, now) : studentWeek(prisma, studentId, link, null, timeZone, now),
     isMinorStudent(prisma, studentId, timeZone, now),
   ]);
   const highlight = highlighted ? await highlightOf(prisma, studentId, highlighted, minor, now) : null;
