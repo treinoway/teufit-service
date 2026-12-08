@@ -52,4 +52,4 @@ jobs:
         run: |
           docker run --rm -v "$PWD/openapi:/spec" tufin/oasdiff:latest \
             breaking /spec/base.json /spec/generated.json --fail-on ERR \
-            --err-ignore /spec/breaking-ignore.txt
+            --err-ignore /spec/breaking-ignore.txt --warn-ignore /spec/breaking-ignore.txt

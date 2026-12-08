@@ -16,3 +16,14 @@ PATCH /admin/trainers/{trainerId}/platform-plan added the new `STARTER` enum val
 GET /me added the new `STARTER` enum value to the `platformPlan/tier` response property for the response status `200`
 GET /trainer/platform-plan added the new `STARTER` enum value to the `tier` response property for the response status `200`
 POST /trainer/platform-plan/change added the new `STARTER` enum value to the `tier` response property for the response status `200`
+# 2026-12-08 platform subscriptions: new optional fields in GET /me platformPlan (schema has additionalProperties: false; clients do not validate responses).
+GET /me added the optional property `platformPlan/betaEndsAt` to the response with the `200` status
+GET /me added the optional property `platformPlan/billingCycle` to the response with the `200` status
+GET /me added the optional property `platformPlan/billingEnabled` to the response with the `200` status
+GET /me added the optional property `platformPlan/currentPeriodStart` to the response with the `200` status
+GET /me added the optional property `platformPlan/founder` to the response with the `200` status
+GET /me added the optional property `platformPlan/guarantee` to the response with the `200` status
+GET /me added the optional property `platformPlan/paymentMethod` to the response with the `200` status
+GET /me added the optional property `platformPlan/pendingTier` to the response with the `200` status
+GET /me added the optional property `platformPlan/priceAmount` to the response with the `200` status
+GET /me added the optional property `platformPlan/trialEndsAt` to the response with the `200` status
