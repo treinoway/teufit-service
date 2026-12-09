@@ -379,6 +379,7 @@ export const todaySchema = {
         supplements: { type: 'array', items: supplementSchema },
         meals: { type: 'array', items: todayMealSchema },
         mealsDone: { type: 'integer' },
+        mealsLogged: { type: 'integer' },
         mealsTotal: { type: 'integer' },
         nextMealId: { type: 'string', format: 'uuid', nullable: true },
       },
