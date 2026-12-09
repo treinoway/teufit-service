@@ -6,6 +6,7 @@ import {
   PLATFORM_PLAN_TIERS,
   PLATFORM_SUBSCRIPTION_STATUSES,
   isTierUpgrade,
+  normalizeTier,
 } from '../constants/platform-plan.js';
 import { ADMIN_ACCOUNT_TYPE, ADMIN_INVITE_STATUS } from '../constants/admin-trainer-list.js';
 import { InviteStatus } from '../constants/trainer-invite.js';
@@ -345,8 +346,9 @@ function assertBetaAllowed(tier, subscription) {
   });
 }
 
-// Admin override of a trainer's plan tier (DB only, no billing provider call).
-export async function setTrainerTier(prisma, { trainerId, tier }) {
+// Admin override of a trainer's plan tier (DB only, no billing provider call); the retired PLATINUM is stored as PRO.
+export async function setTrainerTier(prisma, { trainerId, tier: requestedTier }) {
+  const tier = normalizeTier(requestedTier);
   const trainer = await prisma.trainer.findUnique({
     where: { id: trainerId },
     select: { id: true, userId: true, deletedAt: true, user: { select: { deletedAt: true } } },

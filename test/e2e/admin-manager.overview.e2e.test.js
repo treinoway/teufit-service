@@ -526,7 +526,7 @@ e2eDescribe('e2e: admin manager overview', () => {
       await provisionTrainerPlan(otherPro.trainerId, PRO);
       await provisionTrainerPlan(beta.trainerId, BETA);
       await provisionTrainerPlan(deletedTrainer.trainerId, DIAMOND);
-      await provisionTrainerPlan(deletedUser.trainerId, PLATINUM);
+      await provisionTrainerPlan(deletedUser.trainerId, PLATFORM_PLAN_TIERS.STARTER);
 
       const body = await fetchOverview(app, admin.accessToken);
 

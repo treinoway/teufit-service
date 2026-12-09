@@ -15,11 +15,12 @@ import {
   ASAAS_PAYMENT_STATUSES,
   PLATFORM_SUBSCRIPTION_STATUSES,
   PLATFORM_PLAN_TIERS,
-  PURCHASABLE_TIERS,
   ASAAS_UNLINK_DATA,
   NO_UPGRADE_TO_UNDO,
   PLATFORM_BILLING_LOG_EVENTS,
+  isPaidTier,
   isPurchasableTier,
+  isSameTier,
   isTierUpgrade,
 } from '../constants/platform-plan.js';
 import {
@@ -210,7 +211,7 @@ async function endInactivatedPaidPlan(prisma, platformSubscription, logger, asaa
 // SUBSCRIPTION_INACTIVATED: only a paid plan ends; a trial or an open checkout keeps its tier.
 async function handleSubscriptionInactivated(prisma, subscription, logger, asaas) {
   const platformSubscription = await findSubscriptionByAsaasId(prisma, subscription?.id);
-  if (!platformSubscription || !isPurchasableTier(platformSubscription.tier)) {
+  if (!platformSubscription || !isPaidTier(platformSubscription.tier)) {
     logger.warn({ asaasSubscriptionId: subscription?.id }, '[asaas-webhook] SUBSCRIPTION_INACTIVATED — no paid plan to end');
     return;
   }
@@ -221,12 +222,12 @@ async function handleSubscriptionInactivated(prisma, subscription, logger, asaas
   await endInactivatedPaidPlan(prisma, platformSubscription, logger, asaas);
 }
 
-// Whether the subscription is billed and already paid for a purchasable tier (the only state an upgrade charge applies to).
+// Whether the subscription is billed and already paid for a paid tier (the only state an upgrade charge applies to).
 function isPaidPlan(platformSubscription) {
   return (
     Boolean(platformSubscription?.asaasSubscriptionId) &&
     !platformSubscription.checkoutPendingSince &&
-    isPurchasableTier(platformSubscription.tier)
+    isPaidTier(platformSubscription.tier)
   );
 }
 
@@ -271,7 +272,7 @@ function recordConfirmedPayment(prisma, platformSubscription, payment) {
 // Why a confirmed upgrade charge cannot flip the tier, or null when it can: it must be the stored charge of the pending change of a paid plan.
 function upgradeRefusal(platformSubscription, payment, upgrade) {
   if (!isPaidPlan(platformSubscription)) return 'no paid plan to upgrade';
-  if (upgrade.tier !== platformSubscription.pendingTier) return 'the change is no longer pending';
+  if (!isSameTier(upgrade.tier, platformSubscription.pendingTier)) return 'the change is no longer pending';
   if (payment.id !== platformSubscription.pendingUpgradePaymentId) return 'it is not the charge of the pending change';
   if (!isPurchasableTier(upgrade.tier) || !isTierUpgrade(platformSubscription.tier, upgrade.tier)) return 'the tier is not above the current one';
   return null;
@@ -356,7 +357,7 @@ async function handleUpgradePaymentConfirmed(prisma, payment, upgrade, logger) {
 // Whether a confirmed renewal carries the tier of a pending upgrade whose prorated charge was never paid (the renewal supersedes it).
 function supersedesUnpaidUpgrade(platformSubscription, appliedTier, billed) {
   if (!billed || appliedTier === null || !platformSubscription.pendingUpgradePaymentId) return false;
-  return appliedTier === platformSubscription.pendingTier;
+  return isSameTier(appliedTier, platformSubscription.pendingTier);
 }
 
 // Writes the state a confirmed renewal leads to; with platform billing on (`billed`) only while the row still holds the Asaas subscription that was paid.
@@ -375,7 +376,7 @@ async function applyConfirmedRenewal(prisma, platformSubscription, payment, { da
 // Whether a confirmed renewal still carries a tier below the paid one that no downgrade asked for (it was generated before an upgrade).
 function isRenewalOfOutgrownTier(platformSubscription, resolvedTier, billed) {
   if (!billed || resolvedTier === null || !isPaidPlan(platformSubscription)) return false;
-  return isTierUpgrade(resolvedTier, platformSubscription.tier) && resolvedTier !== platformSubscription.pendingTier;
+  return isTierUpgrade(resolvedTier, platformSubscription.tier) && !isSameTier(resolvedTier, platformSubscription.pendingTier);
 }
 
 // Period and price fields a confirmed charge sets with platform billing on: the period follows the billing cycle, and an upgrade of the period before can no longer be undone.
@@ -389,7 +390,7 @@ function billingFieldsOnConfirm(platformSubscription, payment, appliedTier, bill
       currentPeriodEnd: addBillingCycle(periodStart, platformSubscription.billingCycle),
     }),
     ...(carriesPrice && { priceAmount: payment.value }),
-    ...(appliedTier !== null && appliedTier === platformSubscription.pendingTier && { pendingTier: null, pendingUpgradePaymentId: null }),
+    ...(appliedTier !== null && isSameTier(appliedTier, platformSubscription.pendingTier) && { pendingTier: null, pendingUpgradePaymentId: null }),
     ...NO_UPGRADE_TO_UNDO,
   };
 }
@@ -418,7 +419,7 @@ function subscriptionDataOnOverdue(platformSubscription, billed) {
     status: PLATFORM_SUBSCRIPTION_STATUSES.PAST_DUE,
     pastDueSince: platformSubscription.pastDueSince ?? new Date(),
   };
-  if (!billed) return isPurchasableTier(platformSubscription.tier) ? pastDue : ASAAS_UNLINK_DATA;
+  if (!billed) return isPaidTier(platformSubscription.tier) ? pastDue : ASAAS_UNLINK_DATA;
   const isBeta = platformSubscription.tier === PLATFORM_PLAN_TIERS.BETA;
   return platformSubscription.checkoutPendingSince && !isBeta ? null : pastDue;
 }
@@ -710,7 +711,7 @@ async function handleSubscriptionDeleted(prisma, subscription, logger, asaas = n
   }
 
   const billed = await isBillingEnabledForTrainer(prisma, platformSubscription.trainerId);
-  if (!isPurchasableTier(platformSubscription.tier)) {
+  if (!isPaidTier(platformSubscription.tier)) {
     const unlinked = await unlinkDeletedSubscription(prisma, platformSubscription, billed);
     logger.info(
       { asaasSubscriptionId: subscription.id, trainerId: platformSubscription.trainerId },
@@ -748,7 +749,7 @@ async function handleSubscriptionDeleted(prisma, subscription, logger, asaas = n
 
 // Unblocks students on an upgrade and re-applies the student cap on any other tier change.
 async function syncStudentsAfterTierChange(prisma, platformSubscription, resolvedTier) {
-  if (resolvedTier === null || resolvedTier === platformSubscription.tier) return;
+  if (resolvedTier === null || isSameTier(resolvedTier, platformSubscription.tier)) return;
   if (isTierUpgrade(platformSubscription.tier, resolvedTier)) {
     await reactivateStudentsUpToCap(prisma, platformSubscription.trainerId);
     return;
@@ -777,14 +778,14 @@ function isBetaReference(externalReference) {
  */
 function resolveTierFromPayment(payment, platformSubscription) {
   const refTier = parseTierFromExternalReference(payment.externalReference);
-  if (PURCHASABLE_TIERS.includes(refTier)) {
+  if (isPurchasableTier(refTier)) {
     return refTier;
   }
   // externalReference is missing or unparseable — fall back to the existing
   // DB tier only when it is already a paid tier (safe: we know from previous
   // payment/checkout what tier was set). If the current tier is FREE we cannot
   // verify what was purchased, so return null to block any upgrade.
-  if (PURCHASABLE_TIERS.includes(platformSubscription.tier)) {
+  if (isPaidTier(platformSubscription.tier)) {
     return platformSubscription.tier;
   }
   return null;

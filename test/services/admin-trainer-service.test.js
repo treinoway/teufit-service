@@ -45,7 +45,7 @@ const mockPrisma = {
 const TRAINER_ID = 'trainer-uuid-1';
 const OTHER_TRAINER_ID = 'trainer-uuid-2';
 const USER_ID = 'user-uuid-1';
-const { FREE, PRO, PLATINUM, DIAMOND } = PLATFORM_PLAN_TIERS;
+const { FREE, PRO, DIAMOND } = PLATFORM_PLAN_TIERS;
 
 // Builds a trainer row with its user and optional subscription as the list query returns it.
 function makeTrainerRow(id, { tier, status = 'ACTIVE', asaasSubscriptionId = null, ...user } = {}) {
@@ -306,9 +306,9 @@ describe('setTrainerTier', () => {
 
     it('reports hasAsaasSubscription true for a trainer billed through Asaas', async () => {
       stubCurrentPlan(PRO);
-      stubUpsertResult(PLATINUM, { asaasSubscriptionId: 'sub_asaas_1' });
+      stubUpsertResult(DIAMOND, { asaasSubscriptionId: 'sub_asaas_1' });
 
-      const result = await setTrainerTier(mockPrisma, { trainerId: TRAINER_ID, tier: PLATINUM });
+      const result = await setTrainerTier(mockPrisma, { trainerId: TRAINER_ID, tier: DIAMOND });
 
       expect(result.hasAsaasSubscription).toBe(true);
     });
@@ -356,7 +356,7 @@ describe('setTrainerTier', () => {
 
   describe('downgrade', () => {
     beforeEach(() => {
-      stubCurrentPlan(PLATINUM);
+      stubCurrentPlan(DIAMOND);
       stubUpsertResult(PRO);
     });
 

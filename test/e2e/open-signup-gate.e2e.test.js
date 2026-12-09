@@ -32,7 +32,7 @@ async function seedPublicExerciseTemplates(app) {
   });
 }
 
-e2eDescribe('e2e: professions without an invite (beta gate removed) and BETA for every new trainer', () => {
+e2eDescribe('e2e: professions without an invite (beta gate removed), FREE for a new trainer, BETA through an invite', () => {
   let app;
   let originalGateEnabled;
 
@@ -90,21 +90,22 @@ e2eDescribe('e2e: professions without an invite (beta gate removed) and BETA for
       expect(me.json().roles).toContain(Roles.TRAINER);
     });
 
-    it('should create an ACTIVE BETA platform subscription for the new trainer', async () => {
+    it('should create an ACTIVE FREE platform subscription without a trial for the new trainer', async () => {
       const subscription = await subscriptionOf(user.userId);
 
       expect(subscription).toMatchObject({
-        tier: PLATFORM_PLAN_TIERS.BETA,
+        tier: PLATFORM_PLAN_TIERS.FREE,
         status: PLATFORM_SUBSCRIPTION_STATUSES.ACTIVE,
+        trialEndsAt: null,
         asaasSubscriptionId: null,
       });
     });
 
-    it('should report the BETA plan in GET /me', async () => {
+    it('should report the FREE plan in GET /me', async () => {
       const me = await getMe(res.json().token.accessToken);
 
       expect(me.json().platformPlan).toMatchObject({
-        tier: PLATFORM_PLAN_TIERS.BETA,
+        tier: PLATFORM_PLAN_TIERS.FREE,
         status: PLATFORM_SUBSCRIPTION_STATUSES.ACTIVE,
       });
     });

@@ -12,8 +12,7 @@ import { buildPlatformPlanForMe } from './platform-plan-service.js';
 import { hasBetaAccess } from '../helpers/beta-access.js';
 import { parseBool } from '../helpers/env.js';
 import { isUserEmailVerified } from './email-verification-service.js';
-import { PLATFORM_PLAN_TIERS, PLATFORM_SUBSCRIPTION_STATUSES, TRIAL_TIER } from '../constants/platform-plan.js';
-import { addDays, getBillingSettings, isBillingEnabledForRoles } from '../helpers/platform-billing.js';
+import { PLATFORM_PLAN_TIERS, PLATFORM_SUBSCRIPTION_STATUSES } from '../constants/platform-plan.js';
 
 async function computeHasActiveTrainer(userId) {
 	const link = await prisma.trainerStudent.findFirst({
@@ -205,39 +204,31 @@ function sendTrainerWelcomeEmailSafely({ to, firstName }) {
 	}
 }
 
-// Subscription a brand-new trainer starts with: a free trial with platform billing on for the user's stored roles, the BETA plan with it off.
-function buildFirstSubscriptionData(trainerId, roles) {
-	const billing = getBillingSettings();
-	if (!isBillingEnabledForRoles(roles)) {
-		return { trainerId, tier: PLATFORM_PLAN_TIERS.BETA, status: PLATFORM_SUBSCRIPTION_STATUSES.ACTIVE };
-	}
-	return {
-		trainerId,
-		tier: TRIAL_TIER,
-		status: PLATFORM_SUBSCRIPTION_STATUSES.TRIALING,
-		trialEndsAt: addDays(new Date(), billing.trialDays),
-	};
+// Subscription a brand-new trainer starts with, in every billing mode: FREE, with no trial (a trainer invite grants BETA afterwards).
+function buildFirstSubscriptionData(trainerId) {
+	return { trainerId, tier: PLATFORM_PLAN_TIERS.FREE, status: PLATFORM_SUBSCRIPTION_STATUSES.ACTIVE };
 }
 
-// Ensures the Trainer row on the given client; a row created now also gets its first subscription (trial or BETA) for the user's stored roles.
-async function ensureTrainerProfileOn(db, userId, roles) {
+// Ensures the Trainer row on the given client; a row created now also gets its first (FREE) subscription.
+async function ensureTrainerProfileOn(db, userId) {
 	const profile = await ensureProfileForUser({ userId, role: Roles.TRAINER, tx: db });
 	if (profile?.created) {
-		await db.platformSubscription.create({ data: buildFirstSubscriptionData(profile.trainerId, roles) });
+		await db.platformSubscription.create({ data: buildFirstSubscriptionData(profile.trainerId) });
 	}
 	return profile;
 }
 
-// Ensures the Trainer row and, only when it is created, its BETA subscription, atomically (own transaction unless the caller passed one).
-async function ensureTrainerProfileWithBeta(userId, tx, roles) {
-	if (tx) return ensureTrainerProfileOn(tx, userId, roles);
-	return prisma.$transaction((transaction) => ensureTrainerProfileOn(transaction, userId, roles));
+// Ensures the Trainer row and, only when it is created, its FREE subscription, atomically (own transaction unless the caller passed one).
+async function ensureTrainerProfileWithPlan(userId, tx) {
+	if (tx) return ensureTrainerProfileOn(tx, userId);
+	return prisma.$transaction((transaction) => ensureTrainerProfileOn(transaction, userId));
 }
 
 /**
  * Grants the trainer role + Trainer row and makes trainer the active profile.
- * A Trainer row created here gets an ACTIVE BETA PlatformSubscription; an
- * existing Trainer (and whatever subscription it has) is never touched.
+ * A Trainer row created here gets an ACTIVE FREE PlatformSubscription (no
+ * trial; a trainer invite grants BETA on top of it); an existing Trainer (and
+ * whatever subscription it has) is never touched.
  * Idempotent. Pass `tx` to run inside a caller's interactive transaction (e.g.
  * signup via trainer invite, where the user row is not committed yet).
  * Pass `onCommit(task)` to defer the example-routine seeding and the welcome
@@ -277,7 +268,7 @@ export async function setActiveProfileToTrainer(userId, { tx, onCommit } = {}) {
 		});
 	}
 
-	const profile = await ensureTrainerProfileWithBeta(userId, tx, currentRoles);
+	const profile = await ensureTrainerProfileWithPlan(userId, tx);
 	if (profile?.created) {
 		const seedRoutine = () => seedExampleRoutineSafely({ trainerId: profile.trainerId });
 		const sendWelcomeEmail = () => sendTrainerWelcomeEmailSafely({ to: user.email, firstName: user.firstName });

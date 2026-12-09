@@ -31,7 +31,7 @@ import {
   setBillingConfig,
 } from '../helpers/platform-billing-fixtures.js';
 
-const { FREE, PRO, PLATINUM, DIAMOND, BETA } = PLATFORM_PLAN_TIERS;
+const { FREE, PRO, DIAMOND, BETA } = PLATFORM_PLAN_TIERS;
 const { MONTHLY, YEARLY } = ASAAS_CYCLES;
 const USER_ID = '7d0f2b1c-6f0e-4a55-9f0e-0c1d2e3f4a60';
 const TRAINER_ID = '1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4c01';
@@ -89,11 +89,11 @@ function errorOf(res) {
 }
 
 const PLANS_TO_UPGRADE = [
-  ['a PRO plan at list price', paidRow(PRO), PLATINUM],
+  ['a PRO plan at list price', paidRow(PRO), DIAMOND],
   [
     'a PRO plan at the founder price',
     paidRow(PRO, { priceAmount: FOUNDER_PRICES.PRO.monthly, founderPricing: true }),
-    PLATINUM,
+    DIAMOND,
   ],
   [
     'a yearly PRO plan at list price',
@@ -103,44 +103,44 @@ const PLANS_TO_UPGRADE = [
 ];
 
 const PLANS_TO_DOWNGRADE = [
-  ['a PLATINUM plan at list price', paidRow(PLATINUM), RENEWAL_DAY],
+  ['a DIAMOND plan at list price', paidRow(DIAMOND), RENEWAL_DAY],
   [
-    'a PLATINUM plan at the founder price',
-    paidRow(PLATINUM, { priceAmount: FOUNDER_PRICES.PLATINUM.monthly, founderPricing: true }),
+    'a DIAMOND plan at the founder price',
+    paidRow(DIAMOND, { priceAmount: FOUNDER_PRICES.DIAMOND.monthly, founderPricing: true }),
     RENEWAL_DAY,
   ],
   [
-    'a yearly PLATINUM plan',
-    paidRow(PLATINUM, { billingCycle: YEARLY, priceAmount: LIST_PRICES.PLATINUM.yearly, currentPeriodEnd: YEARLY_PERIOD_END }),
+    'a yearly DIAMOND plan',
+    paidRow(DIAMOND, { billingCycle: YEARLY, priceAmount: LIST_PRICES.DIAMOND.yearly, currentPeriodEnd: YEARLY_PERIOD_END }),
     YEARLY_RENEWAL_DAY,
   ],
 ];
 
 const REFUSED_CHANGES = [
-  { label: 'a trainer without a subscription row', row: null, tier: PLATINUM, status: HTTP_NOT_FOUND },
-  { label: 'a FREE row', row: { tier: FREE }, tier: PLATINUM, status: HTTP_CONFLICT },
+  { label: 'a trainer without a subscription row', row: null, tier: DIAMOND, status: HTTP_NOT_FOUND },
+  { label: 'a FREE row', row: { tier: FREE }, tier: DIAMOND, status: HTTP_CONFLICT },
   {
     label: 'a checkout that was never paid',
     row: paidRow(PRO, { checkoutPendingSince: new Date('2027-01-10T14:00:00.000Z') }),
-    tier: PLATINUM,
+    tier: DIAMOND,
     status: HTTP_CONFLICT,
   },
   {
     label: 'a BETA row that paid a plan ahead of the beta end',
     row: paidRow(BETA, { pendingTier: PRO, priceAmount: FOUNDER_PRICES.PRO.monthly, founderPricing: true }),
-    tier: PLATINUM,
+    tier: DIAMOND,
     status: HTTP_CONFLICT,
   },
   {
     label: 'a plan with an overdue payment',
     row: paidRow(PRO, { status: PLATFORM_SUBSCRIPTION_STATUSES.PAST_DUE, pastDueSince: PERIOD_START }),
-    tier: PLATINUM,
+    tier: DIAMOND,
     status: HTTP_CONFLICT,
   },
-  { label: 'a plan cancelled at the end of the period', row: paidRow(PRO, { cancelAtPeriodEnd: true }), tier: PLATINUM, status: HTTP_CONFLICT },
+  { label: 'a plan cancelled at the end of the period', row: paidRow(PRO, { cancelAtPeriodEnd: true }), tier: DIAMOND, status: HTTP_CONFLICT },
   {
     label: 'a plan with another change pending',
-    row: paidRow(PRO, { pendingTier: PLATINUM, pendingUpgradePaymentId: UPGRADE_PAYMENT_ID }),
+    row: paidRow(PRO, { pendingTier: DIAMOND, pendingUpgradePaymentId: UPGRADE_PAYMENT_ID }),
     tier: DIAMOND,
     status: HTTP_CONFLICT,
   },
@@ -235,11 +235,11 @@ describe('GET /trainer/platform-plan/change/preview in api/routes/platform-plan-
       vi.setSystemTime(NEAR_THE_RENEWAL);
       await seedRow(paidRow(PRO));
 
-      const previewed = await preview(PLATINUM);
-      const changed = await change({ tier: PLATINUM });
+      const previewed = await preview(DIAMOND);
+      const changed = await change({ tier: DIAMOND });
 
-      expect(changed.json()).toMatchObject({ tier: PLATINUM, pendingTier: null, amount: 0 });
-      expect(previewed.json()).toEqual({ tier: PLATINUM, kind: TIER_CHANGE_KINDS.UPGRADE, amount: 0, effectiveAt: NEAR_THE_RENEWAL_DAY });
+      expect(changed.json()).toMatchObject({ tier: DIAMOND, pendingTier: null, amount: 0 });
+      expect(previewed.json()).toEqual({ tier: DIAMOND, kind: TIER_CHANGE_KINDS.UPGRADE, amount: 0, effectiveAt: NEAR_THE_RENEWAL_DAY });
     });
 
     it('should date effectiveAt by the São Paulo day, whatever the time zone of the server', async () => {
@@ -247,7 +247,7 @@ describe('GET /trainer/platform-plan/change/preview in api/routes/platform-plan-
       vi.setSystemTime(LATE_EVENING_IN_SAO_PAULO);
       await seedRow(paidRow(PRO));
 
-      const res = await preview(PLATINUM);
+      const res = await preview(DIAMOND);
 
       expect(res.statusCode).toBe(HTTP_OK);
       expect(res.json().effectiveAt).toBe(LATE_EVENING_DAY_IN_SAO_PAULO);
@@ -277,9 +277,9 @@ describe('GET /trainer/platform-plan/change/preview in api/routes/platform-plan-
 
   describe('no side effects', () => {
     it.each([
-      ['an upgrade', paidRow(PRO), PLATINUM],
-      ['an upgrade applied without a charge', paidRow(PRO), PLATINUM, NEAR_THE_RENEWAL],
-      ['a downgrade', paidRow(PLATINUM), PRO],
+      ['an upgrade', paidRow(PRO), DIAMOND],
+      ['an upgrade applied without a charge', paidRow(PRO), DIAMOND, NEAR_THE_RENEWAL],
+      ['a downgrade', paidRow(DIAMOND), PRO],
     ])('should neither call Asaas nor write anything when previewing %s', async (_label, row, tier, now = NINE_DAYS_IN) => {
       vi.setSystemTime(now);
       await seedRow(row);
@@ -295,8 +295,8 @@ describe('GET /trainer/platform-plan/change/preview in api/routes/platform-plan-
     it('should answer the same preview twice in a row', async () => {
       await seedRow(paidRow(PRO));
 
-      const first = await preview(PLATINUM);
-      const second = await preview(PLATINUM);
+      const first = await preview(DIAMOND);
+      const second = await preview(DIAMOND);
 
       expect(first.statusCode).toBe(HTTP_OK);
       expect(second.json()).toEqual(first.json());
@@ -318,8 +318,8 @@ describe('GET /trainer/platform-plan/change/preview in api/routes/platform-plan-
       vi.setSystemTime(AFTER_THE_PERIOD);
       await seedRow(paidRow(PRO));
 
-      const previewed = await preview(PLATINUM);
-      const changed = await change({ tier: PLATINUM });
+      const previewed = await preview(DIAMOND);
+      const changed = await change({ tier: DIAMOND });
 
       expect(previewed.statusCode).toBe(HTTP_CONFLICT);
       expect(errorOf(previewed)).toEqual(errorOf(changed));
@@ -337,7 +337,7 @@ describe('GET /trainer/platform-plan/change/preview in api/routes/platform-plan-
     it('should answer the unified error contract on a refusal', async () => {
       await seedRow({ tier: FREE });
 
-      const res = await preview(PLATINUM);
+      const res = await preview(DIAMOND);
 
       expect(Object.keys(res.json())).toEqual(expect.arrayContaining(['error', 'messageCode', 'message', 'details']));
     });
@@ -346,7 +346,7 @@ describe('GET /trainer/platform-plan/change/preview in api/routes/platform-plan-
       await seedRow(paidRow(PRO, { cancelAtPeriodEnd: true }));
       const before = await storedState();
 
-      await preview(PLATINUM);
+      await preview(DIAMOND);
 
       expect(calledAsaasFunctions()).toEqual([]);
       await expect(storedState()).resolves.toEqual(before);
@@ -357,7 +357,7 @@ describe('GET /trainer/platform-plan/change/preview in api/routes/platform-plan-
     it('should answer 401 without a token', async () => {
       await seedRow(paidRow(PRO));
 
-      const res = await preview(PLATINUM, null);
+      const res = await preview(DIAMOND, null);
 
       expect(res.statusCode).toBe(HTTP_UNAUTHORIZED);
     });
@@ -365,7 +365,7 @@ describe('GET /trainer/platform-plan/change/preview in api/routes/platform-plan-
     it('should answer 403 to a student', async () => {
       await seedRow(paidRow(PRO));
 
-      const res = await preview(PLATINUM, studentToken);
+      const res = await preview(DIAMOND, studentToken);
 
       expect(res.statusCode).toBe(HTTP_FORBIDDEN);
     });
@@ -374,7 +374,7 @@ describe('GET /trainer/platform-plan/change/preview in api/routes/platform-plan-
       setBillingConfig({ enabled: false, betaEndDate: BETA_END_DATE });
       await seedRow(paidRow(PRO));
 
-      const res = await preview(PLATINUM);
+      const res = await preview(DIAMOND);
 
       expect(res.statusCode).toBe(HTTP_NOT_FOUND);
       expect(calledAsaasFunctions()).toEqual([]);

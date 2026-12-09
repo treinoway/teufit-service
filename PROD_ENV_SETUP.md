@@ -128,15 +128,19 @@ Railway's deployment draining time (`RAILWAY_DEPLOYMENT_DRAINING_SECONDS` / the 
 - `ENABLE_SUBSCRIPTION_CYCLE_CRON` — the daily subscription-cycle generation cron
   (03:00 America/Sao_Paulo) auto-enables when `NODE_ENV=production`; set `true` to
   run it elsewhere. Idempotent, safe with multiple instances.
-- `PLATFORM_BILLING_ENABLED` — platform subscriptions of trainers. Unset/`false` (default)
-  keeps today's behaviour (new trainers are BETA, nothing is charged, the three new
-  `/trainer/platform-plan/{catalog,payments,active-students}` routes answer 404). Turn it on
+- `PLATFORM_BILLING_ENABLED` — platform subscriptions of trainers. In every mode a new trainer
+  (signup or `/become-trainer`) starts on FREE with no trial; a trainer invite grants BETA only while
+  billing is off for that trainer. Existing TRIALING and BETA rows are kept and still handled (trial end,
+  emails, caps). Plans sold: STARTER R$ 19,90, PRO R$ 79,90 (founder R$ 47,90), DIAMOND R$ 149,90 a
+  month; PLATINUM was merged into PRO (migration `merge_platinum_into_pro`) and is no longer sold.
+  Unset/`false` (default) charges nothing and the three
+  `/trainer/platform-plan/{catalog,payments,active-students}` routes answer 404. Turn it on
   only with `ASAAS_API_KEY`, `ASAAS_WEBHOOK_SECRET` and `ASAAS_ENV=production` set and the
   Asaas webhook subscribed to `PAYMENT_*` (including `PAYMENT_CHARGEBACK_REQUESTED` and `PAYMENT_DELETED`) and
   `SUBSCRIPTION_*` (including `SUBSCRIPTION_INACTIVATED`) events.
   `admins` (trimmed, any case) turns billing on only for the trainers whose user holds the
   `admin` role in `users.roles` (read from the database on every decision, never from the JWT);
-  every other trainer keeps exactly the `false` behaviour (BETA on signup, legacy checkout, the
+  every other trainer keeps exactly the `false` behaviour (BETA from an invite, legacy checkout, the
   billing-only routes answer 404, the billing job skips their rows). **Recommended for the first
   production rollout**: bill the admins end to end with real Asaas charges, then switch to `true`.
   Granting or removing the `admin` role switches billing for that trainer from the next request on.
@@ -150,11 +154,13 @@ Railway's deployment draining time (`RAILWAY_DEPLOYMENT_DRAINING_SECONDS` / the 
   14, 7, 3 and 1 days before it, so set it at least 45 days ahead.
 - `PLATFORM_TRIAL_DAYS` (14) / `FOUNDER_DISCOUNT_PERCENT` (40) / `FOUNDER_GRACE_DAYS` (30) —
   optional overrides. Changing the discount does not re-price existing subscriptions.
+  `PLATFORM_TRIAL_DAYS` no longer starts any trial (signup is FREE); it is only echoed as
+  `trialDays` by `GET /trainer/platform-plan/catalog`.
 - `ENABLE_PLATFORM_BILLING_CRON` — the hourly platform-billing job auto-enables when
   `NODE_ENV=production` AND `PLATFORM_BILLING_ENABLED` is `true` or `admins` (in `admins` it only
   acts on the subscriptions of admin trainers); set `true` to run it elsewhere.
   Takes a DB advisory lock, safe with multiple instances.
-- Trial daily iArnold message cap (30/day, `platformPlan.aiTrialDailyLimit`) counts today's `ai_interaction_logs`
+- Trial daily iArnold message cap (existing trial rows only; 30/day, `platformPlan.aiTrialDailyLimit`) counts today's `ai_interaction_logs`
   rows: keep `AI_INTERACTION_LOG_ENABLED` on and never purge the rows of the current day (America/Sao_Paulo), or the cap stops working.
 - Platform-billing alerts: alert on log entries whose `event` is `platform_billing.orphan_payment` (a payment needs a refund)
   or `platform_billing.reprice_failed` (an upgrade was undone but Asaas kept the upgraded price; fix the subscription value by hand).

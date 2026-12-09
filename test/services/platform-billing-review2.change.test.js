@@ -27,7 +27,7 @@ import {
   seedTrainer,
 } from '../helpers/platform-billing-fixtures.js';
 
-const { STARTER, PRO, PLATINUM, DIAMOND } = PLATFORM_PLAN_TIERS;
+const { STARTER, PRO, DIAMOND } = PLATFORM_PLAN_TIERS;
 const { ACTIVE, PAST_DUE } = PLATFORM_SUBSCRIPTION_STATUSES;
 const { MONTHLY } = ASAAS_CYCLES;
 const PERIOD_START = new Date('2027-04-01T12:00:00.000Z');
@@ -110,13 +110,13 @@ describe('changeTier with platform billing on (review round 2)', () => {
   });
 
   describe.each([
-    ['the same tier', PLATINUM, PLATINUM],
-    ['two different tiers', PLATINUM, DIAMOND],
+    ['the same tier', PRO, PRO],
+    ['two different tiers', PRO, DIAMOND],
   ])('two upgrades to %s requested at the same time', (_label, firstTier, secondTier) => {
     let outcomes;
 
     beforeEach(async () => {
-      seedPaidPlan(PRO);
+      seedPaidPlan(STARTER);
       const prisma = wrapBillingPrisma(world.prisma, { serializeTransactions: true });
 
       outcomes = await Promise.allSettled([changeWith(prisma, firstTier), changeWith(prisma, secondTier)]);
@@ -138,7 +138,7 @@ describe('changeTier with platform billing on (review round 2)', () => {
       const [survivor] = [...payableAtAsaas];
 
       expect(payableAtAsaas.size).toBe(1);
-      expect(storedSubscription()).toMatchObject({ tier: PRO, pendingUpgradePaymentId: survivor });
+      expect(storedSubscription()).toMatchObject({ tier: STARTER, pendingUpgradePaymentId: survivor });
     });
   });
 
@@ -152,17 +152,17 @@ describe('changeTier with platform billing on (review round 2)', () => {
     });
 
     it('should rethrow the Asaas error', async () => {
-      await expect(changeWith(world.prisma, PLATINUM)).rejects.toBe(failure);
+      await expect(changeWith(world.prisma, DIAMOND)).rejects.toBe(failure);
     });
 
     it('should leave no payable upgrade charge at Asaas', async () => {
-      await changeWith(world.prisma, PLATINUM).catch(() => {});
+      await changeWith(world.prisma, DIAMOND).catch(() => {});
 
       expect(payableAtAsaas.size).toBe(0);
     });
 
     it('should leave no pending change on the row', async () => {
-      await changeWith(world.prisma, PLATINUM).catch(() => {});
+      await changeWith(world.prisma, DIAMOND).catch(() => {});
 
       expect(payableAtAsaas.size).toBe(0);
       expect(storedSubscription()).toMatchObject({ tier: PRO, pendingTier: null, pendingUpgradePaymentId: null });
@@ -184,18 +184,18 @@ describe('changeTier with platform billing on (review round 2)', () => {
     });
 
     it('should rethrow the database error', async () => {
-      await expect(changeWith(prisma, PLATINUM)).rejects.toBe(failure);
+      await expect(changeWith(prisma, DIAMOND)).rejects.toBe(failure);
     });
 
     it('should delete the charge it created at Asaas', async () => {
-      await changeWith(prisma, PLATINUM).catch(() => {});
+      await changeWith(prisma, DIAMOND).catch(() => {});
 
       expect(asaasClient.deletePayment).toHaveBeenCalledOnce();
       expect(asaasClient.deletePayment).toHaveBeenCalledWith(httpClient, ASAAS_CONFIG, `${UPGRADE_PAYMENT_ID}_1`);
     });
 
     it('should leave no pending change on the row', async () => {
-      await changeWith(prisma, PLATINUM).catch(() => {});
+      await changeWith(prisma, DIAMOND).catch(() => {});
 
       expect(payableAtAsaas.size).toBe(0);
       expect(storedSubscription()).toMatchObject({ tier: PRO, pendingTier: null, pendingUpgradePaymentId: null });
@@ -206,7 +206,7 @@ describe('changeTier with platform billing on (review round 2)', () => {
     const seedPastDuePlan = (tier) => seedPaidPlan(tier, { status: PAST_DUE, pastDueSince: new Date(HALFWAY.getTime() - DAY_MS) });
 
     it.each([
-      ['an upgrade', PRO, PLATINUM],
+      ['an upgrade', PRO, DIAMOND],
       ['a downgrade', PRO, STARTER],
     ])('should answer 409 resource.conflict for %s', async (_label, tier, requestedTier) => {
       seedPastDuePlan(tier);
@@ -217,7 +217,7 @@ describe('changeTier with platform billing on (review round 2)', () => {
     it('should charge nothing, reprice nothing and keep the tier', async () => {
       seedPastDuePlan(PRO);
 
-      await changeWith(world.prisma, PLATINUM).catch(() => {});
+      await changeWith(world.prisma, DIAMOND).catch(() => {});
 
       expect(asaasClient.createPayment).not.toHaveBeenCalled();
       expect(asaasClient.updateSubscription).not.toHaveBeenCalled();
@@ -228,14 +228,14 @@ describe('changeTier with platform billing on (review round 2)', () => {
       vi.setSystemTime(ONE_HOUR_BEFORE_PERIOD_END);
       seedPastDuePlan(PRO);
 
-      await expect(changeWith(world.prisma, PLATINUM)).rejects.toMatchObject(CHANGE_NOT_ALLOWED);
+      await expect(changeWith(world.prisma, DIAMOND)).rejects.toMatchObject(CHANGE_NOT_ALLOWED);
     });
 
     it('should not apply for free an upgrade whose prorated difference is under the Asaas minimum', async () => {
       vi.setSystemTime(ONE_HOUR_BEFORE_PERIOD_END);
       seedPastDuePlan(PRO);
 
-      await changeWith(world.prisma, PLATINUM).catch(() => {});
+      await changeWith(world.prisma, DIAMOND).catch(() => {});
 
       expect(asaasClient.updateSubscription).not.toHaveBeenCalled();
       expect(storedSubscription()).toMatchObject({ tier: PRO, status: PAST_DUE });

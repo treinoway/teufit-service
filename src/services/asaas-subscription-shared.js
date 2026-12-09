@@ -1,5 +1,5 @@
 import { AppError, ConflictAppError } from '../errors/app-error.js';
-import { PLATFORM_PLAN_ERRORS, PURCHASABLE_TIERS } from '../constants/platform-plan.js';
+import { PLATFORM_PLAN_ERRORS, PURCHASABLE_TIERS, normalizeTier } from '../constants/platform-plan.js';
 import { BUSINESS_TIMEZONE } from '../constants/subscription.js';
 import { civilDateInTimeZone } from '../helpers/date-helpers.js';
 
@@ -74,11 +74,11 @@ export function buildExternalReference(tier, trainerId) {
   return `tier:${tier}:trainer:${trainerId}`;
 }
 
-// Reads the tier out of a subscription reference, or null when it is missing or malformed.
+// Reads the tier a subscription reference pays for (a retired PLATINUM reference reads as PRO), or null when it is missing or malformed.
 export function parseTierFromExternalReference(externalReference) {
   if (!externalReference) return null;
   const match = externalReference.match(/^tier:([A-Z]+):trainer:/);
-  return match ? match[1] : null;
+  return match ? normalizeTier(match[1]) : null;
 }
 
 // Throws 409 alreadyOnTier: the trainer asked for the plan they already have.

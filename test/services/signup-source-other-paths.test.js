@@ -11,7 +11,7 @@ vi.mock('../../src/db.js', () => ({
     trainerInvite: { findUnique: vi.fn(), updateMany: vi.fn() },
     pendingSignup: { deleteMany: vi.fn() },
     trainer: { findUnique: vi.fn() },
-    platformSubscription: { create: vi.fn() },
+    platformSubscription: { create: vi.fn(), findUnique: vi.fn(), upsert: vi.fn(), update: vi.fn() },
     $queryRaw: vi.fn(),
     $transaction: vi.fn(),
   },
@@ -104,6 +104,9 @@ describe('signupSource is written by the direct signup only', () => {
     prisma.user.create.mockImplementation(async ({ data }) => ({ id: NEW_USER_ID, deletedAt: null, ...data }));
     prisma.user.update.mockImplementation(async ({ data }) => ({ id: NEW_USER_ID, deletedAt: null, ...data }));
     prisma.$transaction.mockImplementation(async (work) => (typeof work === 'function' ? work(prisma) : Promise.all(work)));
+    prisma.trainer.findUnique.mockResolvedValue({ id: 'trainer-1' });
+    prisma.platformSubscription.findUnique.mockResolvedValue(null);
+    prisma.platformSubscription.upsert.mockResolvedValue({});
   });
 
   it('should not write signupSource when POST /auth/signup/verify creates the user', async () => {

@@ -33,7 +33,7 @@ import {
   upgradeChargeOf,
 } from '../helpers/platform-billing-upgrade-refund-world.js';
 
-const { PRO, PLATINUM, DIAMOND } = PLATFORM_PLAN_TIERS;
+const { PRO, DIAMOND } = PLATFORM_PLAN_TIERS;
 const { YEARLY } = ASAAS_CYCLES;
 const { REFUNDED } = ASAAS_PAYMENT_STATUSES;
 const { PAYMENT_REFUNDED, PAYMENT_CHARGEBACK_REQUESTED } = ASAAS_WEBHOOK_EVENTS;
@@ -99,7 +99,7 @@ describe('undoing a refunded upgrade also reprices the renewals Asaas already ge
     });
 
     it('should carry the founder yearly price and the reference of the previous tier with the pending charges included', async () => {
-      seedUpgradedPlan({ from: PLATINUM, to: DIAMOND, billingCycle: YEARLY, founderPricing: true });
+      seedUpgradedPlan({ from: PRO, to: DIAMOND, billingCycle: YEARLY, founderPricing: true });
 
       await refundService.undoRefundedUpgrade(world.prisma, { id: UPGRADE_PAYMENT_ID }, logger, asaas());
 
@@ -108,8 +108,8 @@ describe('undoing a refunded upgrade also reprices the renewals Asaas already ge
         ASAAS_CONFIG,
         ASAAS_SUBSCRIPTION_ID,
         {
-          value: FOUNDER_PRICES.PLATINUM.yearly,
-          externalReference: subscriptionReference(PLATINUM, trainerId),
+          value: FOUNDER_PRICES.PRO.yearly,
+          externalReference: subscriptionReference(PRO, trainerId),
           updatePendingPayments: true,
         },
       ]);

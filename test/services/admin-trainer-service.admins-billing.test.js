@@ -6,7 +6,7 @@ import { createBillingWorld } from '../helpers/platform-billing-world.js';
 import { LIST_PRICES, restoreBillingConfig } from '../helpers/platform-billing-fixtures.js';
 import { enableBillingForAdmins, seedAdminTrainer, seedPlainTrainer } from '../helpers/platform-billing-admins.js';
 
-const { STARTER, PRO, PLATINUM } = PLATFORM_PLAN_TIERS;
+const { STARTER, PRO, DIAMOND } = PLATFORM_PLAN_TIERS;
 const UPGRADE_PAYMENT_ID = 'pay_admins_grant_upgrade';
 const UPGRADED_PLAN = Object.freeze({
   tier: PRO,
@@ -38,16 +38,16 @@ describe('setTrainerTier (admin grant) with PLATFORM_BILLING_ENABLED=admins', ()
   it('should keep the paid-upgrade memory of a non-admin trainer, as with billing off', async () => {
     const { trainerId } = seedPlainTrainer(world, { subscription: UPGRADED_PLAN });
 
-    await setTrainerTier(world.prisma, { trainerId, tier: PLATINUM });
+    await setTrainerTier(world.prisma, { trainerId, tier: DIAMOND });
 
-    expect(storedSubscription(trainerId)).toMatchObject({ tier: PLATINUM, ...KEPT_UPGRADE_MEMORY });
+    expect(storedSubscription(trainerId)).toMatchObject({ tier: DIAMOND, ...KEPT_UPGRADE_MEMORY });
   });
 
   it('should forget the paid upgrade of an admin trainer, as with billing on', async () => {
     const { trainerId } = seedAdminTrainer(world, { subscription: UPGRADED_PLAN });
 
-    await setTrainerTier(world.prisma, { trainerId, tier: PLATINUM });
+    await setTrainerTier(world.prisma, { trainerId, tier: DIAMOND });
 
-    expect(storedSubscription(trainerId)).toMatchObject({ tier: PLATINUM, ...NO_UPGRADE_TO_UNDO });
+    expect(storedSubscription(trainerId)).toMatchObject({ tier: DIAMOND, ...NO_UPGRADE_TO_UNDO });
   });
 });
