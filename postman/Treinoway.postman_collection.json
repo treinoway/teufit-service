@@ -15361,6 +15361,246 @@
           ]
         },
         {
+          "name": "Get Patient Status",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/nutritionist/patients/:patientId/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "nutritionist",
+                "patients",
+                ":patientId",
+                "status"
+              ],
+              "variable": [
+                {
+                  "key": "patientId",
+                  "value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+                  "description": "patientId (UUID unless stated)"
+                }
+              ]
+            },
+            "description": "Read-only relation of a user to the authenticated nutritionist: status is linked, invited, declined or none. linked carries the plan summary (plan is null when no plan exists yet; never creates one); invited/declined carry the latest invite (same shape as GET /nutritionist/patient-invites items) and plan null; none returns invite and plan null. Never exposes user data. Requires the NUTRITIONIST role (Bearer token). 400 VALIDATION_ERROR when patientId is not a UUID."
+          },
+          "response": [
+            {
+              "name": "Get Patient Status - 200 Linked",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/nutritionist/patients/:patientId/status",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "nutritionist",
+                    "patients",
+                    ":patientId",
+                    "status"
+                  ],
+                  "variable": [
+                    {
+                      "key": "patientId",
+                      "value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+                      "description": "patientId (UUID unless stated)"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"status\": \"linked\",\n  \"invite\": null,\n  \"plan\": {\n    \"id\": \"a1b2c3d4-0000-4000-8000-000000000001\",\n    \"status\": \"published\",\n    \"publishedAt\": \"2026-12-05T12:00:00.000Z\",\n    \"hasUnpublishedChanges\": false\n  }\n}"
+            },
+            {
+              "name": "Get Patient Status - 200 Invited",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/nutritionist/patients/:patientId/status",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "nutritionist",
+                    "patients",
+                    ":patientId",
+                    "status"
+                  ],
+                  "variable": [
+                    {
+                      "key": "patientId",
+                      "value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+                      "description": "patientId (UUID unless stated)"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"status\": \"invited\",\n  \"invite\": {\n    \"id\": \"3b241101-e2bb-4255-8caf-4136c566a962\",\n    \"email\": \"maria@example.com\",\n    \"status\": \"pending\",\n    \"statusLabel\": \"Pendente\",\n    \"expiresAt\": \"2026-12-22T14:00:00.000Z\",\n    \"lastSentAt\": \"2026-12-08T14:00:00.000Z\",\n    \"sendCount\": 1,\n    \"createdAt\": \"2026-12-08T14:00:00.000Z\",\n    \"canResend\": false,\n    \"resendAvailableAt\": \"2026-12-08T14:05:00.000Z\"\n  },\n  \"plan\": null\n}"
+            },
+            {
+              "name": "Get Patient Status - 200 None",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/nutritionist/patients/:patientId/status",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "nutritionist",
+                    "patients",
+                    ":patientId",
+                    "status"
+                  ],
+                  "variable": [
+                    {
+                      "key": "patientId",
+                      "value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+                      "description": "patientId (UUID unless stated)"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"status\": \"none\",\n  \"invite\": null,\n  \"plan\": null\n}"
+            },
+            {
+              "name": "Get Patient Status - 400 Validation Error",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/nutritionist/patients/:patientId/status",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "nutritionist",
+                    "patients",
+                    ":patientId",
+                    "status"
+                  ],
+                  "variable": [
+                    {
+                      "key": "patientId",
+                      "value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+                      "description": "patientId (UUID unless stated)"
+                    }
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"VALIDATION_ERROR\",\n  \"messageCode\": \"validation.failed\",\n  \"message\": \"Validation failed\",\n  \"details\": [\n    {\n      \"field\": \"patientId\",\n      \"message\": \"params/patientId must match format \\\"uuid\\\"\"\n    }\n  ]\n}"
+            },
+            {
+              "name": "Get Patient Status - 403 Forbidden",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/nutritionist/patients/:patientId/status",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "nutritionist",
+                    "patients",
+                    ":patientId",
+                    "status"
+                  ],
+                  "variable": [
+                    {
+                      "key": "patientId",
+                      "value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+                      "description": "patientId (UUID unless stated)"
+                    }
+                  ]
+                }
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"Forbidden\",\n  \"message\": \"This resource requires one of the following roles: nutritionist\"\n}"
+            }
+          ]
+        },
+        {
           "name": "Get Patient Sheet",
           "request": {
             "method": "GET",
