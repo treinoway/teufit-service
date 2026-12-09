@@ -6,7 +6,15 @@ import { loadAdherenceByPatient } from './nutrition-adherence-service.js';
 import { buildProfessionalAssignmentLockKey } from '../helpers/subscription-owner-helpers.js';
 import { resolveOwnerRows } from './professional-owner-service.js';
 import { cancelSubscriptionsAfterUnlink, UnlinkedProfessional } from './unlink-billing-service.js';
-import { PlanStatus, PatientLinkStatus, NutritionErrorCode, NutritionMessageCode } from '../constants/nutrition.js';
+import { normalizeEmail, withEffectiveStatus } from './patient-invite-service.js';
+import {
+  PlanStatus,
+  PatientLinkStatus,
+  PatientStatus,
+  PatientInviteStatus,
+  NutritionErrorCode,
+  NutritionMessageCode,
+} from '../constants/nutrition.js';
 
 // Builds the patient-not-found error.
 function patientNotFoundError() {
@@ -27,6 +35,18 @@ export async function requirePatientLink(prisma, { nutritionistId, patientId }) 
   if (!link || link.deletedAt) throw patientNotFoundError();
   return link;
 }
+
+const PLAN_SUMMARY_SELECT = Object.freeze({
+  id: true,
+  status: true,
+  publishedAt: true,
+  hasUnpublishedChanges: true,
+});
+const PATIENT_STATUS_BY_INVITE_STATUS = Object.freeze({
+  [PatientInviteStatus.PENDING]: PatientStatus.INVITED,
+  [PatientInviteStatus.DECLINED]: PatientStatus.DECLINED,
+});
+const NO_PATIENT_STATUS = Object.freeze({ status: PatientStatus.NONE, invite: null, plan: null });
 
 // Plan summary shown in the patient row.
 function toPlanSummary(plan) {
@@ -174,4 +194,47 @@ export async function unlinkPatient(prisma, { nutritionistId, patientId, userId 
       now,
     });
   });
+}
+
+// Active (not soft-deleted) link between the nutritionist and the user, or null.
+async function findActiveLink(prisma, { nutritionistId, patientId }) {
+  const link = await prisma.nutritionistPatient.findUnique({
+    where: { nutritionistId_patientId: { nutritionistId, patientId } },
+  });
+  return link && !link.deletedAt ? link : null;
+}
+
+// Linked status with the summary of the plan this nutritionist wrote, if any (never creates one).
+async function buildLinkedStatus(prisma, { nutritionistId, patientId }) {
+  const plan = await prisma.dietProtocol.findFirst({
+    where: { nutritionistId, assigneeId: patientId },
+    select: PLAN_SUMMARY_SELECT,
+  });
+  return { status: PatientStatus.LINKED, invite: null, plan: toPlanSummary(plan) };
+}
+
+// Latest invite of the nutritionist to the user's email, with its effective status; null when the user is missing.
+async function findLatestInvite(prisma, { nutritionistId, patientId }) {
+  const user = await prisma.user.findUnique({ where: { id: patientId }, select: { email: true } });
+  if (!user?.email) return null;
+  const invite = await prisma.patientInvite.findFirst({
+    where: { nutritionistId, email: normalizeEmail(user.email) },
+    orderBy: { createdAt: 'desc' },
+  });
+  return invite ? withEffectiveStatus(invite) : null;
+}
+
+/**
+ * Relation of a user to the nutritionist (linked, invited, declined or none); never exposes the user's data.
+ *
+ * @returns {Promise<{ status: string, invite: object|null, plan: object|null }>}
+ */
+export async function getPatientStatus(prisma, { nutritionistId, patientId }) {
+  if (await findActiveLink(prisma, { nutritionistId, patientId })) {
+    return buildLinkedStatus(prisma, { nutritionistId, patientId });
+  }
+  const invite = await findLatestInvite(prisma, { nutritionistId, patientId });
+  const status = invite ? PATIENT_STATUS_BY_INVITE_STATUS[invite.status] : undefined;
+  if (!status) return { ...NO_PATIENT_STATUS };
+  return { status, invite, plan: null };
 }

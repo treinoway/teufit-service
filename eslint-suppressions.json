@@ -265,14 +265,6 @@
       "count": 36
     }
   },
-  "prisma/seeds/food-seed.js": {
-    "local/function-header-comment": {
-      "count": 4
-    },
-    "local/no-comments-in-function": {
-      "count": 6
-    }
-  },
   "prisma/seeds/generate-caveira-migration.js": {
     "local/function-header-comment": {
       "count": 3

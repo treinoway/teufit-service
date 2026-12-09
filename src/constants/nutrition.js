@@ -32,6 +32,9 @@ export const PatientInviteStatus = Object.freeze({
   DECLINED: 'declined',
 });
 export const patientInviteStatusValues = Object.freeze(Object.values(PatientInviteStatus));
+// Relation of a user to a nutritionist, as GET /nutritionist/patients/:patientId/status reports it.
+export const PatientStatus = Object.freeze({ NONE: 'none', INVITED: 'invited', DECLINED: 'declined', LINKED: 'linked' });
+export const patientStatusValues = Object.freeze(Object.values(PatientStatus));
 export const FoodSource = Object.freeze({ TACO: 'taco', TBCA: 'tbca', CUSTOM: 'custom' });
 export const foodSourceValues = Object.freeze(Object.values(FoodSource));
 // Public sources hidden from search and lookup: TBCA is not licensed for commercial use.

@@ -28,7 +28,7 @@ const UNIQUE_VIOLATION_CODE = 'P2002';
 const MS_PER_SECOND = 1000;
 
 // Lowercases and trims an email.
-function normalizeEmail(email) {
+export function normalizeEmail(email) {
   if (typeof email !== 'string') return '';
   return email.trim().toLowerCase();
 }
@@ -54,7 +54,7 @@ function computeResendAvailability(invite, now) {
 }
 
 // Adds the effective status and resend availability to an invite row.
-function withEffectiveStatus(invite) {
+export function withEffectiveStatus(invite) {
   const now = new Date();
   return { ...invite, status: resolveEffectiveStatus(invite, now), ...computeResendAvailability(invite, now) };
 }
