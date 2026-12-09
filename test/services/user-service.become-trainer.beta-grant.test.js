@@ -48,6 +48,7 @@ const TRAINER_PROFILE = 'trainer';
 const ASAAS_SUBSCRIPTION_ID = 'sub_asaas_123';
 const UNIQUE_VIOLATION_CODE = 'P2002';
 const PAST_DUE_SINCE = new Date('2026-11-10T00:00:00.000Z');
+const TRIAL_ENDS_AT = new Date('2026-12-20T00:00:00.000Z');
 
 // Builds the error Prisma raises on a unique constraint violation.
 function uniqueViolation() {
@@ -106,7 +107,7 @@ function installDatabase({ trainerExists, subscriptions = [] }) {
   return installSubscriptionTable(subscriptions);
 }
 
-describe('setActiveProfileToTrainer grants BETA to every new trainer profile', () => {
+describe('setActiveProfileToTrainer starts every new trainer profile on FREE, not BETA', () => {
   beforeEach(() => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     maybeMarkProfileComplete.mockResolvedValue(undefined);
@@ -121,14 +122,20 @@ describe('setActiveProfileToTrainer grants BETA to every new trainer profile', (
       subscriptions = installDatabase({ trainerExists: false });
     });
 
-    it('should store an ACTIVE BETA platform subscription for the new trainer', async () => {
+    it('should store an ACTIVE FREE platform subscription for the new trainer', async () => {
       await setActiveProfileToTrainer(USER_ID);
 
       expect(subscriptions.get(TRAINER_ID)).toMatchObject({
         trainerId: TRAINER_ID,
-        tier: PLATFORM_PLAN_TIERS.BETA,
+        tier: PLATFORM_PLAN_TIERS.FREE,
         status: PLATFORM_SUBSCRIPTION_STATUSES.ACTIVE,
       });
+    });
+
+    it('should not set a trial end on the new subscription', async () => {
+      await setActiveProfileToTrainer(USER_ID);
+
+      expect(subscriptions.get(TRAINER_ID).trialEndsAt ?? null).toBeNull();
     });
 
     it('should store exactly one subscription row', async () => {
@@ -171,11 +178,19 @@ describe('setActiveProfileToTrainer grants BETA to every new trainer profile', (
       ],
       [
         'a past-due paid tier',
-        { tier: PLATFORM_PLAN_TIERS.PLATINUM, status: PLATFORM_SUBSCRIPTION_STATUSES.PAST_DUE, asaasSubscriptionId: ASAAS_SUBSCRIPTION_ID, pastDueSince: PAST_DUE_SINCE },
+        { tier: PLATFORM_PLAN_TIERS.DIAMOND, status: PLATFORM_SUBSCRIPTION_STATUSES.PAST_DUE, asaasSubscriptionId: ASAAS_SUBSCRIPTION_ID, pastDueSince: PAST_DUE_SINCE },
       ],
       [
         'a FREE row with an Asaas checkout attached',
         { tier: PLATFORM_PLAN_TIERS.FREE, status: PLATFORM_SUBSCRIPTION_STATUSES.ACTIVE, asaasSubscriptionId: ASAAS_SUBSCRIPTION_ID, pastDueSince: null },
+      ],
+      [
+        'a DIAMOND trial that is still running',
+        { tier: PLATFORM_PLAN_TIERS.DIAMOND, status: PLATFORM_SUBSCRIPTION_STATUSES.TRIALING, trialEndsAt: TRIAL_ENDS_AT, asaasSubscriptionId: null, pastDueSince: null },
+      ],
+      [
+        'a BETA grant',
+        { tier: PLATFORM_PLAN_TIERS.BETA, status: PLATFORM_SUBSCRIPTION_STATUSES.ACTIVE, asaasSubscriptionId: null, pastDueSince: null },
       ],
       [
         'an admin-granted DIAMOND tier',

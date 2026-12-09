@@ -23,7 +23,7 @@ import {
   seedTrainer,
 } from '../helpers/platform-billing-fixtures.js';
 
-const { FREE, PRO, PLATINUM } = PLATFORM_PLAN_TIERS;
+const { FREE, PRO, DIAMOND } = PLATFORM_PLAN_TIERS;
 const { ACTIVE } = PLATFORM_SUBSCRIPTION_STATUSES;
 const { MONTHLY } = ASAAS_CYCLES;
 const { PAYMENT_CONFIRMED, PAYMENT_RECEIVED } = ASAAS_WEBHOOK_EVENTS;
@@ -87,12 +87,12 @@ describe('asaas-webhook-service: payment confirmed for an Asaas subscription no 
     bystander = seedTrainer(world, {
       key: 'bystander',
       subscription: {
-        tier: PLATINUM,
+        tier: DIAMOND,
         status: ACTIVE,
         asaasCustomerId: BYSTANDER_CUSTOMER_ID,
         asaasSubscriptionId: BYSTANDER_SUBSCRIPTION_ID,
         billingCycle: MONTHLY,
-        priceAmount: LIST_PRICES.PLATINUM.monthly,
+        priceAmount: LIST_PRICES.DIAMOND.monthly,
         currentPeriodEnd: new Date(NOW.getTime() + 10 * DAY_MS),
       },
     });
@@ -200,8 +200,8 @@ describe('asaas-webhook-service: payment confirmed for an Asaas subscription no 
         id: BYSTANDER_PAYMENT_ID,
         subscription: BYSTANDER_SUBSCRIPTION_ID,
         customer: BYSTANDER_CUSTOMER_ID,
-        value: LIST_PRICES.PLATINUM.monthly,
-        externalReference: `tier:${PLATINUM}:trainer:${bystander.trainerId}`,
+        value: LIST_PRICES.DIAMOND.monthly,
+        externalReference: `tier:${DIAMOND}:trainer:${bystander.trainerId}`,
       });
 
     it('should log no orphan-payment entry', async () => {

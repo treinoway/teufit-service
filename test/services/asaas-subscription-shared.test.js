@@ -137,7 +137,7 @@ describe('parseTierFromExternalReference', () => {
     [`tier:PRO:trainer:${TRAINER_UUID}`, 'PRO'],
     ['tier:STARTER:trainer:trainer-a', 'STARTER'],
     ['tier:BETA:trainer:trainer-a', 'BETA'],
-    ['tier:PLATINUM:trainer:', 'PLATINUM'],
+    ['tier:DIAMOND:trainer:', 'DIAMOND'],
   ])('should read the tier out of %s', (reference, expected) => {
     expect(parseTierFromExternalReference(reference)).toBe(expected);
   });
@@ -147,7 +147,7 @@ describe('parseTierFromExternalReference', () => {
   });
 
   it.each([
-    ['an upgrade charge reference', `upgrade:PLATINUM:trainer:${TRAINER_UUID}`],
+    ['an upgrade charge reference', `upgrade:DIAMOND:trainer:${TRAINER_UUID}`],
     ['a lowercase tier', 'tier:pro:trainer:trainer-a'],
     ['a tier with digits', 'tier:PRO2:trainer:trainer-a'],
     ['a missing tier', 'tier::trainer:trainer-a'],

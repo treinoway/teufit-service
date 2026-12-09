@@ -25,7 +25,7 @@ import {
   seedTrainer,
 } from '../helpers/platform-billing-fixtures.js';
 
-const { FREE, PRO, PLATINUM } = PLATFORM_PLAN_TIERS;
+const { FREE, PRO, DIAMOND } = PLATFORM_PLAN_TIERS;
 const { ACTIVE } = PLATFORM_SUBSCRIPTION_STATUSES;
 const { MONTHLY } = ASAAS_CYCLES;
 const NOW = new Date('2027-03-15T15:00:00.000Z');
@@ -111,7 +111,7 @@ describe('createCheckout concurrency with platform billing on (review fixes)', (
       if (subscription.asaasSubscriptionId) aliveAtAsaas.add(subscription.asaasSubscriptionId);
       const prisma = wrapBillingPrisma(world.prisma, { serializeTransactions: true });
 
-      outcomes = await Promise.allSettled([checkoutWith(prisma, PRO), checkoutWith(prisma, PLATINUM)]);
+      outcomes = await Promise.allSettled([checkoutWith(prisma, PRO), checkoutWith(prisma, DIAMOND)]);
     });
 
     it('should leave exactly one subscription alive at Asaas', () => {

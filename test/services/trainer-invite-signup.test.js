@@ -7,7 +7,7 @@ vi.mock('../../src/db.js', () => ({
     account: { create: vi.fn() },
     pendingSignup: { deleteMany: vi.fn() },
     trainer: { findUnique: vi.fn() },
-    platformSubscription: { create: vi.fn() },
+    platformSubscription: { create: vi.fn(), findUnique: vi.fn(), upsert: vi.fn(), update: vi.fn() },
     $queryRaw: vi.fn(),
     $transaction: vi.fn(),
   },
@@ -66,6 +66,9 @@ describe('signupWithInvite', () => {
     prisma.pendingSignup.deleteMany.mockResolvedValue({ count: 0 });
     prisma.trainer.findUnique.mockResolvedValue({ id: 'trainer-1' });
     prisma.platformSubscription.create.mockResolvedValue({});
+    prisma.platformSubscription.findUnique.mockResolvedValue(null);
+    prisma.platformSubscription.upsert.mockResolvedValue({});
+    prisma.platformSubscription.update.mockResolvedValue({});
     hashPassword.mockReturnValue(PASSWORD_HASH);
   });
 
@@ -201,7 +204,7 @@ describe('signupWithInvite', () => {
       await signupWithInvite({ code: CODE, password: PASSWORD });
 
       expect(setActiveProfileToTrainer).toHaveBeenCalledTimes(1);
-      expect(setActiveProfileToTrainer).toHaveBeenCalledWith(NEW_USER_ID, { tx: prisma, onCommit: expect.any(Function) });
+      expect(setActiveProfileToTrainer).toHaveBeenCalledWith(NEW_USER_ID, expect.objectContaining({ tx: prisma, onCommit: expect.any(Function) }));
     });
 
     it('should delete the pending signup for the normalized email', async () => {

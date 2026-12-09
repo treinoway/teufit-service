@@ -28,7 +28,7 @@ import {
 } from '../helpers/platform-billing-fixtures.js';
 import { paidPlanRow } from '../helpers/platform-billing-guarantee-world.js';
 
-const { FREE, PRO, PLATINUM, DIAMOND, BETA } = PLATFORM_PLAN_TIERS;
+const { FREE, PRO, DIAMOND, BETA } = PLATFORM_PLAN_TIERS;
 const { PIX, CREDIT_CARD, BOLETO } = ASAAS_BILLING_TYPES;
 const { PENDING, CONFIRMED, REFUNDED, OVERDUE } = ASAAS_PAYMENT_STATUSES;
 const AVAILABLE_EMAIL = 'sendPlatformPixChargeAvailableEmail';
@@ -100,7 +100,7 @@ const CHARGES_THAT_GET_NO_REMINDER = [
   { label: 'a charge already paid', plan: {}, charge: { status: CONFIRMED, paidAt: CREATED_AT } },
   { label: 'a refunded charge', plan: {}, charge: { status: REFUNDED, paidAt: CREATED_AT } },
   { label: 'an overdue charge', plan: {}, charge: { status: OVERDUE } },
-  { label: 'the charge of an upgrade', plan: {}, charge: { tier: PLATINUM, billingCycle: null, isUpgrade: true } },
+  { label: 'the charge of an upgrade', plan: {}, charge: { tier: DIAMOND, billingCycle: null, isUpgrade: true } },
   { label: 'a plan cancelled at the end of the period', plan: { cancelAtPeriodEnd: true }, charge: {} },
   { label: 'a FREE row', plan: { tier: FREE, asaasSubscriptionId: null, billingCycle: null, priceAmount: null }, charge: {} },
   { label: 'a plan that no longer holds an Asaas subscription', plan: { asaasSubscriptionId: null }, charge: {} },

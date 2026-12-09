@@ -679,10 +679,8 @@ e2eDescribe('e2e: user profile flows', () => {
       return { accessToken, email };
     }
 
-    it('GET /me returns platformPlan for trainer users on FREE tier', async () => {
-      const { accessToken, email } = await createAndAuthTrainer('free-plan');
-      // why: become-trainer grants BETA now, so this trainer is moved to FREE explicitly.
-      await prisma.platformSubscription.updateMany({ where: { trainer: { user: { email } } }, data: { tier: 'FREE' } });
+    it('GET /me returns platformPlan for trainer users on FREE tier, the plan every new trainer starts on', async () => {
+      const { accessToken } = await createAndAuthTrainer('free-plan');
 
       const response = await app.inject({
         method: 'GET',

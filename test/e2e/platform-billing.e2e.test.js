@@ -31,7 +31,7 @@ import {
 const hasDatabaseUrl = !!process.env.DATABASE_URL;
 const e2eDescribe = hasDatabaseUrl ? describe : describe.skip;
 
-const { FREE, PRO, PLATINUM, DIAMOND, BETA } = PLATFORM_PLAN_TIERS;
+const { FREE, PRO, DIAMOND } = PLATFORM_PLAN_TIERS;
 const STARTER = 'STARTER';
 const { ACTIVE, TRIALING } = PLATFORM_SUBSCRIPTION_STATUSES;
 const { MONTHLY, YEARLY } = ASAAS_CYCLES;
@@ -50,7 +50,6 @@ const PIX_QR_IMAGE = 'iVBORw0KGgoAAAANSUhEUgAA';
 const PIX_COPY_PASTE = '00020126580014br.gov.bcb.pix0136e2e';
 const FREE_CAP = 3;
 const LINKED_STUDENTS = 5;
-const CLOCK_TOLERANCE_MS = 60 * 1000;
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 const VALIDATION_ERROR = 'VALIDATION_ERROR';
 const VALIDATION_MESSAGE_CODE = 'validation.failed';
@@ -101,30 +100,27 @@ e2eDescribe('e2e: platform billing', () => {
     restoreBillingConfig();
   });
 
-  describe('trial for a new trainer (flag on)', () => {
-    it('should create a DIAMOND subscription in TRIALING that ends in 14 days, not BETA', async () => {
-      const before = Date.now();
-
+  describe('new trainer with the flag on', () => {
+    it('should create an ACTIVE FREE subscription with no trial and no Asaas link, not a DIAMOND trial', async () => {
       const { trainerId } = await createTrainer(app);
 
-      const subscription = await subscriptionOf(trainerId);
-      expect(subscription).toMatchObject({ tier: DIAMOND, status: TRIALING });
-      const expectedEnd = before + TRIAL_DAYS * DAY_MS;
-      expect(subscription.trialEndsAt.getTime()).toBeGreaterThanOrEqual(expectedEnd);
-      expect(subscription.trialEndsAt.getTime()).toBeLessThanOrEqual(expectedEnd + CLOCK_TOLERANCE_MS);
+      expect(await subscriptionOf(trainerId)).toMatchObject({
+        tier: FREE,
+        status: ACTIVE,
+        trialEndsAt: null,
+        asaasSubscriptionId: null,
+      });
     });
 
-    it('should expose the trial in GET /trainer/platform-plan and in /me', async () => {
-      const { trainerId, accessToken } = await createTrainer(app);
-      const { trialEndsAt } = await subscriptionOf(trainerId);
+    it('should expose the FREE plan in GET /trainer/platform-plan and in /me right after signup', async () => {
+      const { accessToken } = await createTrainer(app);
       const expected = {
-        tier: DIAMOND,
-        status: TRIALING,
+        tier: FREE,
+        status: ACTIVE,
         billingEnabled: true,
-        trialEndsAt: trialEndsAt.toISOString(),
+        trialEndsAt: null,
         betaEndsAt: null,
-        founder: { eligible: false, active: false },
-        limits: { studentCap: null },
+        limits: { studentCap: FREE_CAP },
       };
 
       const planRes = await call('GET', PLAN_URL, accessToken);
@@ -135,14 +131,24 @@ e2eDescribe('e2e: platform billing', () => {
       expect(meRes.json().platformPlan).toMatchObject(expected);
     });
 
-    it('should not restart the trial when the trainer calls /become-trainer again', async () => {
+    it('should not start a trial when the trainer calls /become-trainer again', async () => {
       const { trainerId, accessToken } = await createTrainer(app);
-      const { trialEndsAt } = await subscriptionOf(trainerId);
 
       const res = await call('PATCH', BECOME_TRAINER_URL, accessToken);
 
       expect(res.statusCode).toBe(200);
-      expect((await subscriptionOf(trainerId)).trialEndsAt.getTime()).toBe(trialEndsAt.getTime());
+      expect(await subscriptionOf(trainerId)).toMatchObject({ tier: FREE, status: ACTIVE, trialEndsAt: null });
+    });
+
+    it('should leave a trial that already runs as it is when the trainer calls /become-trainer again', async () => {
+      const { trainerId, accessToken } = await createTrainer(app);
+      const trialEndsAt = new Date(Date.now() + TRIAL_DAYS * DAY_MS);
+      await setSubscription(trainerId, { tier: DIAMOND, status: TRIALING, trialEndsAt });
+
+      const res = await call('PATCH', BECOME_TRAINER_URL, accessToken);
+
+      expect(res.statusCode).toBe(200);
+      expect(await subscriptionOf(trainerId)).toMatchObject({ tier: DIAMOND, status: TRIALING, trialEndsAt });
     });
   });
 
@@ -151,24 +157,24 @@ e2eDescribe('e2e: platform billing', () => {
       setBillingConfig({ enabled: false });
     });
 
-    it('should keep granting an ACTIVE BETA subscription', async () => {
+    it('should create an ACTIVE FREE subscription, not BETA', async () => {
       const { trainerId } = await createTrainer(app);
 
-      expect(await subscriptionOf(trainerId)).toMatchObject({ tier: BETA, status: ACTIVE, trialEndsAt: null });
+      expect(await subscriptionOf(trainerId)).toMatchObject({ tier: FREE, status: ACTIVE, trialEndsAt: null, asaasSubscriptionId: null });
     });
 
-    it('should report billingEnabled false and the current plan fields', async () => {
+    it('should report billingEnabled false and the FREE plan fields', async () => {
       const { accessToken } = await createTrainer(app);
 
       const res = await call('GET', PLAN_URL, accessToken);
 
       expect(res.statusCode).toBe(200);
       expect(res.json()).toMatchObject({
-        tier: BETA,
+        tier: FREE,
         status: ACTIVE,
         billingEnabled: false,
         cancelAtPeriodEnd: false,
-        limits: { studentCap: null, branding: true, championships: true },
+        limits: { studentCap: FREE_CAP, branding: false, championships: false },
       });
     });
   });
@@ -200,8 +206,9 @@ e2eDescribe('e2e: platform billing', () => {
       expect(asaasClient.createSubscription.mock.calls[0][2]).not.toHaveProperty('discount');
     });
 
-    it('should store the cycle, the price and the cpfCnpj and keep the trial until the payment is confirmed', async () => {
+    it('should store the cycle, the price and the cpfCnpj and keep a running trial until the payment is confirmed', async () => {
       const { trainerId, accessToken } = await createTrainer(app);
+      await setSubscription(trainerId, { tier: DIAMOND, status: TRIALING, trialEndsAt: new Date(Date.now() + TRIAL_DAYS * DAY_MS) });
 
       await call('POST', CHECKOUT_URL, accessToken, { tier: PRO, billingType: PIX, billingCycle: YEARLY, cpfCnpj: VALID_CPF });
 
@@ -215,6 +222,19 @@ e2eDescribe('e2e: platform billing', () => {
       });
       expect(Number(subscription.priceAmount)).toBe(LIST_PRICES.PRO.yearly);
       expect(subscription.cpfCnpj.replace(/\D/g, '')).toBe(VALID_CPF);
+    });
+
+    it('should keep a new trainer on FREE until the payment is confirmed', async () => {
+      const { trainerId, accessToken } = await createTrainer(app);
+
+      await call('POST', CHECKOUT_URL, accessToken, { tier: PRO, billingType: PIX, billingCycle: YEARLY, cpfCnpj: VALID_CPF });
+
+      expect(await subscriptionOf(trainerId)).toMatchObject({
+        tier: FREE,
+        status: ACTIVE,
+        asaasSubscriptionId: ASAAS_SUBSCRIPTION_ID,
+        trialEndsAt: null,
+      });
     });
 
     it('should default to MONTHLY and return only the invoice link for a credit card', async () => {
@@ -269,7 +289,7 @@ e2eDescribe('e2e: platform billing', () => {
         cpfCnpj: VALID_CPF,
       });
 
-      const res = await call('POST', CHECKOUT_URL, accessToken, { tier: PLATINUM, billingType: PIX });
+      const res = await call('POST', CHECKOUT_URL, accessToken, { tier: DIAMOND, billingType: PIX });
 
       expect(res.statusCode).toBe(409);
       expect(res.json()).toMatchObject({
@@ -358,19 +378,19 @@ e2eDescribe('e2e: platform billing', () => {
   });
 
   describe('GET /trainer/platform-plan/catalog', () => {
-    it('should list the four paid plans in order with list prices for a trainer on trial', async () => {
+    it('should list the three paid plans in order with list prices for a trainer on trial', async () => {
       const { accessToken } = await createTrainer(app);
 
       const res = await call('GET', CATALOG_URL, accessToken);
 
       expect(res.statusCode).toBe(200);
       expect(res.json().trialDays).toBe(TRIAL_DAYS);
-      expect(res.json().plans.map((plan) => plan.tier)).toEqual([STARTER, PRO, PLATINUM, DIAMOND]);
+      expect(res.json().plans.map((plan) => plan.tier)).toEqual([STARTER, PRO, DIAMOND]);
       expect(res.json().plans[1]).toMatchObject({
         founderApplied: false,
         monthly: { listAmount: LIST_PRICES.PRO.monthly, amount: LIST_PRICES.PRO.monthly },
         yearly: { listAmount: LIST_PRICES.PRO.yearly, amount: LIST_PRICES.PRO.yearly },
-        limits: { studentCap: 30, aiActionsPerStudent: 3, aiActionsTrainerCap: null },
+        limits: { studentCap: 50, aiActionsPerStudent: 5, aiActionsTrainerCap: null },
       });
     });
   });

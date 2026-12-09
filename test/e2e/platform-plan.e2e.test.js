@@ -87,7 +87,7 @@ e2eDescribe('e2e: platform plan routes', () => {
   describe('GET /trainer/platform-plan', () => {
     it('returns 200 with FREE plan defaults for a trainer without a subscription row', async () => {
       const { trainerId, accessToken } = await createTrainerWithToken();
-      // why: become-trainer grants BETA now; a legacy trainer has no row and reads as FREE.
+      // why: become-trainer creates a FREE row now; a legacy trainer has no row and still reads as FREE.
       await prisma.platformSubscription.deleteMany({ where: { trainerId } });
 
       const res = await app.inject({
@@ -174,7 +174,7 @@ e2eDescribe('e2e: platform plan routes', () => {
       expect(res.statusCode).toBe(200);
       const body = res.json();
       expect(body.checkoutUrl).toContain('mock-asaas-sub-001');
-      expect(body.amount).toBe(49.90);
+      expect(body.amount).toBe(79.90);
       expect(body.subscriptionId).toBe('mock-asaas-sub-001');
     });
 
@@ -283,15 +283,40 @@ e2eDescribe('e2e: platform plan routes', () => {
         method: 'POST',
         url: '/trainer/platform-plan/change',
         headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
-        payload: { tier: 'PLATINUM' },
+        payload: { tier: 'DIAMOND' },
       });
 
       expect(res.statusCode).toBe(200);
       const body = res.json();
-      expect(body.tier).toBe('PLATINUM');
+      expect(body.tier).toBe('DIAMOND');
 
       const sub = await prisma.platformSubscription.findUnique({ where: { trainerId } });
-      expect(sub.tier).toBe('PLATINUM');
+      expect(sub.tier).toBe('DIAMOND');
+    });
+
+    it('returns 400 platformPlan.invalidTier for the retired PLATINUM tier and keeps the plan', async () => {
+      const { trainerId, accessToken } = await createTrainerWithToken();
+      await prisma.platformSubscription.upsert({
+        where: { trainerId },
+        create: { trainerId, tier: 'PRO', status: 'ACTIVE', asaasSubscriptionId: 'mock-asaas-sub-platinum' },
+        update: { tier: 'PRO', status: 'ACTIVE', asaasSubscriptionId: 'mock-asaas-sub-platinum' },
+      });
+
+      const res = await app.inject({
+        method: 'POST',
+        url: '/trainer/platform-plan/change',
+        headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
+        payload: { tier: 'PLATINUM' },
+      });
+
+      expect(res.statusCode).toBe(400);
+      expect(res.json()).toMatchObject({
+        error: 'INVALID_TIER',
+        messageCode: 'platformPlan.invalidTier',
+        message: expect.any(String),
+      });
+      const sub = await prisma.platformSubscription.findUnique({ where: { trainerId } });
+      expect(sub).toMatchObject({ tier: 'PRO', pendingTier: null });
     });
 
     it('returns 400 for invalid tier', async () => {
@@ -310,7 +335,7 @@ e2eDescribe('e2e: platform plan routes', () => {
       const res = await app.inject({
         method: 'POST',
         url: '/trainer/platform-plan/change',
-        payload: { tier: 'PLATINUM' },
+        payload: { tier: 'DIAMOND' },
       });
       expect(res.statusCode).toBe(401);
     });

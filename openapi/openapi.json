@@ -140730,7 +140730,8 @@
                       "PRO",
                       "PLATINUM",
                       "DIAMOND"
-                    ]
+                    ],
+                    "description": "PLATINUM is no longer sold (merged into PRO); it stays accepted by the schema and is refused with 400 platformPlan.invalidTier"
                   },
                   "billingType": {
                     "type": "string",
@@ -141394,7 +141395,8 @@
                       "PRO",
                       "PLATINUM",
                       "DIAMOND"
-                    ]
+                    ],
+                    "description": "PLATINUM is no longer sold (merged into PRO); it stays accepted by the schema and is refused with 400 platformPlan.invalidTier"
                   }
                 }
               }
@@ -141758,7 +141760,8 @@
             },
             "in": "query",
             "name": "tier",
-            "required": true
+            "required": true,
+            "description": "PLATINUM is no longer sold (merged into PRO); it stays accepted by the schema and is refused with 400 platformPlan.invalidTier"
           }
         ],
         "security": [

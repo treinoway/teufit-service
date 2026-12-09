@@ -45,17 +45,17 @@ const {
   setActiveStudents,
 } = planService;
 
-const { FREE, PRO, PLATINUM, DIAMOND, BETA } = PLATFORM_PLAN_TIERS;
+const { FREE, PRO, DIAMOND, BETA } = PLATFORM_PLAN_TIERS;
 const STARTER = 'STARTER';
 const { ACTIVE, TRIALING } = PLATFORM_SUBSCRIPTION_STATUSES;
 const NOW = new Date('2027-01-10T15:00:00.000Z');
 const FREE_CAP = 3;
 const STARTER_CAP = 10;
-const PRO_CAP = 30;
+const PRO_CAP = 50;
 const VALIDATION_ERROR = 'VALIDATION_ERROR';
 const VALIDATION_MESSAGE_CODE = 'validation.failed';
 const BAD_REQUEST = 400;
-const CATALOG_TIERS = [STARTER, PRO, PLATINUM, DIAMOND];
+const CATALOG_TIERS = [STARTER, PRO, DIAMOND];
 const ASAAS_SUBSCRIPTION_ID = 'sub_asaas_paid_1';
 
 // Builds a date `days` before NOW (fractions allowed), used for link and workout timestamps.
@@ -364,10 +364,10 @@ describe('platform plan service with platform billing', () => {
 
     it('should report an active founder price with its cycle and amount for a paying founder', async () => {
       seedPlan({
-        tier: PLATINUM,
+        tier: DIAMOND,
         asaasSubscriptionId: ASAAS_SUBSCRIPTION_ID,
         billingCycle: ASAAS_CYCLES.YEARLY,
-        priceAmount: FOUNDER_PRICES.PLATINUM.yearly,
+        priceAmount: FOUNDER_PRICES.DIAMOND.yearly,
         founderPricing: true,
       });
 
@@ -375,11 +375,11 @@ describe('platform plan service with platform billing', () => {
 
       expect(plan.founder).toMatchObject({ active: true, eligible: true });
       expect(plan.billingCycle).toBe(ASAAS_CYCLES.YEARLY);
-      expect(plan.priceAmount).toBe(FOUNDER_PRICES.PLATINUM.yearly);
+      expect(plan.priceAmount).toBe(FOUNDER_PRICES.DIAMOND.yearly);
     });
 
     it('should expose the pending tier of a scheduled plan change', async () => {
-      seedPlan({ tier: PLATINUM, asaasSubscriptionId: ASAAS_SUBSCRIPTION_ID, pendingTier: PRO });
+      seedPlan({ tier: DIAMOND, asaasSubscriptionId: ASAAS_SUBSCRIPTION_ID, pendingTier: PRO });
 
       const plan = await buildPlatformPlanForMe(world.prisma, trainerId);
 
@@ -415,7 +415,7 @@ describe('platform plan service with platform billing', () => {
   });
 
   describe('getPlanCatalog', () => {
-    it('should list STARTER, PRO, PLATINUM and DIAMOND in order with the trial length', async () => {
+    it('should list STARTER, PRO and DIAMOND in order with the trial length', async () => {
       seedPlan({ tier: FREE });
 
       const catalog = await getPlanCatalog(world.prisma, trainerId);
@@ -471,7 +471,7 @@ describe('platform plan service with platform billing', () => {
       const catalog = await getPlanCatalog(world.prisma, trainerId);
 
       expect(planOf(catalog, STARTER).limits).toEqual({ studentCap: STARTER_CAP, aiActionsPerStudent: 3, aiActionsTrainerCap: 20 });
-      expect(planOf(catalog, PRO).limits).toEqual({ studentCap: PRO_CAP, aiActionsPerStudent: 3, aiActionsTrainerCap: null });
+      expect(planOf(catalog, PRO).limits).toEqual({ studentCap: PRO_CAP, aiActionsPerStudent: 5, aiActionsTrainerCap: null });
       expect(planOf(catalog, DIAMOND).limits).toEqual({ studentCap: null, aiActionsPerStudent: null, aiActionsTrainerCap: 1000 });
     });
   });

@@ -16,6 +16,7 @@ import {
   PLATFORM_SUBSCRIPTION_STATUSES,
   ASAAS_CYCLES,
   PLATFORM_PLAN_TIERS,
+  isSameTier,
   isTierUpgrade,
 } from '../constants/platform-plan.js';
 import {
@@ -107,7 +108,7 @@ async function createLegacyCheckout(prisma, asaasConfig, httpClient, { trainerId
   const trainer = await findTrainerWithUser(prisma, trainerId);
 
   const { tier: currentTier } = await getTrainerPlan(prisma, trainerId);
-  if (currentTier === tier) {
+  if (isSameTier(currentTier, tier)) {
     throw new AppError({
       httpStatus: 409,
       error: 'ALREADY_ON_TIER',
@@ -225,7 +226,7 @@ async function changeTierLegacy(prisma, asaasConfig, httpClient, trainerId, newT
   validateTierUpgradeable(newTier);
 
   const { tier: currentTier } = await getTrainerPlan(prisma, trainerId);
-  if (currentTier === newTier) {
+  if (isSameTier(currentTier, newTier)) {
     throw new AppError({
       httpStatus: 409,
       error: 'ALREADY_ON_TIER',

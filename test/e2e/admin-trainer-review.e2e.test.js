@@ -30,7 +30,7 @@ vi.mock('../../src/billing/asaas-client.js', () => ({
 const hasDatabaseUrl = !!process.env.DATABASE_URL;
 const e2eDescribe = hasDatabaseUrl ? describe : describe.skip;
 
-const { FREE, PRO, PLATINUM } = PLATFORM_PLAN_TIERS;
+const { FREE, PRO, DIAMOND } = PLATFORM_PLAN_TIERS;
 const { ACTIVE, PAST_DUE } = PLATFORM_SUBSCRIPTION_STATUSES;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -127,11 +127,11 @@ e2eDescribe('e2e: admin trainer plan management — review fixes', () => {
         data: { trainerId, tier: PRO, status: PAST_DUE, pastDueSince: withinGrace },
       });
 
-      const response = await patchPlan(adminToken, trainerId, { tier: PLATINUM });
+      const response = await patchPlan(adminToken, trainerId, { tier: DIAMOND });
 
       expect(response.statusCode).toBe(200);
       const row = await prisma.platformSubscription.findUnique({ where: { trainerId } });
-      expect(row).toMatchObject({ tier: PLATINUM, status: ACTIVE, pastDueSince: null });
+      expect(row).toMatchObject({ tier: DIAMOND, status: ACTIVE, pastDueSince: null });
     });
 
     it('reports subscriptionStatus ACTIVE in the response', async () => {

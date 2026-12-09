@@ -18,13 +18,14 @@ vi.mock('../../src/services/trainer-onboarding-service.js', () => ({
 import { prisma } from '../../src/db.js';
 import { setActiveProfileToTrainer } from '../../src/services/user-service.js';
 import { Roles } from '../../src/constants/roles.js';
-import { PLATFORM_PLAN_TIERS, PLATFORM_SUBSCRIPTION_STATUSES, TRIAL_TIER } from '../../src/constants/platform-plan.js';
-import { DAY_MS, TRIAL_DAYS, restoreBillingConfig } from '../helpers/platform-billing-fixtures.js';
+import { PLATFORM_PLAN_TIERS, PLATFORM_SUBSCRIPTION_STATUSES } from '../../src/constants/platform-plan.js';
+import { restoreBillingConfig } from '../helpers/platform-billing-fixtures.js';
 import { enableBillingForAdmins } from '../helpers/platform-billing-admins.js';
 
 const USER_ID = 'user-admins-signup';
 const NOW = new Date('2027-01-10T15:00:00.000Z');
 const MODELS = ['user', 'trainer', 'platformSubscription', 'userPreferences'];
+const { FREE } = PLATFORM_PLAN_TIERS;
 
 describe('setActiveProfileToTrainer: first subscription with PLATFORM_BILLING_ENABLED=admins', () => {
   const seedUser = (roles) =>
@@ -47,38 +48,24 @@ describe('setActiveProfileToTrainer: first subscription with PLATFORM_BILLING_EN
     vi.useRealTimers();
   });
 
-  describe('for a user who is not an admin', () => {
-    it('should grant an ACTIVE BETA subscription, as with billing off', async () => {
-      await seedUser([]);
+  describe.each([
+    ['a user who is not an admin', []],
+    ['a user whose stored roles include admin', [Roles.ADMIN]],
+  ])('for %s', (_label, roles) => {
+    it('should create an ACTIVE FREE subscription, neither BETA nor the trial', async () => {
+      await seedUser(roles);
 
       await setActiveProfileToTrainer(USER_ID);
 
-      expect(await firstSubscription()).toMatchObject({
-        tier: PLATFORM_PLAN_TIERS.BETA,
-        status: PLATFORM_SUBSCRIPTION_STATUSES.ACTIVE,
-      });
+      expect(await firstSubscription()).toMatchObject({ tier: FREE, status: PLATFORM_SUBSCRIPTION_STATUSES.ACTIVE });
     });
 
     it('should not set a trial end', async () => {
-      await seedUser([]);
+      await seedUser(roles);
 
       await setActiveProfileToTrainer(USER_ID);
 
       expect((await firstSubscription()).trialEndsAt ?? null).toBeNull();
-    });
-  });
-
-  describe('for a user whose stored roles include admin', () => {
-    it('should start the free trial, as with billing on', async () => {
-      await seedUser([Roles.ADMIN]);
-
-      await setActiveProfileToTrainer(USER_ID);
-
-      expect(await firstSubscription()).toMatchObject({
-        tier: TRIAL_TIER,
-        status: PLATFORM_SUBSCRIPTION_STATUSES.TRIALING,
-        trialEndsAt: new Date(NOW.getTime() + TRIAL_DAYS * DAY_MS),
-      });
     });
   });
 });

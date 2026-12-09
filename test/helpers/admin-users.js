@@ -47,8 +47,8 @@ export async function createAdminWithToken(app) {
  * Creates a legacy-style trainer (no PlatformSubscription row = FREE) and returns { userId, trainerId, accessToken, email }.
  *
  * @param {object} app - Fastify instance.
- * @param {object} [options] - `keepSignupPlan: true` keeps the ACTIVE BETA row that PATCH /become-trainer
- *   now grants; by default it is removed because the suites built on this helper assume no row and
+ * @param {object} [options] - `keepSignupPlan: true` keeps the ACTIVE FREE row that PATCH /become-trainer
+ *   now creates; by default it is removed because the suites built on this helper assume no row and
  *   provision a tier explicitly when they need one.
  */
 export async function createTrainerWithToken(app, { firstName, lastName, keepSignupPlan = false } = {}) {

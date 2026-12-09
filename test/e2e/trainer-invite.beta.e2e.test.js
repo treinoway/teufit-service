@@ -15,7 +15,7 @@ const INVITEE_EMAIL = 'beta-trainer@example.com';
 const PASSWORD = 'StrongPassw0rd!';
 const BETA_TIER = 'BETA';
 const ASAAS_SUBSCRIPTION_ID = 'mock-asaas-sub-001';
-const { PRO } = PLATFORM_PLAN_TIERS;
+const { FREE, PRO } = PLATFORM_PLAN_TIERS;
 
 e2eDescribe('e2e: closed-beta invite grants the BETA plan', () => {
   let app;
@@ -128,12 +128,24 @@ e2eDescribe('e2e: closed-beta invite grants the BETA plan', () => {
   });
 
   describe('PATCH /become-trainer without an invite', () => {
-    it('should create an ACTIVE BETA subscription (open signup: every new trainer is BETA)', async () => {
+    it('should create an ACTIVE FREE subscription without a trial (open signup: every new trainer is FREE)', async () => {
       const { userId } = await createTrainerWithToken(app, { keepSignupPlan: true });
 
       const subscription = await subscriptionForUser(userId);
 
-      expect(subscription).toMatchObject({ tier: BETA_TIER, status: 'ACTIVE' });
+      expect(subscription).toMatchObject({ tier: FREE, status: 'ACTIVE', trialEndsAt: null, asaasSubscriptionId: null });
+    });
+
+    it('should expose tier FREE in GET /trainer/platform-plan right after signup', async () => {
+      const { accessToken } = await createTrainerWithToken(app, { keepSignupPlan: true });
+
+      const res = await app.inject({
+        method: 'GET',
+        url: '/trainer/platform-plan',
+        headers: { authorization: `Bearer ${accessToken}` },
+      });
+
+      expect(res.json()).toMatchObject({ tier: FREE, status: 'ACTIVE' });
     });
   });
 });

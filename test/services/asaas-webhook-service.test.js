@@ -64,7 +64,7 @@ function makePaymentPayload(overrides = {}) {
   return {
     id: ASAAS_PAY_ID,
     subscription: ASAAS_SUB_ID,
-    value: 49.90,
+    value: 79.9,
     dueDate: '2026-05-16',
     billingType: 'PIX',
     externalReference: 'tier:PRO:trainer:trainer-uuid-1',
@@ -192,7 +192,7 @@ describe('PAYMENT_CONFIRMED', () => {
     expect(mockPrisma.platformSubscription.update).not.toHaveBeenCalled();
   });
 
-  it('resolves tier from externalReference (PLATINUM)', async () => {
+  it('resolves tier from externalReference (DIAMOND)', async () => {
     mockPrisma.platformSubscriptionPayment.findUnique.mockResolvedValue(null);
     mockPrisma.platformSubscription.findFirst.mockResolvedValue(makePlatformSubscription());
     mockPrisma.platformSubscriptionPayment.upsert.mockResolvedValue({});
@@ -200,11 +200,11 @@ describe('PAYMENT_CONFIRMED', () => {
 
     await handleWebhookEvent(mockPrisma, {
       event: 'PAYMENT_CONFIRMED',
-      payment: makePaymentPayload({ externalReference: 'tier:PLATINUM:trainer:trainer-uuid-1' }),
+      payment: makePaymentPayload({ externalReference: 'tier:DIAMOND:trainer:trainer-uuid-1' }),
     }, silentLogger);
 
     const updateArgs = mockPrisma.platformSubscription.update.mock.calls[0][0];
-    expect(updateArgs.data.tier).toBe('PLATINUM');
+    expect(updateArgs.data.tier).toBe('DIAMOND');
   });
 
   it('sets paidAt on confirmed payment', async () => {

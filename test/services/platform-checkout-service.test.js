@@ -33,7 +33,7 @@ import {
   seedTrainer,
 } from '../helpers/platform-billing-fixtures.js';
 
-const { FREE, STARTER, PRO, PLATINUM, DIAMOND, BETA } = PLATFORM_PLAN_TIERS;
+const { FREE, STARTER, PRO, DIAMOND, BETA } = PLATFORM_PLAN_TIERS;
 const { ACTIVE, TRIALING } = PLATFORM_SUBSCRIPTION_STATUSES;
 const { MONTHLY } = ASAAS_CYCLES;
 const { PIX } = ASAAS_BILLING_TYPES;
@@ -41,7 +41,7 @@ const PERIOD_START = new Date('2027-04-01T12:00:00.000Z');
 const PERIOD_END = new Date('2027-05-01T12:00:00.000Z');
 const ONE_DAY_BEFORE_PERIOD_END = new Date(PERIOD_END.getTime() - DAY_MS);
 const TWO_DAYS_BEFORE_PERIOD_END = new Date(PERIOD_END.getTime() - 2 * DAY_MS);
-const THREE_DAYS_BEFORE_PERIOD_END = new Date(PERIOD_END.getTime() - 3 * DAY_MS);
+const TWO_AND_A_HALF_DAYS_BEFORE_PERIOD_END = new Date(PERIOD_END.getTime() - 2.5 * DAY_MS);
 const BEFORE_BETA_END = new Date('2027-01-10T15:00:00.000Z');
 const ASAAS_CUSTOMER_ID = 'cus_checkout_1';
 const PAID_SUBSCRIPTION_ID = 'sub_paid_1';
@@ -221,22 +221,22 @@ describe('platform-checkout-service with platform billing on', () => {
       vi.setSystemTime(TWO_DAYS_BEFORE_PERIOD_END);
       seedPaidPlan(PRO, LIST_PRICES.PRO.monthly);
 
-      const result = await change(PLATINUM);
+      const result = await change(DIAMOND);
 
-      expect(result).toMatchObject({ tier: PLATINUM, pendingTier: null, amount: 0 });
+      expect(result).toMatchObject({ tier: DIAMOND, pendingTier: null, amount: 0 });
       expect(asaasClient.createPayment).not.toHaveBeenCalled();
     });
 
     it('should still charge when the prorated difference is exactly the minimum', async () => {
-      vi.setSystemTime(THREE_DAYS_BEFORE_PERIOD_END);
-      seedPaidPlan(PRO, LIST_PRICES.PRO.monthly);
+      vi.setSystemTime(TWO_AND_A_HALF_DAYS_BEFORE_PERIOD_END);
+      seedPaidPlan(STARTER, LIST_PRICES.STARTER.monthly);
 
-      const result = await change(PLATINUM);
+      const result = await change(PRO);
 
-      expect(result).toMatchObject({ tier: PRO, pendingTier: PLATINUM, amount: ASAAS_MINIMUM_CHARGE });
+      expect(result).toMatchObject({ tier: STARTER, pendingTier: PRO, amount: ASAAS_MINIMUM_CHARGE });
       expect(asaasClient.createPayment.mock.calls[0][2]).toMatchObject({
         value: ASAAS_MINIMUM_CHARGE,
-        externalReference: `upgrade:${PLATINUM}:trainer:${trainerId}`,
+        externalReference: `upgrade:${PRO}:trainer:${trainerId}`,
       });
     });
 
@@ -244,14 +244,14 @@ describe('platform-checkout-service with platform billing on', () => {
       vi.setSystemTime(ONE_DAY_BEFORE_PERIOD_END);
       seedPaidPlan(PRO, FOUNDER_PRICES.PRO.monthly, { founderPricing: true });
 
-      await change(PLATINUM);
+      await change(DIAMOND);
 
       expect(storedSubscription()).toMatchObject({
-        tier: PLATINUM,
-        priceAmount: FOUNDER_PRICES.PLATINUM.monthly,
+        tier: DIAMOND,
+        priceAmount: FOUNDER_PRICES.DIAMOND.monthly,
         founderPricing: true,
       });
-      expect(lastSubscriptionUpdate()[3].value).toBe(FOUNDER_PRICES.PLATINUM.monthly);
+      expect(lastSubscriptionUpdate()[3].value).toBe(FOUNDER_PRICES.DIAMOND.monthly);
     });
   });
 
@@ -261,31 +261,31 @@ describe('platform-checkout-service with platform billing on', () => {
     });
 
     it('should cancel a pending downgrade and answer the tier with no pending tier', async () => {
-      seedPaidPlan(PLATINUM, LIST_PRICES.PLATINUM.monthly, { pendingTier: PRO });
+      seedPaidPlan(DIAMOND, LIST_PRICES.DIAMOND.monthly, { pendingTier: PRO });
 
-      const result = await change(PLATINUM);
+      const result = await change(DIAMOND);
 
-      expect(result).toEqual({ tier: PLATINUM, pendingTier: null });
-      expect(storedSubscription()).toMatchObject({ tier: PLATINUM, pendingTier: null });
+      expect(result).toEqual({ tier: DIAMOND, pendingTier: null });
+      expect(storedSubscription()).toMatchObject({ tier: DIAMOND, pendingTier: null });
     });
 
     it('should point the Asaas subscription back at the current tier and its price', async () => {
-      seedPaidPlan(PLATINUM, LIST_PRICES.PLATINUM.monthly, { pendingTier: PRO });
+      seedPaidPlan(DIAMOND, LIST_PRICES.DIAMOND.monthly, { pendingTier: PRO });
 
-      await change(PLATINUM);
+      await change(DIAMOND);
 
       expect(lastSubscriptionUpdate().slice(2)).toEqual([
         PAID_SUBSCRIPTION_ID,
         {
-          value: LIST_PRICES.PLATINUM.monthly,
-          externalReference: `tier:${PLATINUM}:trainer:${trainerId}`,
+          value: LIST_PRICES.DIAMOND.monthly,
+          externalReference: `tier:${DIAMOND}:trainer:${trainerId}`,
           updatePendingPayments: true,
         },
       ]);
     });
 
     it('should cancel a pending upgrade without creating a charge', async () => {
-      seedPaidPlan(PRO, LIST_PRICES.PRO.monthly, { pendingTier: PLATINUM });
+      seedPaidPlan(PRO, LIST_PRICES.PRO.monthly, { pendingTier: DIAMOND });
 
       const result = await change(PRO);
 
@@ -294,11 +294,11 @@ describe('platform-checkout-service with platform billing on', () => {
     });
 
     it('should restore the founder price of a founder subscription', async () => {
-      seedPaidPlan(PLATINUM, FOUNDER_PRICES.PLATINUM.monthly, { founderPricing: true, pendingTier: PRO });
+      seedPaidPlan(DIAMOND, FOUNDER_PRICES.DIAMOND.monthly, { founderPricing: true, pendingTier: PRO });
 
-      await change(PLATINUM);
+      await change(DIAMOND);
 
-      expect(lastSubscriptionUpdate()[3].value).toBe(FOUNDER_PRICES.PLATINUM.monthly);
+      expect(lastSubscriptionUpdate()[3].value).toBe(FOUNDER_PRICES.DIAMOND.monthly);
     });
 
     it('should answer 409 alreadyOnTier when no change is pending', async () => {
@@ -321,13 +321,13 @@ describe('platform-checkout-service with platform billing on', () => {
     it('should answer 409 for a checkout that was never paid', async () => {
       seedPendingCheckout();
 
-      await expect(change(PLATINUM)).rejects.toMatchObject(planError(PLATFORM_PLAN_ERRORS.NO_PAID_SUBSCRIPTION));
+      await expect(change(DIAMOND)).rejects.toMatchObject(planError(PLATFORM_PLAN_ERRORS.NO_PAID_SUBSCRIPTION));
     });
 
     it('should answer 409 for a BETA row linked to Asaas, which has no paid tier to change from', async () => {
       seedPaidPlan(BETA, FOUNDER_PRICES.PRO.monthly, { founderPricing: true });
 
-      await expect(change(PLATINUM)).rejects.toMatchObject(planError(PLATFORM_PLAN_ERRORS.NO_PAID_SUBSCRIPTION));
+      await expect(change(DIAMOND)).rejects.toMatchObject(planError(PLATFORM_PLAN_ERRORS.NO_PAID_SUBSCRIPTION));
     });
 
     it('should answer 400 invalidTier for a tier that cannot be bought', async () => {
@@ -420,7 +420,7 @@ describe('platform-checkout-service with platform billing on', () => {
     });
 
     it('should delete the pending Asaas subscription before creating the new one', async () => {
-      await checkout({ tier: PLATINUM });
+      await checkout({ tier: DIAMOND });
 
       expect(asaasClient.deleteSubscription).toHaveBeenCalledWith(httpClient, ASAAS_CONFIG, PENDING_SUBSCRIPTION_ID);
       expect(asaasClient.deleteSubscription.mock.invocationCallOrder[0]).toBeLessThan(
@@ -429,11 +429,11 @@ describe('platform-checkout-service with platform billing on', () => {
     });
 
     it('should store the new checkout in place of the old one', async () => {
-      await checkout({ tier: PLATINUM });
+      await checkout({ tier: DIAMOND });
 
       expect(storedSubscription()).toMatchObject({
         asaasSubscriptionId: NEW_SUBSCRIPTION_ID,
-        priceAmount: LIST_PRICES.PLATINUM.monthly,
+        priceAmount: LIST_PRICES.DIAMOND.monthly,
         checkoutPendingSince: BEFORE_BETA_END,
       });
     });
@@ -441,7 +441,7 @@ describe('platform-checkout-service with platform billing on', () => {
     it('should create the new checkout when Asaas no longer knows the old one', async () => {
       asaasClient.deleteSubscription.mockRejectedValue(asaasError(ASAAS_NOT_FOUND));
 
-      const result = await checkout({ tier: PLATINUM });
+      const result = await checkout({ tier: DIAMOND });
 
       expect(result.subscriptionId).toBe(NEW_SUBSCRIPTION_ID);
     });
@@ -449,13 +449,13 @@ describe('platform-checkout-service with platform billing on', () => {
     it('should not create a second subscription when the old one cannot be deleted', async () => {
       asaasClient.deleteSubscription.mockRejectedValue(asaasError(ASAAS_SERVER_ERROR));
 
-      await expect(checkout({ tier: PLATINUM })).rejects.toMatchObject({ details: { asaasStatus: ASAAS_SERVER_ERROR } });
+      await expect(checkout({ tier: DIAMOND })).rejects.toMatchObject({ details: { asaasStatus: ASAAS_SERVER_ERROR } });
       expect(asaasClient.createSubscription).not.toHaveBeenCalled();
       expect(storedSubscription().asaasSubscriptionId).toBe(PENDING_SUBSCRIPTION_ID);
     });
 
     it('should reuse the Asaas customer without sending the unchanged CPF again', async () => {
-      await checkout({ tier: PLATINUM });
+      await checkout({ tier: DIAMOND });
 
       expect(asaasClient.createCustomer).not.toHaveBeenCalled();
       expect(asaasClient.updateCustomer).not.toHaveBeenCalled();
@@ -463,7 +463,7 @@ describe('platform-checkout-service with platform billing on', () => {
     });
 
     it('should send a different tax id to the existing Asaas customer and store it', async () => {
-      await checkout({ tier: PLATINUM, cpfCnpj: VALID_CNPJ });
+      await checkout({ tier: DIAMOND, cpfCnpj: VALID_CNPJ });
 
       expect(asaasClient.updateCustomer).toHaveBeenCalledWith(httpClient, ASAAS_CONFIG, ASAAS_CUSTOMER_ID, { cpfCnpj: VALID_CNPJ });
       expect(storedSubscription().cpfCnpj).toBe(VALID_CNPJ);
@@ -534,7 +534,7 @@ describe('platform-checkout-service with platform billing on', () => {
     it('should let a BETA trainer replace the first charge they scheduled', async () => {
       seedPendingCheckout({ tier: BETA, founderPricing: true, priceAmount: FOUNDER_PRICES.PRO.monthly });
 
-      await expect(checkout({ tier: PLATINUM })).resolves.toMatchObject({ amount: FOUNDER_PRICES.PLATINUM.monthly });
+      await expect(checkout({ tier: DIAMOND })).resolves.toMatchObject({ amount: FOUNDER_PRICES.DIAMOND.monthly });
       expect(asaasClient.deleteSubscription).toHaveBeenCalledWith(httpClient, ASAAS_CONFIG, PENDING_SUBSCRIPTION_ID);
     });
   });
@@ -638,7 +638,7 @@ describe('deleteAsaasSubscription', () => {
 
 describe('parseUpgradeReference', () => {
   it.each([
-    ['upgrade:PLATINUM:trainer:trainer-a', { tier: 'PLATINUM', trainerId: 'trainer-a' }],
+    ['upgrade:DIAMOND:trainer:trainer-a', { tier: 'DIAMOND', trainerId: 'trainer-a' }],
     ['upgrade:PRO:trainer:1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed', { tier: 'PRO', trainerId: '1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed' }],
     ['upgrade:DIAMOND:trainer:a:b', { tier: 'DIAMOND', trainerId: 'a:b' }],
   ])('should read the tier and the trainer out of %s', (reference, expected) => {
