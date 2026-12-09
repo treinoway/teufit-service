@@ -114942,6 +114942,9 @@
                         "mealsDone": {
                           "type": "integer"
                         },
+                        "mealsLogged": {
+                          "type": "integer"
+                        },
                         "mealsTotal": {
                           "type": "integer"
                         },
@@ -115589,6 +115592,9 @@
                         "mealsDone": {
                           "type": "integer"
                         },
+                        "mealsLogged": {
+                          "type": "integer"
+                        },
                         "mealsTotal": {
                           "type": "integer"
                         },
@@ -116203,6 +116209,9 @@
                           }
                         },
                         "mealsDone": {
+                          "type": "integer"
+                        },
+                        "mealsLogged": {
                           "type": "integer"
                         },
                         "mealsTotal": {
@@ -116843,6 +116852,9 @@
                         "mealsDone": {
                           "type": "integer"
                         },
+                        "mealsLogged": {
+                          "type": "integer"
+                        },
                         "mealsTotal": {
                           "type": "integer"
                         },
@@ -117457,6 +117469,9 @@
                           }
                         },
                         "mealsDone": {
+                          "type": "integer"
+                        },
+                        "mealsLogged": {
                           "type": "integer"
                         },
                         "mealsTotal": {
@@ -118087,6 +118102,9 @@
                           }
                         },
                         "mealsDone": {
+                          "type": "integer"
+                        },
+                        "mealsLogged": {
                           "type": "integer"
                         },
                         "mealsTotal": {
