@@ -20,14 +20,12 @@ export const INVALID_CPF_REPEATED = '11111111111';
 
 export const LIST_PRICES = Object.freeze({
   STARTER: { monthly: 19.9, yearly: 199 },
-  PRO: { monthly: 49.9, yearly: 499 },
-  PLATINUM: { monthly: 99.9, yearly: 999 },
+  PRO: { monthly: 79.9, yearly: 799 },
   DIAMOND: { monthly: 149.9, yearly: 1499 },
 });
 
 export const FOUNDER_PRICES = Object.freeze({
-  PRO: { monthly: 29.9, yearly: 299 },
-  PLATINUM: { monthly: 59.9, yearly: 599 },
+  PRO: { monthly: 47.9, yearly: 479 },
   DIAMOND: { monthly: 89.9, yearly: 899 },
 });
 

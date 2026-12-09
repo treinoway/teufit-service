@@ -10951,14 +10951,14 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tier\": \"PLATINUM\"\n}",
+              "raw": "{\n  \"tier\": \"PRO\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             },
-            "description": "Override a trainer's platform plan tier directly (no billing call to Asaas). Tier is one of FREE | STARTER | PRO | PLATINUM | DIAMOND | BETA. BETA is the closed-beta tier (DIAMOND-equivalent limits) and is rejected with 409 PLATFORM_PLAN_BETA_WITH_PAID_SUBSCRIPTION when the trainer has an Asaas subscription. Requires ADMIN role. Errors: 400 validation, 401, 403 (not admin), 404 trainer not found, 409 (BETA with paid subscription), 429, 500."
+            "description": "Override a trainer's platform plan tier directly (no billing call to Asaas). Tier is one of FREE | STARTER | PRO | PLATINUM | DIAMOND | BETA; PLATINUM (merged into PRO) is stored and answered as PRO. BETA is the closed-beta tier (DIAMOND-equivalent limits) and is rejected with 409 PLATFORM_PLAN_BETA_WITH_PAID_SUBSCRIPTION when the trainer has an Asaas subscription. Requires ADMIN role. Errors: 400 validation, 401, 403 (not admin), 404 trainer not found, 409 (BETA with paid subscription), 429, 500."
           },
           "response": [
             {
@@ -10996,7 +10996,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"tier\": \"PLATINUM\"\n}",
+                  "raw": "{\n  \"tier\": \"PRO\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -11013,7 +11013,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"trainerId\": \"3f8a6c2e-1b4d-4e7a-9c05-6d2e8f1a7b34\",\n  \"previousTier\": \"PRO\",\n  \"tier\": \"PLATINUM\",\n  \"changed\": true,\n  \"subscriptionStatus\": \"ACTIVE\",\n  \"hasAsaasSubscription\": true,\n  \"activeStudents\": 12,\n  \"studentCap\": 60\n}"
+              "body": "{\n  \"trainerId\": \"3f8a6c2e-1b4d-4e7a-9c05-6d2e8f1a7b34\",\n  \"previousTier\": \"STARTER\",\n  \"tier\": \"PRO\",\n  \"changed\": true,\n  \"subscriptionStatus\": \"ACTIVE\",\n  \"hasAsaasSubscription\": true,\n  \"activeStudents\": 12,\n  \"studentCap\": 50\n}"
             },
             {
               "name": "Set Trainer Platform Plan - 404 Not Found",
@@ -11050,7 +11050,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"tier\": \"PLATINUM\"\n}",
+                  "raw": "{\n  \"tier\": \"PRO\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -22667,7 +22667,7 @@
                 "checkout"
               ]
             },
-            "description": "Create a checkout for a platform plan. tier: STARTER|PRO|PLATINUM|DIAMOND (BETA is not purchasable: 400). billingType: PIX|CREDIT_CARD|BOLETO|UNDEFINED (the web offers only PIX and CREDIT_CARD). billingCycle (optional): MONTHLY (default) | YEARLY. cpfCnpj (optional, max 18, digits or formatted): required with platform billing on when none is stored, otherwise 400 platformPlan.invalidTaxId. Returns checkoutUrl, qrCode (base64 PNG) and pixCopyPaste for the first charge (each may be null while Asaas has not created the charge yet, e.g. a BETA trainer's deferred first charge), dueDate and firstChargeDate (YYYY-MM-DD), amount, billingCycle, subscriptionId. 409 platformPlan.checkoutAlreadyActive when a paid subscription already exists.",
+            "description": "Create a checkout for a platform plan. tier: STARTER|PRO|DIAMOND (BETA is not purchasable: 400; PLATINUM was merged into PRO: still accepted by the schema, refused with 400 platformPlan.invalidTier). billingType: PIX|CREDIT_CARD|BOLETO|UNDEFINED (the web offers only PIX and CREDIT_CARD). billingCycle (optional): MONTHLY (default) | YEARLY. cpfCnpj (optional, max 18, digits or formatted): required with platform billing on when none is stored, otherwise 400 platformPlan.invalidTaxId. Returns checkoutUrl, qrCode (base64 PNG) and pixCopyPaste for the first charge (each may be null while Asaas has not created the charge yet, e.g. a BETA trainer's deferred first charge), dueDate and firstChargeDate (YYYY-MM-DD), amount, billingCycle, subscriptionId. 409 platformPlan.checkoutAlreadyActive when a paid subscription already exists.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"tier\": \"PRO\",\n  \"billingType\": \"PIX\",\n  \"billingCycle\": \"MONTHLY\",\n  \"cpfCnpj\": \"123.456.789-09\"\n}",
@@ -22706,7 +22706,7 @@
                     "checkout"
                   ]
                 },
-                "description": "Create a checkout for a platform plan. tier: STARTER|PRO|PLATINUM|DIAMOND (BETA is not purchasable: 400). billingType: PIX|CREDIT_CARD|BOLETO|UNDEFINED (the web offers only PIX and CREDIT_CARD). billingCycle (optional): MONTHLY (default) | YEARLY. cpfCnpj (optional, max 18, digits or formatted): required with platform billing on when none is stored, otherwise 400 platformPlan.invalidTaxId. Returns checkoutUrl, qrCode (base64 PNG) and pixCopyPaste for the first charge (each may be null while Asaas has not created the charge yet, e.g. a BETA trainer's deferred first charge), dueDate and firstChargeDate (YYYY-MM-DD), amount, billingCycle, subscriptionId. 409 platformPlan.checkoutAlreadyActive when a paid subscription already exists.",
+                "description": "Create a checkout for a platform plan. tier: STARTER|PRO|DIAMOND (BETA is not purchasable: 400; PLATINUM was merged into PRO: still accepted by the schema, refused with 400 platformPlan.invalidTier). billingType: PIX|CREDIT_CARD|BOLETO|UNDEFINED (the web offers only PIX and CREDIT_CARD). billingCycle (optional): MONTHLY (default) | YEARLY. cpfCnpj (optional, max 18, digits or formatted): required with platform billing on when none is stored, otherwise 400 platformPlan.invalidTaxId. Returns checkoutUrl, qrCode (base64 PNG) and pixCopyPaste for the first charge (each may be null while Asaas has not created the charge yet, e.g. a BETA trainer's deferred first charge), dueDate and firstChargeDate (YYYY-MM-DD), amount, billingCycle, subscriptionId. 409 platformPlan.checkoutAlreadyActive when a paid subscription already exists.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"tier\": \"PRO\",\n  \"billingType\": \"PIX\",\n  \"billingCycle\": \"MONTHLY\",\n  \"cpfCnpj\": \"123.456.789-09\"\n}",
@@ -22727,7 +22727,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"checkoutUrl\": \"https://sandbox.asaas.com/i/abc123def456\",\n  \"qrCode\": \"iVBORw0KGgoAAAANSUhEUgAA...\",\n  \"pixCopyPaste\": \"00020126580014br.gov.bcb.pix0136a1b2c3d4-e5f6-7890-abcd-ef1234567890520400005303986540529.905802BR5909TEUFIT6009SAO PAULO62070503***6304ABCD\",\n  \"dueDate\": \"2026-12-04\",\n  \"firstChargeDate\": \"2026-12-04\",\n  \"amount\": 29.9,\n  \"billingCycle\": \"MONTHLY\",\n  \"subscriptionId\": \"sub_9f8e7d6c5b4a\"\n}"
+              "body": "{\n  \"checkoutUrl\": \"https://sandbox.asaas.com/i/abc123def456\",\n  \"qrCode\": \"iVBORw0KGgoAAAANSUhEUgAA...\",\n  \"pixCopyPaste\": \"00020126580014br.gov.bcb.pix0136a1b2c3d4-e5f6-7890-abcd-ef1234567890520400005303986540547.905802BR5909TEUFIT6009SAO PAULO62070503***6304ABCD\",\n  \"dueDate\": \"2026-12-04\",\n  \"firstChargeDate\": \"2026-12-04\",\n  \"amount\": 47.9,\n  \"billingCycle\": \"MONTHLY\",\n  \"subscriptionId\": \"sub_9f8e7d6c5b4a\"\n}"
             },
             {
               "name": "Checkout - 400 Invalid Tax Id",
@@ -22756,7 +22756,7 @@
                     "checkout"
                   ]
                 },
-                "description": "Create a checkout for a platform plan. tier: STARTER|PRO|PLATINUM|DIAMOND (BETA is not purchasable: 400). billingType: PIX|CREDIT_CARD|BOLETO|UNDEFINED (the web offers only PIX and CREDIT_CARD). billingCycle (optional): MONTHLY (default) | YEARLY. cpfCnpj (optional, max 18, digits or formatted): required with platform billing on when none is stored, otherwise 400 platformPlan.invalidTaxId. Returns checkoutUrl, qrCode (base64 PNG) and pixCopyPaste for the first charge (each may be null while Asaas has not created the charge yet, e.g. a BETA trainer's deferred first charge), dueDate and firstChargeDate (YYYY-MM-DD), amount, billingCycle, subscriptionId. 409 platformPlan.checkoutAlreadyActive when a paid subscription already exists.",
+                "description": "Create a checkout for a platform plan. tier: STARTER|PRO|DIAMOND (BETA is not purchasable: 400; PLATINUM was merged into PRO: still accepted by the schema, refused with 400 platformPlan.invalidTier). billingType: PIX|CREDIT_CARD|BOLETO|UNDEFINED (the web offers only PIX and CREDIT_CARD). billingCycle (optional): MONTHLY (default) | YEARLY. cpfCnpj (optional, max 18, digits or formatted): required with platform billing on when none is stored, otherwise 400 platformPlan.invalidTaxId. Returns checkoutUrl, qrCode (base64 PNG) and pixCopyPaste for the first charge (each may be null while Asaas has not created the charge yet, e.g. a BETA trainer's deferred first charge), dueDate and firstChargeDate (YYYY-MM-DD), amount, billingCycle, subscriptionId. 409 platformPlan.checkoutAlreadyActive when a paid subscription already exists.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"tier\": \"PRO\",\n  \"billingType\": \"PIX\",\n  \"billingCycle\": \"MONTHLY\",\n  \"cpfCnpj\": \"123.456.789-09\"\n}",
@@ -22806,7 +22806,7 @@
                     "checkout"
                   ]
                 },
-                "description": "Create a checkout for a platform plan. tier: STARTER|PRO|PLATINUM|DIAMOND (BETA is not purchasable: 400). billingType: PIX|CREDIT_CARD|BOLETO|UNDEFINED (the web offers only PIX and CREDIT_CARD). billingCycle (optional): MONTHLY (default) | YEARLY. cpfCnpj (optional, max 18, digits or formatted): required with platform billing on when none is stored, otherwise 400 platformPlan.invalidTaxId. Returns checkoutUrl, qrCode (base64 PNG) and pixCopyPaste for the first charge (each may be null while Asaas has not created the charge yet, e.g. a BETA trainer's deferred first charge), dueDate and firstChargeDate (YYYY-MM-DD), amount, billingCycle, subscriptionId. 409 platformPlan.checkoutAlreadyActive when a paid subscription already exists.",
+                "description": "Create a checkout for a platform plan. tier: STARTER|PRO|DIAMOND (BETA is not purchasable: 400; PLATINUM was merged into PRO: still accepted by the schema, refused with 400 platformPlan.invalidTier). billingType: PIX|CREDIT_CARD|BOLETO|UNDEFINED (the web offers only PIX and CREDIT_CARD). billingCycle (optional): MONTHLY (default) | YEARLY. cpfCnpj (optional, max 18, digits or formatted): required with platform billing on when none is stored, otherwise 400 platformPlan.invalidTaxId. Returns checkoutUrl, qrCode (base64 PNG) and pixCopyPaste for the first charge (each may be null while Asaas has not created the charge yet, e.g. a BETA trainer's deferred first charge), dueDate and firstChargeDate (YYYY-MM-DD), amount, billingCycle, subscriptionId. 409 platformPlan.checkoutAlreadyActive when a paid subscription already exists.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"tier\": \"PRO\",\n  \"billingType\": \"PIX\",\n  \"billingCycle\": \"MONTHLY\",\n  \"cpfCnpj\": \"123.456.789-09\"\n}",
@@ -22884,10 +22884,10 @@
                 "change"
               ]
             },
-            "description": "Upgrade or downgrade to a new tier. tier: STARTER|PRO|PLATINUM|DIAMOND (BETA: 400). Upgrade: returns the current tier plus pendingTier and the prorated charge (checkoutUrl, qrCode, pixCopyPaste, amount); when the prorated amount is under R$ 5,00 the upgrade is applied at once ({tier: <new>, pendingTier: null, links null, amount: 0}). Downgrade: scheduled for the end of the period, returns pendingTier and effectiveAt (ISO). Sending the current tier while a change is pending cancels it ({tier, pendingTier: null}); otherwise 409 platformPlan.alreadyOnTier. Requires a paid Asaas subscription, otherwise 409 PLATFORM_PLAN_NO_PAID_SUBSCRIPTION (e.g. BETA or admin-granted plans).",
+            "description": "Upgrade or downgrade to a new tier. tier: STARTER|PRO|DIAMOND (BETA: 400; PLATINUM was merged into PRO: still accepted by the schema, refused with 400 platformPlan.invalidTier). Upgrade: returns the current tier plus pendingTier and the prorated charge (checkoutUrl, qrCode, pixCopyPaste, amount); when the prorated amount is under R$ 5,00 the upgrade is applied at once ({tier: <new>, pendingTier: null, links null, amount: 0}). Downgrade: scheduled for the end of the period, returns pendingTier and effectiveAt (ISO). Sending the current tier while a change is pending cancels it ({tier, pendingTier: null}); otherwise 409 platformPlan.alreadyOnTier. Requires a paid Asaas subscription, otherwise 409 PLATFORM_PLAN_NO_PAID_SUBSCRIPTION (e.g. BETA or admin-granted plans).",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tier\": \"PLATINUM\"\n}",
+              "raw": "{\n  \"tier\": \"DIAMOND\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -22923,10 +22923,10 @@
                     "change"
                   ]
                 },
-                "description": "Upgrade or downgrade to a new tier. tier: STARTER|PRO|PLATINUM|DIAMOND (BETA: 400). Upgrade: returns the current tier plus pendingTier and the prorated charge (checkoutUrl, qrCode, pixCopyPaste, amount); when the prorated amount is under R$ 5,00 the upgrade is applied at once ({tier: <new>, pendingTier: null, links null, amount: 0}). Downgrade: scheduled for the end of the period, returns pendingTier and effectiveAt (ISO). Sending the current tier while a change is pending cancels it ({tier, pendingTier: null}); otherwise 409 platformPlan.alreadyOnTier. Requires a paid Asaas subscription, otherwise 409 PLATFORM_PLAN_NO_PAID_SUBSCRIPTION (e.g. BETA or admin-granted plans).",
+                "description": "Upgrade or downgrade to a new tier. tier: STARTER|PRO|DIAMOND (BETA: 400; PLATINUM was merged into PRO: still accepted by the schema, refused with 400 platformPlan.invalidTier). Upgrade: returns the current tier plus pendingTier and the prorated charge (checkoutUrl, qrCode, pixCopyPaste, amount); when the prorated amount is under R$ 5,00 the upgrade is applied at once ({tier: <new>, pendingTier: null, links null, amount: 0}). Downgrade: scheduled for the end of the period, returns pendingTier and effectiveAt (ISO). Sending the current tier while a change is pending cancels it ({tier, pendingTier: null}); otherwise 409 platformPlan.alreadyOnTier. Requires a paid Asaas subscription, otherwise 409 PLATFORM_PLAN_NO_PAID_SUBSCRIPTION (e.g. BETA or admin-granted plans).",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"tier\": \"PLATINUM\"\n}",
+                  "raw": "{\n  \"tier\": \"DIAMOND\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -22944,7 +22944,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"tier\": \"PRO\",\n  \"pendingTier\": \"PLATINUM\",\n  \"checkoutUrl\": \"https://sandbox.asaas.com/i/xyz789\",\n  \"qrCode\": \"iVBORw0KGgoAAAANSUhEUgAA...\",\n  \"pixCopyPaste\": \"00020126580014br.gov.bcb.pix0136a1b2c3d4-e5f6-7890-abcd-ef1234567890520400005303986540512.505802BR5909TEUFIT6009SAO PAULO62070503***6304ABCD\",\n  \"amount\": 12.5\n}"
+              "body": "{\n  \"tier\": \"PRO\",\n  \"pendingTier\": \"DIAMOND\",\n  \"checkoutUrl\": \"https://sandbox.asaas.com/i/xyz789\",\n  \"qrCode\": \"iVBORw0KGgoAAAANSUhEUgAA...\",\n  \"pixCopyPaste\": \"00020126580014br.gov.bcb.pix0136a1b2c3d4-e5f6-7890-abcd-ef1234567890520400005303986540512.505802BR5909TEUFIT6009SAO PAULO62070503***6304ABCD\",\n  \"amount\": 12.5\n}"
             },
             {
               "name": "Change Plan Tier - 200 OK (downgrade)",
@@ -22973,7 +22973,7 @@
                     "change"
                   ]
                 },
-                "description": "Upgrade or downgrade to a new tier. tier: STARTER|PRO|PLATINUM|DIAMOND (BETA: 400). Upgrade: returns the current tier plus pendingTier and the prorated charge (checkoutUrl, qrCode, pixCopyPaste, amount); when the prorated amount is under R$ 5,00 the upgrade is applied at once ({tier: <new>, pendingTier: null, links null, amount: 0}). Downgrade: scheduled for the end of the period, returns pendingTier and effectiveAt (ISO). Sending the current tier while a change is pending cancels it ({tier, pendingTier: null}); otherwise 409 platformPlan.alreadyOnTier. Requires a paid Asaas subscription, otherwise 409 PLATFORM_PLAN_NO_PAID_SUBSCRIPTION (e.g. BETA or admin-granted plans).",
+                "description": "Upgrade or downgrade to a new tier. tier: STARTER|PRO|DIAMOND (BETA: 400; PLATINUM was merged into PRO: still accepted by the schema, refused with 400 platformPlan.invalidTier). Upgrade: returns the current tier plus pendingTier and the prorated charge (checkoutUrl, qrCode, pixCopyPaste, amount); when the prorated amount is under R$ 5,00 the upgrade is applied at once ({tier: <new>, pendingTier: null, links null, amount: 0}). Downgrade: scheduled for the end of the period, returns pendingTier and effectiveAt (ISO). Sending the current tier while a change is pending cancels it ({tier, pendingTier: null}); otherwise 409 platformPlan.alreadyOnTier. Requires a paid Asaas subscription, otherwise 409 PLATFORM_PLAN_NO_PAID_SUBSCRIPTION (e.g. BETA or admin-granted plans).",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"tier\": \"STARTER\"\n}",
@@ -23027,7 +23027,7 @@
                 }
               ]
             },
-            "description": "Previews POST /trainer/platform-plan/change for ?tier=STARTER|PRO|PLATINUM|DIAMOND without calling Asaas or writing anything. Answers {tier, kind: UPGRADE|DOWNGRADE, amount, effectiveAt}: for an upgrade, amount is exactly the prorated charge POST /change creates (0 when it is under R$ 5,00 and the upgrade applies at once) and effectiveAt is today (São Paulo, YYYY-MM-DD); for a downgrade, amount is null and effectiveAt is the renewal day (YYYY-MM-DD). Same refusals as POST /change (400 validation.failed for a missing or non-purchasable tier, 404 without a subscription, 409 for FREE/BETA/unpaid checkout/past due/cancelled/another change pending/period over/current tier). Asking for the current tier answers 409 platformPlan.alreadyOnTier even while a change is pending. Answers 404 resource.notFound while PLATFORM_BILLING_ENABLED is off."
+            "description": "Previews POST /trainer/platform-plan/change for ?tier=STARTER|PRO|DIAMOND (PLATINUM was merged into PRO: still accepted by the schema, refused with 400 platformPlan.invalidTier) without calling Asaas or writing anything. Answers {tier, kind: UPGRADE|DOWNGRADE, amount, effectiveAt}: for an upgrade, amount is exactly the prorated charge POST /change creates (0 when it is under R$ 5,00 and the upgrade applies at once) and effectiveAt is today (São Paulo, YYYY-MM-DD); for a downgrade, amount is null and effectiveAt is the renewal day (YYYY-MM-DD). Same refusals as POST /change (400 validation.failed for a missing or non-purchasable tier, 404 without a subscription, 409 for FREE/BETA/unpaid checkout/past due/cancelled/another change pending/period over/current tier). Asking for the current tier answers 409 platformPlan.alreadyOnTier even while a change is pending. Answers 404 resource.notFound while PLATFORM_BILLING_ENABLED is off."
           },
           "response": [
             {
@@ -23059,7 +23059,7 @@
                     }
                   ]
                 },
-                "description": "Previews POST /trainer/platform-plan/change for ?tier=STARTER|PRO|PLATINUM|DIAMOND without calling Asaas or writing anything. Answers {tier, kind: UPGRADE|DOWNGRADE, amount, effectiveAt}: for an upgrade, amount is exactly the prorated charge POST /change creates (0 when it is under R$ 5,00 and the upgrade applies at once) and effectiveAt is today (São Paulo, YYYY-MM-DD); for a downgrade, amount is null and effectiveAt is the renewal day (YYYY-MM-DD). Same refusals as POST /change (400 validation.failed for a missing or non-purchasable tier, 404 without a subscription, 409 for FREE/BETA/unpaid checkout/past due/cancelled/another change pending/period over/current tier). Asking for the current tier answers 409 platformPlan.alreadyOnTier even while a change is pending. Answers 404 resource.notFound while PLATFORM_BILLING_ENABLED is off."
+                "description": "Previews POST /trainer/platform-plan/change for ?tier=STARTER|PRO|DIAMOND (PLATINUM was merged into PRO: still accepted by the schema, refused with 400 platformPlan.invalidTier) without calling Asaas or writing anything. Answers {tier, kind: UPGRADE|DOWNGRADE, amount, effectiveAt}: for an upgrade, amount is exactly the prorated charge POST /change creates (0 when it is under R$ 5,00 and the upgrade applies at once) and effectiveAt is today (São Paulo, YYYY-MM-DD); for a downgrade, amount is null and effectiveAt is the renewal day (YYYY-MM-DD). Same refusals as POST /change (400 validation.failed for a missing or non-purchasable tier, 404 without a subscription, 409 for FREE/BETA/unpaid checkout/past due/cancelled/another change pending/period over/current tier). Asking for the current tier answers 409 platformPlan.alreadyOnTier even while a change is pending. Answers 404 resource.notFound while PLATFORM_BILLING_ENABLED is off."
               },
               "status": "OK",
               "code": 200,
@@ -23102,7 +23102,7 @@
                     }
                   ]
                 },
-                "description": "Previews POST /trainer/platform-plan/change for ?tier=STARTER|PRO|PLATINUM|DIAMOND without calling Asaas or writing anything. Answers {tier, kind: UPGRADE|DOWNGRADE, amount, effectiveAt}: for an upgrade, amount is exactly the prorated charge POST /change creates (0 when it is under R$ 5,00 and the upgrade applies at once) and effectiveAt is today (São Paulo, YYYY-MM-DD); for a downgrade, amount is null and effectiveAt is the renewal day (YYYY-MM-DD). Same refusals as POST /change (400 validation.failed for a missing or non-purchasable tier, 404 without a subscription, 409 for FREE/BETA/unpaid checkout/past due/cancelled/another change pending/period over/current tier). Asking for the current tier answers 409 platformPlan.alreadyOnTier even while a change is pending. Answers 404 resource.notFound while PLATFORM_BILLING_ENABLED is off."
+                "description": "Previews POST /trainer/platform-plan/change for ?tier=STARTER|PRO|DIAMOND (PLATINUM was merged into PRO: still accepted by the schema, refused with 400 platformPlan.invalidTier) without calling Asaas or writing anything. Answers {tier, kind: UPGRADE|DOWNGRADE, amount, effectiveAt}: for an upgrade, amount is exactly the prorated charge POST /change creates (0 when it is under R$ 5,00 and the upgrade applies at once) and effectiveAt is today (São Paulo, YYYY-MM-DD); for a downgrade, amount is null and effectiveAt is the renewal day (YYYY-MM-DD). Same refusals as POST /change (400 validation.failed for a missing or non-purchasable tier, 404 without a subscription, 409 for FREE/BETA/unpaid checkout/past due/cancelled/another change pending/period over/current tier). Asking for the current tier answers 409 platformPlan.alreadyOnTier even while a change is pending. Answers 404 resource.notFound while PLATFORM_BILLING_ENABLED is off."
               },
               "status": "OK",
               "code": 200,
@@ -23145,7 +23145,7 @@
                     }
                   ]
                 },
-                "description": "Previews POST /trainer/platform-plan/change for ?tier=STARTER|PRO|PLATINUM|DIAMOND without calling Asaas or writing anything. Answers {tier, kind: UPGRADE|DOWNGRADE, amount, effectiveAt}: for an upgrade, amount is exactly the prorated charge POST /change creates (0 when it is under R$ 5,00 and the upgrade applies at once) and effectiveAt is today (São Paulo, YYYY-MM-DD); for a downgrade, amount is null and effectiveAt is the renewal day (YYYY-MM-DD). Same refusals as POST /change (400 validation.failed for a missing or non-purchasable tier, 404 without a subscription, 409 for FREE/BETA/unpaid checkout/past due/cancelled/another change pending/period over/current tier). Asking for the current tier answers 409 platformPlan.alreadyOnTier even while a change is pending. Answers 404 resource.notFound while PLATFORM_BILLING_ENABLED is off."
+                "description": "Previews POST /trainer/platform-plan/change for ?tier=STARTER|PRO|DIAMOND (PLATINUM was merged into PRO: still accepted by the schema, refused with 400 platformPlan.invalidTier) without calling Asaas or writing anything. Answers {tier, kind: UPGRADE|DOWNGRADE, amount, effectiveAt}: for an upgrade, amount is exactly the prorated charge POST /change creates (0 when it is under R$ 5,00 and the upgrade applies at once) and effectiveAt is today (São Paulo, YYYY-MM-DD); for a downgrade, amount is null and effectiveAt is the renewal day (YYYY-MM-DD). Same refusals as POST /change (400 validation.failed for a missing or non-purchasable tier, 404 without a subscription, 409 for FREE/BETA/unpaid checkout/past due/cancelled/another change pending/period over/current tier). Asking for the current tier answers 409 platformPlan.alreadyOnTier even while a change is pending. Answers 404 resource.notFound while PLATFORM_BILLING_ENABLED is off."
               },
               "status": "Conflict",
               "code": 409,
@@ -23188,7 +23188,7 @@
                     }
                   ]
                 },
-                "description": "Previews POST /trainer/platform-plan/change for ?tier=STARTER|PRO|PLATINUM|DIAMOND without calling Asaas or writing anything. Answers {tier, kind: UPGRADE|DOWNGRADE, amount, effectiveAt}: for an upgrade, amount is exactly the prorated charge POST /change creates (0 when it is under R$ 5,00 and the upgrade applies at once) and effectiveAt is today (São Paulo, YYYY-MM-DD); for a downgrade, amount is null and effectiveAt is the renewal day (YYYY-MM-DD). Same refusals as POST /change (400 validation.failed for a missing or non-purchasable tier, 404 without a subscription, 409 for FREE/BETA/unpaid checkout/past due/cancelled/another change pending/period over/current tier). Asking for the current tier answers 409 platformPlan.alreadyOnTier even while a change is pending. Answers 404 resource.notFound while PLATFORM_BILLING_ENABLED is off."
+                "description": "Previews POST /trainer/platform-plan/change for ?tier=STARTER|PRO|DIAMOND (PLATINUM was merged into PRO: still accepted by the schema, refused with 400 platformPlan.invalidTier) without calling Asaas or writing anything. Answers {tier, kind: UPGRADE|DOWNGRADE, amount, effectiveAt}: for an upgrade, amount is exactly the prorated charge POST /change creates (0 when it is under R$ 5,00 and the upgrade applies at once) and effectiveAt is today (São Paulo, YYYY-MM-DD); for a downgrade, amount is null and effectiveAt is the renewal day (YYYY-MM-DD). Same refusals as POST /change (400 validation.failed for a missing or non-purchasable tier, 404 without a subscription, 409 for FREE/BETA/unpaid checkout/past due/cancelled/another change pending/period over/current tier). Asking for the current tier answers 409 platformPlan.alreadyOnTier even while a change is pending. Answers 404 resource.notFound while PLATFORM_BILLING_ENABLED is off."
               },
               "status": "Not Found",
               "code": 404,
@@ -23226,7 +23226,7 @@
                 "catalog"
               ]
             },
-            "description": "Purchasable plans with this trainer's prices (founder price applied when eligible), trialDays and limits per tier. Order: STARTER, PRO, PLATINUM, DIAMOND. null limit = unlimited. Answers 404 resource.notFound while PLATFORM_BILLING_ENABLED is off."
+            "description": "Purchasable plans with this trainer's prices (founder price applied when eligible), trialDays and limits per tier. Order: STARTER, PRO, DIAMOND (PLATINUM was merged into PRO and is no longer listed). null limit = unlimited. Answers 404 resource.notFound while PLATFORM_BILLING_ENABLED is off."
           },
           "response": [
             {
@@ -23251,7 +23251,7 @@
                     "catalog"
                   ]
                 },
-                "description": "Purchasable plans with this trainer's prices (founder price applied when eligible), trialDays and limits per tier. Order: STARTER, PRO, PLATINUM, DIAMOND. null limit = unlimited. Answers 404 resource.notFound while PLATFORM_BILLING_ENABLED is off."
+                "description": "Purchasable plans with this trainer's prices (founder price applied when eligible), trialDays and limits per tier. Order: STARTER, PRO, DIAMOND (PLATINUM was merged into PRO and is no longer listed). null limit = unlimited. Answers 404 resource.notFound while PLATFORM_BILLING_ENABLED is off."
               },
               "status": "OK",
               "code": 200,
@@ -23263,7 +23263,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"trialDays\": 14,\n  \"plans\": [\n    {\n      \"tier\": \"STARTER\",\n      \"founderApplied\": false,\n      \"monthly\": {\n        \"listAmount\": 19.9,\n        \"amount\": 19.9\n      },\n      \"yearly\": {\n        \"listAmount\": 199,\n        \"amount\": 199\n      },\n      \"limits\": {\n        \"studentCap\": 10,\n        \"aiActionsPerStudent\": 3,\n        \"aiActionsTrainerCap\": 20\n      }\n    },\n    {\n      \"tier\": \"PRO\",\n      \"founderApplied\": true,\n      \"monthly\": {\n        \"listAmount\": 49.9,\n        \"amount\": 29.9\n      },\n      \"yearly\": {\n        \"listAmount\": 499,\n        \"amount\": 299\n      },\n      \"limits\": {\n        \"studentCap\": 30,\n        \"aiActionsPerStudent\": 10,\n        \"aiActionsTrainerCap\": 300\n      }\n    },\n    {\n      \"tier\": \"DIAMOND\",\n      \"founderApplied\": true,\n      \"monthly\": {\n        \"listAmount\": 149.9,\n        \"amount\": 89.9\n      },\n      \"yearly\": {\n        \"listAmount\": 1499,\n        \"amount\": 899\n      },\n      \"limits\": {\n        \"studentCap\": null,\n        \"aiActionsPerStudent\": null,\n        \"aiActionsTrainerCap\": null\n      }\n    }\n  ]\n}"
+              "body": "{\n  \"trialDays\": 14,\n  \"plans\": [\n    {\n      \"tier\": \"STARTER\",\n      \"founderApplied\": false,\n      \"monthly\": {\n        \"listAmount\": 19.9,\n        \"amount\": 19.9\n      },\n      \"yearly\": {\n        \"listAmount\": 199,\n        \"amount\": 199\n      },\n      \"limits\": {\n        \"studentCap\": 10,\n        \"aiActionsPerStudent\": 3,\n        \"aiActionsTrainerCap\": 20\n      }\n    },\n    {\n      \"tier\": \"PRO\",\n      \"founderApplied\": true,\n      \"monthly\": {\n        \"listAmount\": 79.9,\n        \"amount\": 47.9\n      },\n      \"yearly\": {\n        \"listAmount\": 799,\n        \"amount\": 479\n      },\n      \"limits\": {\n        \"studentCap\": 50,\n        \"aiActionsPerStudent\": 5,\n        \"aiActionsTrainerCap\": null\n      }\n    },\n    {\n      \"tier\": \"DIAMOND\",\n      \"founderApplied\": true,\n      \"monthly\": {\n        \"listAmount\": 149.9,\n        \"amount\": 89.9\n      },\n      \"yearly\": {\n        \"listAmount\": 1499,\n        \"amount\": 899\n      },\n      \"limits\": {\n        \"studentCap\": null,\n        \"aiActionsPerStudent\": null,\n        \"aiActionsTrainerCap\": null\n      }\n    }\n  ]\n}"
             },
             {
               "name": "Get Plan Catalog - 404 Billing Off",
@@ -23287,7 +23287,7 @@
                     "catalog"
                   ]
                 },
-                "description": "Purchasable plans with this trainer's prices (founder price applied when eligible), trialDays and limits per tier. Order: STARTER, PRO, PLATINUM, DIAMOND. null limit = unlimited. Answers 404 resource.notFound while PLATFORM_BILLING_ENABLED is off."
+                "description": "Purchasable plans with this trainer's prices (founder price applied when eligible), trialDays and limits per tier. Order: STARTER, PRO, DIAMOND (PLATINUM was merged into PRO and is no longer listed). null limit = unlimited. Answers 404 resource.notFound while PLATFORM_BILLING_ENABLED is off."
               },
               "status": "Not Found",
               "code": 404,
@@ -23362,7 +23362,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"payments\": [\n    {\n      \"id\": \"7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d\",\n      \"description\": \"Teufit PRO — Mensal\",\n      \"amount\": 29.9,\n      \"billingType\": \"PIX\",\n      \"status\": \"CONFIRMED\",\n      \"dueDate\": \"2026-12-04\",\n      \"paidAt\": \"2026-12-04T13:21:00.000Z\",\n      \"invoiceUrl\": \"https://www.asaas.com/i/abc123example\"\n    }\n  ]\n}"
+              "body": "{\n  \"payments\": [\n    {\n      \"id\": \"7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d\",\n      \"description\": \"Teufit PRO — Mensal\",\n      \"amount\": 47.9,\n      \"billingType\": \"PIX\",\n      \"status\": \"CONFIRMED\",\n      \"dueDate\": \"2026-12-04\",\n      \"paidAt\": \"2026-12-04T13:21:00.000Z\",\n      \"invoiceUrl\": \"https://www.asaas.com/i/abc123example\"\n    }\n  ]\n}"
             },
             {
               "name": "List Platform Payments - 404 Billing Off",

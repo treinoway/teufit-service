@@ -30,7 +30,7 @@ import {
   seedTrainer,
 } from '../helpers/platform-billing-fixtures.js';
 
-const { PRO, PLATINUM } = PLATFORM_PLAN_TIERS;
+const { PRO, DIAMOND } = PLATFORM_PLAN_TIERS;
 const STARTER = 'STARTER';
 const { ACTIVE } = PLATFORM_SUBSCRIPTION_STATUSES;
 const { MONTHLY } = ASAAS_CYCLES;
@@ -43,8 +43,8 @@ const ASAAS_SUBSCRIPTION_ID = 'sub_change_1';
 const UPGRADE_PAYMENT_ID = 'pay_upgrade_1';
 const UPGRADE_PAYMENT_URL = 'https://sandbox.asaas.com/i/pay_upgrade_1';
 const RENEWAL_PAYMENT_ID = 'pay_renewal_1';
-const HALF_PRO_TO_PLATINUM = (LIST_PRICES.PLATINUM.monthly - LIST_PRICES.PRO.monthly) / 2;
-const HALF_FOUNDER_PRO_TO_PLATINUM = (FOUNDER_PRICES.PLATINUM.monthly - FOUNDER_PRICES.PRO.monthly) / 2;
+const HALF_PRO_TO_DIAMOND = (LIST_PRICES.DIAMOND.monthly - LIST_PRICES.PRO.monthly) / 2;
+const HALF_FOUNDER_PRO_TO_DIAMOND = (FOUNDER_PRICES.DIAMOND.monthly - FOUNDER_PRICES.PRO.monthly) / 2;
 const STUDENTS_OVER_PRO_CAP = 5;
 
 describe('changeTier with platform billing on', () => {
@@ -147,59 +147,59 @@ describe('changeTier with platform billing on', () => {
     vi.useRealTimers();
   });
 
-  describe('upgrade PRO to PLATINUM halfway through the period', () => {
+  describe('upgrade PRO to DIAMOND halfway through the period', () => {
     beforeEach(() => {
       seedPaidPlan(PRO, LIST_PRICES.PRO.monthly);
       seedStudents({ active: PLAN_LIMITS.PRO.studentCap, blocked: STUDENTS_OVER_PRO_CAP });
     });
 
     it('should answer the current tier, the pending tier and the prorated charge', async () => {
-      const result = await change(PLATINUM);
+      const result = await change(DIAMOND);
 
-      expect(result).toMatchObject({ tier: PRO, pendingTier: PLATINUM, checkoutUrl: UPGRADE_PAYMENT_URL });
-      expect(result.amount).toBeCloseTo(HALF_PRO_TO_PLATINUM, 2);
+      expect(result).toMatchObject({ tier: PRO, pendingTier: DIAMOND, checkoutUrl: UPGRADE_PAYMENT_URL });
+      expect(result.amount).toBeCloseTo(HALF_PRO_TO_DIAMOND, 2);
     });
 
     it('should carry the Pix fields of the contract in the answer', async () => {
-      const result = await change(PLATINUM);
+      const result = await change(DIAMOND);
 
       expect(result).toHaveProperty('qrCode');
       expect(result).toHaveProperty('pixCopyPaste');
     });
 
     it('should create one one-off charge at Asaas for the prorated difference', async () => {
-      await change(PLATINUM);
+      await change(DIAMOND);
 
       expect(asaasClient.createPayment).toHaveBeenCalledOnce();
       expect(asaasClient.createPayment).toHaveBeenCalledWith(
         httpClient,
         ASAAS_CONFIG,
-        expect.objectContaining({ customer: ASAAS_CUSTOMER_ID, value: expect.closeTo(HALF_PRO_TO_PLATINUM, 2) }),
+        expect.objectContaining({ customer: ASAAS_CUSTOMER_ID, value: expect.closeTo(HALF_PRO_TO_DIAMOND, 2) }),
       );
     });
 
     it('should keep the tier and store the pending tier until the charge is confirmed', async () => {
-      await change(PLATINUM);
+      await change(DIAMOND);
 
-      expect(storedSubscription()).toMatchObject({ tier: PRO, pendingTier: PLATINUM });
+      expect(storedSubscription()).toMatchObject({ tier: PRO, pendingTier: DIAMOND });
     });
 
     it('should keep the blocked students blocked until the charge is confirmed', async () => {
-      await change(PLATINUM);
+      await change(DIAMOND);
 
       expect(activeStudentIds(world, trainerId)).toHaveLength(PLAN_LIMITS.PRO.studentCap);
     });
 
     it('should flip the tier and clear the pending tier when the charge is confirmed', async () => {
-      await change(PLATINUM);
+      await change(DIAMOND);
 
       await confirmUpgradePayment();
 
-      expect(storedSubscription()).toMatchObject({ tier: PLATINUM, pendingTier: null, status: ACTIVE });
+      expect(storedSubscription()).toMatchObject({ tier: DIAMOND, pendingTier: null, status: ACTIVE });
     });
 
     it('should reactivate the blocked students when the charge is confirmed', async () => {
-      await change(PLATINUM);
+      await change(DIAMOND);
 
       await confirmUpgradePayment();
 
@@ -207,7 +207,7 @@ describe('changeTier with platform billing on', () => {
     });
 
     it('should not move the billing period when the one-off charge is confirmed', async () => {
-      await change(PLATINUM);
+      await change(DIAMOND);
 
       await confirmUpgradePayment();
 
@@ -215,12 +215,12 @@ describe('changeTier with platform billing on', () => {
     });
 
     it('should charge the new price on the following renewals', async () => {
-      await change(PLATINUM);
+      await change(DIAMOND);
 
       await confirmUpgradePayment();
 
-      expect(subscriptionValuesSentToAsaas().at(-1)).toBeCloseTo(LIST_PRICES.PLATINUM.monthly, 2);
-      expect(Number(storedSubscription().priceAmount)).toBeCloseTo(LIST_PRICES.PLATINUM.monthly, 2);
+      expect(subscriptionValuesSentToAsaas().at(-1)).toBeCloseTo(LIST_PRICES.DIAMOND.monthly, 2);
+      expect(Number(storedSubscription().priceAmount)).toBeCloseTo(LIST_PRICES.DIAMOND.monthly, 2);
     });
   });
 
@@ -230,38 +230,38 @@ describe('changeTier with platform billing on', () => {
     });
 
     it('should prorate the difference between the founder prices', async () => {
-      const result = await change(PLATINUM);
+      const result = await change(DIAMOND);
 
-      expect(result.amount).toBeCloseTo(HALF_FOUNDER_PRO_TO_PLATINUM, 2);
+      expect(result.amount).toBeCloseTo(HALF_FOUNDER_PRO_TO_DIAMOND, 2);
     });
 
     it('should keep the founder price of the new tier after the charge is confirmed', async () => {
-      await change(PLATINUM);
+      await change(DIAMOND);
 
       await confirmUpgradePayment();
 
-      expect(storedSubscription()).toMatchObject({ tier: PLATINUM, founderPricing: true });
-      expect(Number(storedSubscription().priceAmount)).toBeCloseTo(FOUNDER_PRICES.PLATINUM.monthly, 2);
+      expect(storedSubscription()).toMatchObject({ tier: DIAMOND, founderPricing: true });
+      expect(Number(storedSubscription().priceAmount)).toBeCloseTo(FOUNDER_PRICES.DIAMOND.monthly, 2);
     });
   });
 
-  describe('downgrade PLATINUM to PRO', () => {
+  describe('downgrade DIAMOND to PRO', () => {
     beforeEach(() => {
-      seedPaidPlan(PLATINUM, LIST_PRICES.PLATINUM.monthly);
+      seedPaidPlan(DIAMOND, LIST_PRICES.DIAMOND.monthly);
       seedStudents({ active: PLAN_LIMITS.PRO.studentCap + STUDENTS_OVER_PRO_CAP });
     });
 
     it('should answer the current tier, the pending tier and when it takes effect', async () => {
       const result = await change(PRO);
 
-      expect(result).toMatchObject({ tier: PLATINUM, pendingTier: PRO });
+      expect(result).toMatchObject({ tier: DIAMOND, pendingTier: PRO });
       expect(new Date(result.effectiveAt).getTime()).toBe(PERIOD_END.getTime());
     });
 
     it('should keep the tier and store the pending tier until the next renewal', async () => {
       await change(PRO);
 
-      expect(storedSubscription()).toMatchObject({ tier: PLATINUM, pendingTier: PRO });
+      expect(storedSubscription()).toMatchObject({ tier: DIAMOND, pendingTier: PRO });
     });
 
     it('should keep every student active until the next renewal', async () => {
@@ -285,7 +285,7 @@ describe('changeTier with platform billing on', () => {
     it('should apply the pending tier when the next renewal is confirmed', async () => {
       await change(PRO);
 
-      await confirmRenewal(PLATINUM);
+      await confirmRenewal(DIAMOND);
 
       expect(storedSubscription()).toMatchObject({ tier: PRO, pendingTier: null, status: ACTIVE });
       expect(Number(storedSubscription().priceAmount)).toBeCloseTo(LIST_PRICES.PRO.monthly, 2);
@@ -294,7 +294,7 @@ describe('changeTier with platform billing on', () => {
     it('should enforce the PRO cap on the most recently active students when the renewal is confirmed', async () => {
       await change(PRO);
 
-      await confirmRenewal(PLATINUM);
+      await confirmRenewal(DIAMOND);
 
       const expected = Array.from({ length: PLAN_LIMITS.PRO.studentCap }, (_, index) => `student-${String(index + 1).padStart(2, '0')}`);
       expect(activeStudentIds(world, trainerId)).toEqual(expected);

@@ -441,7 +441,7 @@ describe('changeTier — student reactivation on tier change', () => {
   });
 
   it('does not reactivate students on a downgrade', async () => {
-    getTrainerPlan.mockResolvedValue({ tier: PLATFORM_PLAN_TIERS.PLATINUM });
+    getTrainerPlan.mockResolvedValue({ tier: PLATFORM_PLAN_TIERS.DIAMOND });
 
     await changeTier(mockPrisma, mockAsaasConfig, mockHttpClient, TRAINER_ID, PLATFORM_PLAN_TIERS.PRO);
 

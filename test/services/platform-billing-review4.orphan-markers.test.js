@@ -26,7 +26,7 @@ import {
   seedTrainer,
 } from '../helpers/platform-billing-fixtures.js';
 
-const { PRO, PLATINUM, DIAMOND } = PLATFORM_PLAN_TIERS;
+const { PRO, DIAMOND } = PLATFORM_PLAN_TIERS;
 const { ACTIVE } = PLATFORM_SUBSCRIPTION_STATUSES;
 const { MONTHLY } = ASAAS_CYCLES;
 const { PAYMENT_CONFIRMED, PAYMENT_RECEIVED } = ASAAS_WEBHOOK_EVENTS;
@@ -81,7 +81,7 @@ describe('asaas-webhook-service: alert marker on every payment that needs a manu
     }));
   };
 
-  const seedPlanWithPendingUpgrade = () => seedPaidPlan({ pendingTier: PLATINUM, pendingUpgradePaymentId: UPGRADE_CHARGE_ID });
+  const seedPlanWithPendingUpgrade = () => seedPaidPlan({ pendingTier: DIAMOND, pendingUpgradePaymentId: UPGRADE_CHARGE_ID });
 
   const deliverWith = (prisma, event, payment) =>
     handleWebhookEvent(prisma, { event, payment }, logger, { config: ASAAS_CONFIG, httpClient });
@@ -102,7 +102,7 @@ describe('asaas-webhook-service: alert marker on every payment that needs a manu
     value: UPGRADE_CHARGE_VALUE,
     dueDate: DUE_DATE,
     billingType: ASAAS_BILLING_TYPES.PIX,
-    externalReference: `upgrade:${PLATINUM}:trainer:${trainerId}`,
+    externalReference: `upgrade:${DIAMOND}:trainer:${trainerId}`,
     ...overrides,
   });
 
@@ -213,7 +213,7 @@ describe('asaas-webhook-service: alert marker on every payment that needs a manu
   });
 
   describe('upgrade charge confirmed for a trainer who has no subscription row', () => {
-    const chargeOfUnknownTrainer = () => upgradeCharge({ externalReference: `upgrade:${PLATINUM}:trainer:${UNKNOWN_TRAINER_ID}` });
+    const chargeOfUnknownTrainer = () => upgradeCharge({ externalReference: `upgrade:${DIAMOND}:trainer:${UNKNOWN_TRAINER_ID}` });
 
     beforeEach(() => {
       seedPlanWithPendingUpgrade();
@@ -260,7 +260,7 @@ describe('asaas-webhook-service: alert marker on every payment that needs a manu
     it('should not upgrade the row (regression guard)', async () => {
       await deliverWith(world.prisma, PAYMENT_CONFIRMED, upgradeCharge({ customer: OTHER_CUSTOMER_ID }));
 
-      expect(storedSubscription()).toMatchObject({ tier: PRO, pendingTier: PLATINUM, pendingUpgradePaymentId: UPGRADE_CHARGE_ID });
+      expect(storedSubscription()).toMatchObject({ tier: PRO, pendingTier: DIAMOND, pendingUpgradePaymentId: UPGRADE_CHARGE_ID });
     });
   });
 
@@ -270,7 +270,7 @@ describe('asaas-webhook-service: alert marker on every payment that needs a manu
 
       await deliverWith(world.prisma, PAYMENT_CONFIRMED, upgradeCharge());
 
-      expect(storedSubscription()).toMatchObject({ tier: PLATINUM, pendingTier: null });
+      expect(storedSubscription()).toMatchObject({ tier: DIAMOND, pendingTier: null });
       expect(orphanPaymentEntries(logger)).toHaveLength(0);
     });
 

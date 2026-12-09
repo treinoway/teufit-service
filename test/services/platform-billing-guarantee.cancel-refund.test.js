@@ -273,7 +273,7 @@ describe('asaas-subscription-service: cancelAtPeriodEnd inside the 7-day guarant
 
   describe('a paid tier with an upgrade whose prorated charge is still unpaid', () => {
     beforeEach(() => {
-      seedPaidTrainer(world, paidPlanRow({ pendingTier: PLATFORM_PLAN_TIERS.PLATINUM, pendingUpgradePaymentId: PENDING_UPGRADE_PAYMENT_ID }));
+      seedPaidTrainer(world, paidPlanRow({ pendingTier: PLATFORM_PLAN_TIERS.DIAMOND, pendingUpgradePaymentId: PENDING_UPGRADE_PAYMENT_ID }));
     });
 
     it('should delete the unpaid upgrade charge at Asaas, as the refund webhook does', async () => {

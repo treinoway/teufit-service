@@ -643,7 +643,7 @@ describe('app-banner-service.listBannersForUser', () => {
 
     it('shows a tier-targeted banner to a trainer whose effective tier is listed', async () => {
       getTrainerPlan.mockResolvedValue({ tier: PLATFORM_PLAN_TIERS.PRO });
-      const banner = seedBanner(world, { planTiers: [PLATFORM_PLAN_TIERS.PRO, PLATFORM_PLAN_TIERS.PLATINUM] });
+      const banner = seedBanner(world, { planTiers: [PLATFORM_PLAN_TIERS.PRO, PLATFORM_PLAN_TIERS.DIAMOND] });
 
       expect(await visibleIds(trainer)).toEqual([banner.id]);
     });

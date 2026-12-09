@@ -55,7 +55,7 @@ import {
   seedPeriodAndUpgradeCharges,
 } from '../helpers/platform-billing-upgrade-refund-world.js';
 
-const { FREE, BETA, PRO, PLATINUM } = PLATFORM_PLAN_TIERS;
+const { FREE, BETA, PRO, DIAMOND } = PLATFORM_PLAN_TIERS;
 const { CONFIRMED, REFUNDED } = ASAAS_PAYMENT_STATUSES;
 const OTHER_ASAAS_SUBSCRIPTION_ID = 'sub_refund_service_other';
 const UNKNOWN_ASAAS_SUBSCRIPTION_ID = 'sub_refund_service_unknown';
@@ -340,11 +340,11 @@ describe('platform-refund-service', () => {
     });
 
     it('should answer false when no plan remembers the charge', async () => {
-      seedPaidTrainer(paidPlanRow({ tier: PLATINUM }));
+      seedPaidTrainer(paidPlanRow({ tier: DIAMOND }));
 
       await expect(undo()).resolves.toBe(false);
 
-      expect(storedSubscription().tier).toBe(PLATINUM);
+      expect(storedSubscription().tier).toBe(DIAMOND);
       expect(asaasClient.updateSubscription).not.toHaveBeenCalled();
     });
 
@@ -353,7 +353,7 @@ describe('platform-refund-service', () => {
 
       await expect(undo()).resolves.toBe(false);
 
-      expect(storedSubscription().tier).toBe(PLATINUM);
+      expect(storedSubscription().tier).toBe(DIAMOND);
       expect(asaasClient.updateSubscription).not.toHaveBeenCalled();
     });
   });

@@ -408,7 +408,7 @@ async function writeBetaGrant(tx, trainerId) {
   await lockSubscriptionRow(tx, trainerId);
   const subscription = await tx.platformSubscription.findUnique({ where: { trainerId } });
   if (!canReceiveBeta(subscription)) return false;
-  // why: with platform billing on the beta is closed to new entrants; new trainers get the trial instead.
+  // why: with platform billing on the beta is closed to new entrants; invited trainers stay on FREE like everyone else.
   if (await isBillingEnabledForTrainer(tx, trainerId)) return false;
 
   const grant = { tier: PLATFORM_PLAN_TIERS.BETA, status: PLATFORM_SUBSCRIPTION_STATUSES.ACTIVE };
@@ -528,6 +528,16 @@ function createAccountExistsError() {
   });
 }
 
+// Same grant as /become-trainer and redeemInvite (trainer profile on FREE, then the invite BETA) on the signup tx client, which alone sees the uncommitted user.
+async function grantInvitedTrainerProfile(tx, userId, afterCommitTasks) {
+  const preferences = await setActiveProfileToTrainer(userId, {
+    tx,
+    onCommit: (task) => afterCommitTasks.push(task),
+  });
+  await writeBetaGrant(tx, await findTrainerIdByUserId(tx, userId));
+  return preferences;
+}
+
 async function createTrainerAccountFromInvite(invite, passwordHash) {
   const normalizedEmail = normalizeEmail(invite.email);
   const afterCommitTasks = [];
@@ -546,12 +556,7 @@ async function createTrainerAccountFromInvite(invite, passwordHash) {
     });
     if (count === 0) throw await resolveLostClaimError(tx, invite.id);
 
-    // Same grant as /become-trainer and redeemInvite (BETA subscription included), on the tx client: the
-    // global client cannot see the uncommitted user.
-    const preferences = await setActiveProfileToTrainer(user.id, {
-      tx,
-      onCommit: (task) => afterCommitTasks.push(task),
-    });
+    const preferences = await grantInvitedTrainerProfile(tx, user.id, afterCommitTasks);
     // The signup code flow is superseded by the invite proof for this inbox.
     await tx.pendingSignup.deleteMany({ where: { email: normalizedEmail } });
     return { user, preferences };

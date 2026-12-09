@@ -39,7 +39,7 @@ import {
   upgradeChargeOf,
 } from '../helpers/platform-billing-upgrade-refund-world.js';
 
-const { PRO, PLATINUM } = PLATFORM_PLAN_TIERS;
+const { PRO, DIAMOND } = PLATFORM_PLAN_TIERS;
 const { PIX } = ASAAS_BILLING_TYPES;
 const { MONTHLY } = ASAAS_CYCLES;
 const { PENDING, CONFIRMED, REFUNDED, OVERDUE } = ASAAS_PAYMENT_STATUSES;
@@ -139,7 +139,7 @@ describe('platform-checkout-service tier changes: the renewals Asaas already gen
     insertCharge(subscriptionId, { asaasPaymentId: OVERDUE_PAYMENT_ID, tier, amount, status: OVERDUE });
     insertCharge(subscriptionId, {
       asaasPaymentId: OLDER_UPGRADE_CHARGE_ID,
-      tier: PLATINUM,
+      tier: DIAMOND,
       amount: OLDER_UPGRADE_CHARGE_AMOUNT,
       billingCycle: null,
       isUpgrade: true,
@@ -195,34 +195,34 @@ describe('platform-checkout-service tier changes: the renewals Asaas already gen
     vi.useRealTimers();
   });
 
-  describe('charged upgrade PRO -> PLATINUM (chargeClaimedUpgrade)', () => {
+  describe('charged upgrade PRO -> DIAMOND (chargeClaimedUpgrade)', () => {
     it('should reprice the Asaas subscription with the pending charges included', async () => {
       seedPlanWithRenewal(PRO);
 
-      await change(PLATINUM);
+      await change(DIAMOND);
 
       expect(subscriptionUpdates()).toEqual([
-        [httpClient, ASAAS_CONFIG, ASAAS_SUBSCRIPTION_ID, repriceWithPendingCharges(PLATINUM, LIST_PRICES.PLATINUM.monthly, trainerId)],
+        [httpClient, ASAAS_CONFIG, ASAAS_SUBSCRIPTION_ID, repriceWithPendingCharges(DIAMOND, LIST_PRICES.DIAMOND.monthly, trainerId)],
       ]);
     });
 
-    it('should store the PLATINUM list price and tier on the PENDING renewal', async () => {
+    it('should store the DIAMOND list price and tier on the PENDING renewal', async () => {
       seedPlanWithRenewal(PRO);
 
-      await change(PLATINUM);
+      await change(DIAMOND);
 
-      expect(storedPayment(RENEWAL_PAYMENT_ID).tier).toBe(PLATINUM);
-      expect(amountOf(storedPayment(RENEWAL_PAYMENT_ID))).toBe(LIST_PRICES.PLATINUM.monthly);
+      expect(storedPayment(RENEWAL_PAYMENT_ID).tier).toBe(DIAMOND);
+      expect(amountOf(storedPayment(RENEWAL_PAYMENT_ID))).toBe(LIST_PRICES.DIAMOND.monthly);
     });
 
     it('should store the new price and keep no tier on a PENDING charge that records none', async () => {
       seedPlanWithRenewal(PRO);
       seedUntieredPendingCharge(LIST_PRICES.PRO.monthly);
 
-      await change(PLATINUM);
+      await change(DIAMOND);
 
       const untiered = storedPayment(UNTIERED_PENDING_PAYMENT_ID);
-      expect(amountOf(untiered)).toBe(LIST_PRICES.PLATINUM.monthly);
+      expect(amountOf(untiered)).toBe(LIST_PRICES.DIAMOND.monthly);
       expect(untiered.tier).toBeNull();
     });
 
@@ -231,34 +231,34 @@ describe('platform-checkout-service tier changes: the renewals Asaas already gen
       seedChargesThatMustNotMove(PRO);
       const before = paymentsOtherThan([RENEWAL_PAYMENT_ID]);
 
-      await change(PLATINUM);
+      await change(DIAMOND);
 
       expect(paymentsOtherThan([RENEWAL_PAYMENT_ID])).toEqual(before);
     });
 
-    it('should store the founder price of PLATINUM on the PENDING renewal of a founder plan', async () => {
+    it('should store the founder price of DIAMOND on the PENDING renewal of a founder plan', async () => {
       seedPlanWithRenewal(PRO, { priceAmount: FOUNDER_PRICES.PRO.monthly, founderPricing: true });
 
-      await change(PLATINUM);
+      await change(DIAMOND);
 
-      expect(storedPayment(RENEWAL_PAYMENT_ID).tier).toBe(PLATINUM);
-      expect(amountOf(storedPayment(RENEWAL_PAYMENT_ID))).toBe(FOUNDER_PRICES.PLATINUM.monthly);
+      expect(storedPayment(RENEWAL_PAYMENT_ID).tier).toBe(DIAMOND);
+      expect(amountOf(storedPayment(RENEWAL_PAYMENT_ID))).toBe(FOUNDER_PRICES.DIAMOND.monthly);
     });
 
-    it('should still read PLATINUM at the PLATINUM price on the PENDING renewal once the upgrade charge is confirmed', async () => {
+    it('should still read DIAMOND at the DIAMOND price on the PENDING renewal once the upgrade charge is confirmed', async () => {
       seedPlanWithRenewal(PRO);
-      await change(PLATINUM);
+      await change(DIAMOND);
 
       await confirmUpgradeCharge();
 
-      expect(storedSubscription()).toMatchObject({ tier: PLATINUM, pendingTier: null });
-      expect(storedPayment(RENEWAL_PAYMENT_ID)).toMatchObject({ tier: PLATINUM, status: PENDING });
-      expect(amountOf(storedPayment(RENEWAL_PAYMENT_ID))).toBe(LIST_PRICES.PLATINUM.monthly);
+      expect(storedSubscription()).toMatchObject({ tier: DIAMOND, pendingTier: null });
+      expect(storedPayment(RENEWAL_PAYMENT_ID)).toMatchObject({ tier: DIAMOND, status: PENDING });
+      expect(amountOf(storedPayment(RENEWAL_PAYMENT_ID))).toBe(LIST_PRICES.DIAMOND.monthly);
     });
 
-    it('should email the PLATINUM price in the Pix due-soon reminder of the renewal after the upgrade is confirmed', async () => {
+    it('should email the DIAMOND price in the Pix due-soon reminder of the renewal after the upgrade is confirmed', async () => {
       seedPlanWithRenewal(PRO);
-      await change(PLATINUM);
+      await change(DIAMOND);
       await confirmUpgradeCharge();
       const emailHandler = createEmailHandlerWithPixReminders();
 
@@ -266,7 +266,7 @@ describe('platform-checkout-service tier changes: the renewals Asaas already gen
 
       expect(emailHandler[DUE_SOON_EMAIL]).toHaveBeenCalledOnce();
       expect(emailHandler[DUE_SOON_EMAIL]).toHaveBeenCalledWith(
-        expect.objectContaining({ amount: LIST_PRICES.PLATINUM.monthly, dueDate: RENEWAL_DAY }),
+        expect.objectContaining({ amount: LIST_PRICES.DIAMOND.monthly, dueDate: RENEWAL_DAY }),
       );
     });
   });
@@ -279,27 +279,27 @@ describe('platform-checkout-service tier changes: the renewals Asaas already gen
     it('should reprice the Asaas subscription with the pending charges included', async () => {
       seedPlanWithRenewal(PRO);
 
-      const result = await change(PLATINUM);
+      const result = await change(DIAMOND);
 
-      expect(result).toMatchObject({ tier: PLATINUM, pendingTier: null, amount: 0 });
+      expect(result).toMatchObject({ tier: DIAMOND, pendingTier: null, amount: 0 });
       expect(subscriptionUpdates()).toEqual([
-        [httpClient, ASAAS_CONFIG, ASAAS_SUBSCRIPTION_ID, repriceWithPendingCharges(PLATINUM, LIST_PRICES.PLATINUM.monthly, trainerId)],
+        [httpClient, ASAAS_CONFIG, ASAAS_SUBSCRIPTION_ID, repriceWithPendingCharges(DIAMOND, LIST_PRICES.DIAMOND.monthly, trainerId)],
       ]);
     });
 
-    it('should store the PLATINUM price and tier on the PENDING renewal', async () => {
+    it('should store the DIAMOND price and tier on the PENDING renewal', async () => {
       seedPlanWithRenewal(PRO);
 
-      await change(PLATINUM);
+      await change(DIAMOND);
 
-      expect(storedPayment(RENEWAL_PAYMENT_ID).tier).toBe(PLATINUM);
-      expect(amountOf(storedPayment(RENEWAL_PAYMENT_ID))).toBe(LIST_PRICES.PLATINUM.monthly);
+      expect(storedPayment(RENEWAL_PAYMENT_ID).tier).toBe(DIAMOND);
+      expect(amountOf(storedPayment(RENEWAL_PAYMENT_ID))).toBe(LIST_PRICES.DIAMOND.monthly);
     });
   });
 
-  describe('scheduled downgrade PLATINUM -> PRO (scheduleDowngrade)', () => {
+  describe('scheduled downgrade DIAMOND -> PRO (scheduleDowngrade)', () => {
     it('should reprice the Asaas subscription with the pending charges included', async () => {
-      seedPlanWithRenewal(PLATINUM);
+      seedPlanWithRenewal(DIAMOND);
 
       await change(PRO);
 
@@ -308,19 +308,19 @@ describe('platform-checkout-service tier changes: the renewals Asaas already gen
       ]);
     });
 
-    it('should store the PRO price and tier on the PENDING renewal while the plan stays PLATINUM until it renews', async () => {
-      seedPlanWithRenewal(PLATINUM);
+    it('should store the PRO price and tier on the PENDING renewal while the plan stays DIAMOND until it renews', async () => {
+      seedPlanWithRenewal(DIAMOND);
 
       await change(PRO);
 
-      expect(storedSubscription()).toMatchObject({ tier: PLATINUM, pendingTier: PRO });
+      expect(storedSubscription()).toMatchObject({ tier: DIAMOND, pendingTier: PRO });
       expect(storedPayment(RENEWAL_PAYMENT_ID).tier).toBe(PRO);
       expect(amountOf(storedPayment(RENEWAL_PAYMENT_ID))).toBe(LIST_PRICES.PRO.monthly);
     });
 
     it('should store the lower price and keep no tier on a PENDING charge that records none', async () => {
-      seedPlanWithRenewal(PLATINUM);
-      seedUntieredPendingCharge(LIST_PRICES.PLATINUM.monthly);
+      seedPlanWithRenewal(DIAMOND);
+      seedUntieredPendingCharge(LIST_PRICES.DIAMOND.monthly);
 
       await change(PRO);
 
@@ -330,8 +330,8 @@ describe('platform-checkout-service tier changes: the renewals Asaas already gen
     });
 
     it('should leave the paid, refunded and overdue charges, the upgrade charges and the charges of other subscriptions as they were', async () => {
-      seedPlanWithRenewal(PLATINUM);
-      seedChargesThatMustNotMove(PLATINUM);
+      seedPlanWithRenewal(DIAMOND);
+      seedChargesThatMustNotMove(DIAMOND);
       const before = paymentsOtherThan([RENEWAL_PAYMENT_ID]);
 
       await change(PRO);
@@ -340,7 +340,7 @@ describe('platform-checkout-service tier changes: the renewals Asaas already gen
     });
 
     it('should store the founder price of PRO on the PENDING renewal of a founder plan', async () => {
-      seedPlanWithRenewal(PLATINUM, { priceAmount: FOUNDER_PRICES.PLATINUM.monthly, founderPricing: true });
+      seedPlanWithRenewal(DIAMOND, { priceAmount: FOUNDER_PRICES.DIAMOND.monthly, founderPricing: true });
 
       await change(PRO);
 
@@ -349,7 +349,7 @@ describe('platform-checkout-service tier changes: the renewals Asaas already gen
     });
 
     it('should email the PRO price in the Pix due-soon reminder of the renewal', async () => {
-      seedPlanWithRenewal(PLATINUM);
+      seedPlanWithRenewal(DIAMOND);
       await change(PRO);
       const emailHandler = createEmailHandlerWithPixReminders();
 
@@ -361,47 +361,47 @@ describe('platform-checkout-service tier changes: the renewals Asaas already gen
       );
     });
 
-    it('should leave the PENDING renewal at the PLATINUM price and tier when Asaas refuses the reprice (regression guard)', async () => {
-      seedPlanWithRenewal(PLATINUM);
+    it('should leave the PENDING renewal at the DIAMOND price and tier when Asaas refuses the reprice (regression guard)', async () => {
+      seedPlanWithRenewal(DIAMOND);
       asaasClient.updateSubscription.mockRejectedValue(new Error('Asaas API returned 400'));
 
       await expect(change(PRO)).rejects.toThrow();
 
-      expect(storedPayment(RENEWAL_PAYMENT_ID).tier).toBe(PLATINUM);
-      expect(amountOf(storedPayment(RENEWAL_PAYMENT_ID))).toBe(LIST_PRICES.PLATINUM.monthly);
+      expect(storedPayment(RENEWAL_PAYMENT_ID).tier).toBe(DIAMOND);
+      expect(amountOf(storedPayment(RENEWAL_PAYMENT_ID))).toBe(LIST_PRICES.DIAMOND.monthly);
     });
   });
 
   describe('asking for the current tier cancels the pending change (cancelPendingChange)', () => {
     it('should reprice the Asaas subscription back to the current tier with the pending charges included', async () => {
-      seedPlanWithRenewal(PLATINUM, { pendingTier: PRO, renewalTier: PRO, renewalAmount: LIST_PRICES.PRO.monthly });
+      seedPlanWithRenewal(DIAMOND, { pendingTier: PRO, renewalTier: PRO, renewalAmount: LIST_PRICES.PRO.monthly });
 
-      await change(PLATINUM);
+      await change(DIAMOND);
 
       expect(subscriptionUpdates()).toEqual([
-        [httpClient, ASAAS_CONFIG, ASAAS_SUBSCRIPTION_ID, repriceWithPendingCharges(PLATINUM, LIST_PRICES.PLATINUM.monthly, trainerId)],
+        [httpClient, ASAAS_CONFIG, ASAAS_SUBSCRIPTION_ID, repriceWithPendingCharges(DIAMOND, LIST_PRICES.DIAMOND.monthly, trainerId)],
       ]);
     });
 
-    it('should put the PLATINUM price and tier back on the PENDING renewal when a downgrade is cancelled', async () => {
-      seedPlanWithRenewal(PLATINUM, { pendingTier: PRO, renewalTier: PRO, renewalAmount: LIST_PRICES.PRO.monthly });
+    it('should put the DIAMOND price and tier back on the PENDING renewal when a downgrade is cancelled', async () => {
+      seedPlanWithRenewal(DIAMOND, { pendingTier: PRO, renewalTier: PRO, renewalAmount: LIST_PRICES.PRO.monthly });
 
-      await change(PLATINUM);
+      await change(DIAMOND);
 
-      expect(storedPayment(RENEWAL_PAYMENT_ID).tier).toBe(PLATINUM);
-      expect(amountOf(storedPayment(RENEWAL_PAYMENT_ID))).toBe(LIST_PRICES.PLATINUM.monthly);
+      expect(storedPayment(RENEWAL_PAYMENT_ID).tier).toBe(DIAMOND);
+      expect(amountOf(storedPayment(RENEWAL_PAYMENT_ID))).toBe(LIST_PRICES.DIAMOND.monthly);
     });
 
     it('should put the PRO price and tier back on the PENDING renewal and leave the upgrade charge as it was when an upgrade is cancelled', async () => {
       seedPlanWithRenewal(PRO, {
-        pendingTier: PLATINUM,
+        pendingTier: DIAMOND,
         pendingUpgradePaymentId: UPGRADE_PAYMENT_ID,
-        renewalTier: PLATINUM,
-        renewalAmount: LIST_PRICES.PLATINUM.monthly,
+        renewalTier: DIAMOND,
+        renewalAmount: LIST_PRICES.DIAMOND.monthly,
       });
       insertCharge(subscriptionIdOf(trainerId), {
         asaasPaymentId: UPGRADE_PAYMENT_ID,
-        tier: PLATINUM,
+        tier: DIAMOND,
         amount: OLDER_UPGRADE_CHARGE_AMOUNT,
         billingCycle: null,
         isUpgrade: true,
@@ -417,12 +417,12 @@ describe('platform-checkout-service tier changes: the renewals Asaas already gen
 
     it('should send updatePendingPayments true on both reprices of an upgrade requested and then cancelled', async () => {
       seedPlanWithRenewal(PRO);
-      await change(PLATINUM);
+      await change(DIAMOND);
 
       await change(PRO);
 
       expect(subscriptionUpdates().map((call) => call[3])).toEqual([
-        repriceWithPendingCharges(PLATINUM, LIST_PRICES.PLATINUM.monthly, trainerId),
+        repriceWithPendingCharges(DIAMOND, LIST_PRICES.DIAMOND.monthly, trainerId),
         repriceWithPendingCharges(PRO, LIST_PRICES.PRO.monthly, trainerId),
       ]);
       expect(storedPayment(RENEWAL_PAYMENT_ID).tier).toBe(PRO);
@@ -430,10 +430,10 @@ describe('platform-checkout-service tier changes: the renewals Asaas already gen
     });
 
     it('should leave the PENDING renewal at the pending tier price when Asaas refuses the reprice (regression guard)', async () => {
-      seedPlanWithRenewal(PLATINUM, { pendingTier: PRO, renewalTier: PRO, renewalAmount: LIST_PRICES.PRO.monthly });
+      seedPlanWithRenewal(DIAMOND, { pendingTier: PRO, renewalTier: PRO, renewalAmount: LIST_PRICES.PRO.monthly });
       asaasClient.updateSubscription.mockRejectedValue(new Error('Asaas API returned 400'));
 
-      await expect(change(PLATINUM)).rejects.toThrow();
+      await expect(change(DIAMOND)).rejects.toThrow();
 
       expect(storedPayment(RENEWAL_PAYMENT_ID).tier).toBe(PRO);
       expect(amountOf(storedPayment(RENEWAL_PAYMENT_ID))).toBe(LIST_PRICES.PRO.monthly);
@@ -448,10 +448,10 @@ describe('platform-checkout-service tier changes: the renewals Asaas already gen
     it('should put the PRO price back at Asaas with the pending charges included', async () => {
       seedPlanWithRenewal(PRO);
 
-      await expect(change(PLATINUM)).rejects.toThrow();
+      await expect(change(DIAMOND)).rejects.toThrow();
 
       expect(subscriptionUpdates().map((call) => call[3])).toEqual([
-        repriceWithPendingCharges(PLATINUM, LIST_PRICES.PLATINUM.monthly, trainerId),
+        repriceWithPendingCharges(DIAMOND, LIST_PRICES.DIAMOND.monthly, trainerId),
         repriceWithPendingCharges(PRO, LIST_PRICES.PRO.monthly, trainerId),
       ]);
     });
@@ -459,23 +459,23 @@ describe('platform-checkout-service tier changes: the renewals Asaas already gen
     it('should leave the PENDING renewal at the PRO price and tier', async () => {
       seedPlanWithRenewal(PRO);
 
-      await expect(change(PLATINUM)).rejects.toThrow();
+      await expect(change(DIAMOND)).rejects.toThrow();
 
       expect(storedSubscription()).toMatchObject({ tier: PRO, pendingTier: null });
       expect(storedPayment(RENEWAL_PAYMENT_ID).tier).toBe(PRO);
       expect(amountOf(storedPayment(RENEWAL_PAYMENT_ID))).toBe(LIST_PRICES.PRO.monthly);
     });
 
-    it('should keep the PLATINUM price and tier on the PENDING renewal when Asaas refuses to put the PRO price back', async () => {
+    it('should keep the DIAMOND price and tier on the PENDING renewal when Asaas refuses to put the PRO price back', async () => {
       seedPlanWithRenewal(PRO);
       asaasClient.updateSubscription
         .mockResolvedValueOnce({ id: ASAAS_SUBSCRIPTION_ID })
         .mockRejectedValueOnce(new Error('Asaas API returned 400'));
 
-      await expect(change(PLATINUM)).rejects.toThrow();
+      await expect(change(DIAMOND)).rejects.toThrow();
 
-      expect(storedPayment(RENEWAL_PAYMENT_ID).tier).toBe(PLATINUM);
-      expect(amountOf(storedPayment(RENEWAL_PAYMENT_ID))).toBe(LIST_PRICES.PLATINUM.monthly);
+      expect(storedPayment(RENEWAL_PAYMENT_ID).tier).toBe(DIAMOND);
+      expect(amountOf(storedPayment(RENEWAL_PAYMENT_ID))).toBe(LIST_PRICES.DIAMOND.monthly);
     });
   });
 
@@ -484,7 +484,7 @@ describe('platform-checkout-service tier changes: the renewals Asaas already gen
       seedPlanWithRenewal(PRO);
       asaasClient.updateSubscription.mockRejectedValue(new Error('Asaas API returned 400'));
 
-      await expect(change(PLATINUM)).rejects.toThrow();
+      await expect(change(DIAMOND)).rejects.toThrow();
 
       expect(storedPayment(RENEWAL_PAYMENT_ID).tier).toBe(PRO);
       expect(amountOf(storedPayment(RENEWAL_PAYMENT_ID))).toBe(LIST_PRICES.PRO.monthly);

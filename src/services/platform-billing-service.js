@@ -12,7 +12,7 @@ import {
   PLATFORM_BILLING_EVENTS,
   PLATFORM_PLAN_TIERS,
   PLATFORM_SUBSCRIPTION_STATUSES,
-  PURCHASABLE_TIERS,
+  PAID_TIERS,
   TRIAL_NOTICE_DAYS,
 } from '../constants/platform-plan.js';
 import { addDays, billedSubscriptionsWhere, getBillingSettings, isBillingSwitchedOn } from '../helpers/platform-billing.js';
@@ -208,7 +208,7 @@ const BETA_WITH_PAID_PLAN_WAITING = Object.freeze({
   tier: PLATFORM_PLAN_TIERS.BETA,
   asaasSubscriptionId: { not: null },
   checkoutPendingSince: null,
-  pendingTier: { in: [...PURCHASABLE_TIERS] },
+  pendingTier: { in: [...PAID_TIERS] },
 });
 
 // Moves one BETA row to the tier it paid for, only while it still is as the job read it, then applies the student cap of that tier; answers whether it did.
@@ -315,7 +315,7 @@ async function endUnbilledPaidTiers(prisma, context) {
   const unbilled = await prisma.platformSubscription.findMany({
     where: {
       ...UNBILLED_PAID_TIER,
-      tier: { in: [...PURCHASABLE_TIERS] },
+      tier: { in: [...PAID_TIERS] },
       OR: [{ billingCycle: { not: null } }, { priceAmount: { not: null } }],
       ...context.billedOnly,
     },

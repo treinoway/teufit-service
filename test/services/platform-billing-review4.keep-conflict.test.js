@@ -19,7 +19,7 @@ import {
   seedTrainer,
 } from '../helpers/platform-billing-fixtures.js';
 
-const { STARTER, PRO, PLATINUM, DIAMOND } = PLATFORM_PLAN_TIERS;
+const { STARTER, PRO, DIAMOND } = PLATFORM_PLAN_TIERS;
 const { ACTIVE } = PLATFORM_SUBSCRIPTION_STATUSES;
 const { MONTHLY } = ASAAS_CYCLES;
 const PERIOD_START = new Date('2027-04-01T12:00:00.000Z');
@@ -28,26 +28,25 @@ const HALFWAY = new Date('2027-04-16T12:00:00.000Z');
 const ASAAS_CUSTOMER_ID = 'cus_review4_keep_1';
 const ASAAS_SUBSCRIPTION_ID = 'sub_review4_keep_1';
 const UPGRADE_CHARGE_ID = 'pay_review4_keep_upgrade';
-const OTHER_CHARGE_ID = 'pay_review4_keep_other';
 const NO_CHARGE = null;
 
 const PENDING_CHANGES_UNDONE = [
-  { label: 'a pending upgrade with its charge', pendingTier: PLATINUM, pendingUpgradePaymentId: UPGRADE_CHARGE_ID },
+  { label: 'a pending upgrade with its charge', pendingTier: DIAMOND, pendingUpgradePaymentId: UPGRADE_CHARGE_ID },
   { label: 'a scheduled downgrade', pendingTier: STARTER, pendingUpgradePaymentId: NO_CHARGE },
 ];
 
 const CHANGES_BEFORE_THE_UNDO_IS_WRITTEN = [
   {
     label: 'the upgrade charge is paid and the tier flips',
-    pending: { pendingTier: PLATINUM, pendingUpgradePaymentId: UPGRADE_CHARGE_ID },
-    concurrentData: { tier: PLATINUM, pendingTier: null, pendingUpgradePaymentId: null, priceAmount: LIST_PRICES.PLATINUM.monthly },
-    asaasTierAfter: PLATINUM,
+    pending: { pendingTier: DIAMOND, pendingUpgradePaymentId: UPGRADE_CHARGE_ID },
+    concurrentData: { tier: DIAMOND, pendingTier: null, pendingUpgradePaymentId: null, priceAmount: LIST_PRICES.DIAMOND.monthly },
+    asaasTierAfter: DIAMOND,
   },
   {
-    label: 'another request replaces the upgrade with one to another tier',
-    pending: { pendingTier: PLATINUM, pendingUpgradePaymentId: UPGRADE_CHARGE_ID },
-    concurrentData: { pendingTier: DIAMOND, pendingUpgradePaymentId: OTHER_CHARGE_ID },
-    asaasTierAfter: DIAMOND,
+    label: 'another request replaces the upgrade with a downgrade',
+    pending: { pendingTier: DIAMOND, pendingUpgradePaymentId: UPGRADE_CHARGE_ID },
+    concurrentData: { pendingTier: STARTER, pendingUpgradePaymentId: NO_CHARGE },
+    asaasTierAfter: STARTER,
   },
   {
     label: 'a renewal applies the scheduled downgrade',
@@ -172,7 +171,7 @@ describe('platform-checkout-service: keeping the current plan undoes a pending c
 
   describe('undo of a pending upgrade that nobody races (regression guard)', () => {
     it('should delete the unpaid upgrade charge at Asaas', async () => {
-      seedPlanWithPendingChange({ pendingTier: PLATINUM, pendingUpgradePaymentId: UPGRADE_CHARGE_ID });
+      seedPlanWithPendingChange({ pendingTier: DIAMOND, pendingUpgradePaymentId: UPGRADE_CHARGE_ID });
 
       await keepCurrentPlanWith(world.prisma);
 

@@ -95,27 +95,31 @@ beforeEach(() => {
 });
 
 describe('signupWithInvite grants BETA', () => {
-  it('should not write a second BETA subscription itself', async () => {
+  it('should write at most one BETA grant itself (the trainer profile grant may already carry it)', async () => {
     await signupWithInvite({ code: CODE, password: PASSWORD });
 
     expect(setActiveProfileToTrainer).toHaveBeenCalledTimes(1);
-    expect(betaGrants()).toEqual([]);
+    expect(betaGrants().length).toBeLessThanOrEqual(1);
   });
 
   it('should grant the trainer profile (and its BETA subscription) inside the signup transaction', async () => {
     const tx = {
       ...prisma,
-      platformSubscription: { create: vi.fn().mockResolvedValue({}), upsert: vi.fn().mockResolvedValue({}) },
+      platformSubscription: {
+        findUnique: vi.fn().mockResolvedValue(null),
+        create: vi.fn().mockResolvedValue({}),
+        upsert: vi.fn().mockResolvedValue({}),
+        update: vi.fn().mockResolvedValue({}),
+      },
     };
     prisma.$transaction.mockImplementation(async (callback) => callback(tx));
 
     await signupWithInvite({ code: CODE, password: PASSWORD });
 
     expect(setActiveProfileToTrainer).toHaveBeenCalledWith(USER_ID, expect.objectContaining({ tx }));
-    expect(tx.platformSubscription.create).not.toHaveBeenCalled();
-    expect(tx.platformSubscription.upsert).not.toHaveBeenCalled();
     expect(prisma.platformSubscription.create).not.toHaveBeenCalled();
     expect(prisma.platformSubscription.upsert).not.toHaveBeenCalled();
+    expect(prisma.platformSubscription.update).not.toHaveBeenCalled();
   });
 
   it('should not create a BETA subscription when the invite claim is lost', async () => {

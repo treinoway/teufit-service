@@ -33,7 +33,7 @@ vi.mock('../../src/billing/asaas-client.js', () => ({
 const hasDatabaseUrl = !!process.env.DATABASE_URL;
 const e2eDescribe = hasDatabaseUrl ? describe : describe.skip;
 
-const { FREE, PRO, PLATINUM, DIAMOND } = PLATFORM_PLAN_TIERS;
+const { FREE, PRO, DIAMOND } = PLATFORM_PLAN_TIERS;
 const UNKNOWN_TRAINER_ID = '00000000-0000-4000-8000-000000000000';
 const FORBIDDEN_STATUS = 403;
 const UNAUTHORIZED_STATUS = 401;
@@ -292,11 +292,23 @@ e2eDescribe('e2e: admin trainer plan management', () => {
       expect(row).toMatchObject({ tier: PRO, status: PLATFORM_SUBSCRIPTION_STATUSES.ACTIVE });
     });
 
+    it('accepts the retired PLATINUM tier and stores PRO instead', async () => {
+      const { accessToken: adminToken } = await createAdminWithToken(app);
+      const { trainerId } = await createTrainerWithToken(app);
+
+      const response = await patchPlan(adminToken, trainerId, { tier: PLATFORM_PLAN_TIERS.PLATINUM });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toMatchObject({ trainerId, previousTier: FREE, tier: PRO, changed: true, studentCap: PLAN_LIMITS.PRO.studentCap });
+      const row = await prisma.platformSubscription.findUnique({ where: { trainerId } });
+      expect(row).toMatchObject({ tier: PRO, status: PLATFORM_SUBSCRIPTION_STATUSES.ACTIVE });
+    });
+
     it('does not call Asaas when changing the plan', async () => {
       const { accessToken: adminToken } = await createAdminWithToken(app);
       const { trainerId } = await createTrainerWithToken(app);
 
-      await patchPlan(adminToken, trainerId, { tier: PLATINUM });
+      await patchPlan(adminToken, trainerId, { tier: DIAMOND });
 
       expectNoAsaasCalls();
     });

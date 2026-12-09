@@ -34,7 +34,7 @@ import {
   setBillingConfig,
 } from '../helpers/platform-billing-fixtures.js';
 
-const { FREE, PRO, PLATINUM, DIAMOND, BETA } = PLATFORM_PLAN_TIERS;
+const { FREE, PRO, DIAMOND, BETA } = PLATFORM_PLAN_TIERS;
 const STARTER = 'STARTER';
 const { ACTIVE, TRIALING } = PLATFORM_SUBSCRIPTION_STATUSES;
 const { PIX, CREDIT_CARD } = ASAAS_BILLING_TYPES;
@@ -299,7 +299,7 @@ describe('createCheckout with platform billing on', () => {
     it('should send the founder price as the value and never a discount object', async () => {
       seedPlan({ tier: BETA });
 
-      await checkout({ tier: PLATINUM });
+      await checkout({ tier: DIAMOND });
 
       expect(subscriptionPayload()).not.toHaveProperty('discount');
     });
@@ -416,13 +416,13 @@ describe('createCheckout with platform billing on', () => {
     });
 
     it('should answer 409 checkoutAlreadyActive', async () => {
-      await expect(checkout({ tier: PLATINUM })).rejects.toMatchObject(
+      await expect(checkout({ tier: DIAMOND })).rejects.toMatchObject(
         planError(PLATFORM_PLAN_ERRORS.CHECKOUT_ALREADY_ACTIVE),
       );
     });
 
     it('should not create a second Asaas subscription', async () => {
-      await checkout({ tier: PLATINUM }).catch(() => {});
+      await checkout({ tier: DIAMOND }).catch(() => {});
 
       expect(asaasClient.createSubscription).not.toHaveBeenCalled();
       expect(storedSubscription().asaasSubscriptionId).toBe(PAID_SUBSCRIPTION_ID);

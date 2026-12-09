@@ -28,7 +28,7 @@ import {
 } from '../helpers/platform-billing-fixtures.js';
 import { ADMIN_TRAINER_ROLES, PLAIN_TRAINER_ROLES, enableBillingForAdmins } from '../helpers/platform-billing-admins.js';
 
-const { FREE, PRO, PLATINUM, BETA } = PLATFORM_PLAN_TIERS;
+const { FREE, PRO, DIAMOND, BETA } = PLATFORM_PLAN_TIERS;
 const { MONTHLY, YEARLY } = ASAAS_CYCLES;
 const ADMIN_USER_ID = '7d0f2b1c-6f0e-4a55-9f0e-0c1d2e3f4a5b';
 const ADMIN_TRAINER_ID = '1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed';
@@ -46,7 +46,7 @@ const MODELS = ['user', 'trainer', 'platformSubscription', 'platformSubscription
 const BILLING_ONLY_ROUTES = [
   ['GET', '/trainer/platform-plan/catalog', undefined],
   ['GET', '/trainer/platform-plan/payments', undefined],
-  ['GET', `/trainer/platform-plan/change/preview?tier=${PLATINUM}`, undefined],
+  ['GET', `/trainer/platform-plan/change/preview?tier=${DIAMOND}`, undefined],
   ['PUT', '/trainer/platform-plan/active-students', { studentIds: [STUDENT_ID] }],
 ];
 const YEARLY_PRO_CHECKOUT = Object.freeze({
@@ -174,9 +174,9 @@ describe('platform plan routes with PLATFORM_BILLING_ENABLED=admins', () => {
       await prisma.platformSubscription.delete({ where: { trainerId: PLAIN_TRAINER_ID } });
       await seedPaidPro(PLAIN_TRAINER_ID);
 
-      await call('POST', '/trainer/platform-plan/change', { tier: PLATINUM }, plainToken);
+      await call('POST', '/trainer/platform-plan/change', { tier: DIAMOND }, plainToken);
 
-      expect(await storedSubscription(PLAIN_TRAINER_ID)).toMatchObject({ tier: PLATINUM, pendingTier: null });
+      expect(await storedSubscription(PLAIN_TRAINER_ID)).toMatchObject({ tier: DIAMOND, pendingTier: null });
     });
 
     it('should refuse to cancel an open checkout with 409 noPaidSubscription, as with billing off', async () => {
@@ -252,10 +252,10 @@ describe('platform plan routes with PLATFORM_BILLING_ENABLED=admins', () => {
     it('should schedule an upgrade as a pending tier with a prorated charge', async () => {
       await seedPaidPro(ADMIN_TRAINER_ID);
 
-      const res = await call('POST', '/trainer/platform-plan/change', { tier: PLATINUM }, adminToken);
+      const res = await call('POST', '/trainer/platform-plan/change', { tier: DIAMOND }, adminToken);
 
       expect(res.statusCode).toBe(200);
-      expect(res.json()).toMatchObject({ tier: PRO, pendingTier: PLATINUM });
+      expect(res.json()).toMatchObject({ tier: PRO, pendingTier: DIAMOND });
     });
 
     it('should drop an open checkout on cancel, as with billing on', async () => {
@@ -270,7 +270,7 @@ describe('platform plan routes with PLATFORM_BILLING_ENABLED=admins', () => {
     it('should answer the change preview', async () => {
       await seedPaidPro(ADMIN_TRAINER_ID);
 
-      const res = await call('GET', `/trainer/platform-plan/change/preview?tier=${PLATINUM}`, undefined, adminToken);
+      const res = await call('GET', `/trainer/platform-plan/change/preview?tier=${DIAMOND}`, undefined, adminToken);
 
       expect(res.statusCode).toBe(200);
     });

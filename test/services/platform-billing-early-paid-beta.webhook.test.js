@@ -55,7 +55,7 @@ import {
   seedStudentsByRecency,
 } from '../helpers/platform-billing-early-paid-beta.js';
 
-const { FREE, PRO, PLATINUM, DIAMOND, BETA } = PLATFORM_PLAN_TIERS;
+const { FREE, PRO, DIAMOND, BETA } = PLATFORM_PLAN_TIERS;
 const { ACTIVE, TRIALING } = PLATFORM_SUBSCRIPTION_STATUSES;
 const { MONTHLY, YEARLY } = ASAAS_CYCLES;
 const { PAYMENT_CONFIRMED, PAYMENT_RECEIVED, PAYMENT_CREATED } = ASAAS_WEBHOOK_EVENTS;
@@ -332,10 +332,10 @@ describe('first charge of a BETA checkout confirmed before the paid period start
       beforeEach(() => {
         seedPlan(
           betaRowWithOpenCheckout({
-            tier: PLATINUM,
+            tier: DIAMOND,
             checkoutPendingSince: null,
             pendingTier: PRO,
-            priceAmount: FOUNDER_PRICES.PLATINUM.monthly,
+            priceAmount: FOUNDER_PRICES.DIAMOND.monthly,
             currentPeriodEnd: new Date(`${PAID_EARLY_DAY}T00:00:00.000Z`),
           }),
         );
