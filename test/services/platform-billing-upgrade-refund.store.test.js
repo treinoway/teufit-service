@@ -39,14 +39,13 @@ import {
   upgradeChargeOf,
 } from '../helpers/platform-billing-upgrade-refund-world.js';
 
-const { STARTER, PRO, PLATINUM, DIAMOND } = PLATFORM_PLAN_TIERS;
+const { STARTER, PRO, DIAMOND } = PLATFORM_PLAN_TIERS;
 const { PAYMENT_CONFIRMED, PAYMENT_RECEIVED } = ASAAS_WEBHOOK_EVENTS;
 const CONFIRMING_EVENTS = [PAYMENT_CONFIRMED, PAYMENT_RECEIVED];
 const UPGRADE_PATHS = [
   [STARTER, PRO],
   [STARTER, DIAMOND],
-  [PRO, PLATINUM],
-  [PLATINUM, DIAMOND],
+  [PRO, DIAMOND],
 ];
 const ANOTHER_CHARGE_ID = 'pay_upgrade_refund_not_the_pending_one';
 const NEW_UPGRADE_CHARGE_ID = 'pay_upgrade_refund_created_now';
@@ -95,21 +94,21 @@ describe('asaas-webhook-service + platform-checkout-service: what an applied upg
     it('should store the tier the plan had before the upgrade', async () => {
       await deliver(event, upgradeChargeOf(trainerId));
 
-      expect(storedSubscription()).toMatchObject({ tier: PLATINUM, upgradedFromTier: PRO });
+      expect(storedSubscription()).toMatchObject({ tier: DIAMOND, upgradedFromTier: PRO });
     });
 
     it('should store the Asaas id of the charge that paid for the upgrade', async () => {
       await deliver(event, upgradeChargeOf(trainerId));
 
-      expect(storedSubscription()).toMatchObject({ tier: PLATINUM, upgradePaymentIds: [UPGRADE_PAYMENT_ID] });
+      expect(storedSubscription()).toMatchObject({ tier: DIAMOND, upgradePaymentIds: [UPGRADE_PAYMENT_ID] });
     });
 
     it('should still flip the tier, the price and clear the pending change (regression guard)', async () => {
       await deliver(event, upgradeChargeOf(trainerId));
 
       expect(storedSubscription()).toMatchObject({
-        tier: PLATINUM,
-        priceAmount: LIST_PRICES.PLATINUM.monthly,
+        tier: DIAMOND,
+        priceAmount: LIST_PRICES.DIAMOND.monthly,
         pendingTier: null,
         pendingUpgradePaymentId: null,
       });
@@ -130,6 +129,8 @@ describe('asaas-webhook-service + platform-checkout-service: what an applied upg
     it('should keep the tier and price before the first upgrade and add the newest charge', async () => {
       seedPlan(
         rowAfterPaidUpgrade({
+          from: STARTER,
+          to: PRO,
           paymentId: OLDER_UPGRADE_PAYMENT_ID,
           pendingTier: DIAMOND,
           pendingUpgradePaymentId: UPGRADE_PAYMENT_ID,
@@ -140,8 +141,8 @@ describe('asaas-webhook-service + platform-checkout-service: what an applied upg
 
       expect(storedSubscription()).toMatchObject({
         tier: DIAMOND,
-        upgradedFromTier: PRO,
-        upgradedFromPrice: LIST_PRICES.PRO.monthly,
+        upgradedFromTier: STARTER,
+        upgradedFromPrice: LIST_PRICES.STARTER.monthly,
         upgradePaymentIds: [OLDER_UPGRADE_PAYMENT_ID, UPGRADE_PAYMENT_ID],
       });
     });
@@ -153,15 +154,15 @@ describe('asaas-webhook-service + platform-checkout-service: what an applied upg
 
       await deliver(PAYMENT_CONFIRMED, upgradeChargeOf(trainerId, { id: ANOTHER_CHARGE_ID }));
 
-      expect(storedSubscription()).toMatchObject({ tier: PRO, pendingTier: PLATINUM, ...NO_UPGRADE_TO_UNDO });
+      expect(storedSubscription()).toMatchObject({ tier: PRO, pendingTier: DIAMOND, ...NO_UPGRADE_TO_UNDO });
     });
 
     it('should keep the upgrade already remembered when a later upgrade charge is refused', async () => {
-      seedPlan(rowAfterPaidUpgrade({ paymentId: OLDER_UPGRADE_PAYMENT_ID }));
+      seedPlan(rowAfterPaidUpgrade({ from: STARTER, to: PRO, paymentId: OLDER_UPGRADE_PAYMENT_ID }));
 
       await deliver(PAYMENT_CONFIRMED, upgradeChargeOf(trainerId, { tier: DIAMOND }));
 
-      expect(storedSubscription()).toMatchObject({ tier: PLATINUM, upgradedFromTier: PRO, upgradePaymentIds: [OLDER_UPGRADE_PAYMENT_ID] });
+      expect(storedSubscription()).toMatchObject({ tier: PRO, upgradedFromTier: STARTER, upgradePaymentIds: [OLDER_UPGRADE_PAYMENT_ID] });
     });
   });
 
@@ -173,9 +174,9 @@ describe('asaas-webhook-service + platform-checkout-service: what an applied upg
     it('should apply the upgrade at once with nothing to pay (setup check)', async () => {
       seedPlan(paidPlanRow(PRO));
 
-      const answer = await upgradeTo(PLATINUM);
+      const answer = await upgradeTo(DIAMOND);
 
-      expect(answer).toMatchObject({ tier: PLATINUM, pendingTier: null, amount: 0 });
+      expect(answer).toMatchObject({ tier: DIAMOND, pendingTier: null, amount: 0 });
       expect(answer.amount).toBeLessThan(ASAAS_MINIMUM_CHARGE);
       expect(asaasClient.createPayment).not.toHaveBeenCalled();
     });
@@ -183,20 +184,20 @@ describe('asaas-webhook-service + platform-checkout-service: what an applied upg
     it('should remember no upgrade to undo', async () => {
       seedPlan(paidPlanRow(PRO));
 
-      await upgradeTo(PLATINUM);
+      await upgradeTo(DIAMOND);
 
-      expect(storedSubscription()).toMatchObject({ tier: PLATINUM, ...NO_UPGRADE_TO_UNDO });
+      expect(storedSubscription()).toMatchObject({ tier: DIAMOND, ...NO_UPGRADE_TO_UNDO });
     });
 
     it('should keep an earlier paid upgrade of the same period and add no charge', async () => {
-      seedPlan(rowAfterPaidUpgrade({ paymentId: OLDER_UPGRADE_PAYMENT_ID }));
+      seedPlan(rowAfterPaidUpgrade({ from: STARTER, to: PRO, paymentId: OLDER_UPGRADE_PAYMENT_ID }));
 
       await upgradeTo(DIAMOND);
 
       expect(storedSubscription()).toMatchObject({
         tier: DIAMOND,
-        upgradedFromTier: PRO,
-        upgradedFromPrice: LIST_PRICES.PRO.monthly,
+        upgradedFromTier: STARTER,
+        upgradedFromPrice: LIST_PRICES.STARTER.monthly,
         upgradePaymentIds: [OLDER_UPGRADE_PAYMENT_ID],
       });
     });
@@ -206,11 +207,11 @@ describe('asaas-webhook-service + platform-checkout-service: what an applied upg
     it('should remember no upgrade to undo before the charge is paid', async () => {
       seedPlan(paidPlanRow(PRO));
 
-      await upgradeTo(PLATINUM);
+      await upgradeTo(DIAMOND);
 
       expect(storedSubscription()).toMatchObject({
         tier: PRO,
-        pendingTier: PLATINUM,
+        pendingTier: DIAMOND,
         pendingUpgradePaymentId: NEW_UPGRADE_CHARGE_ID,
         ...NO_UPGRADE_TO_UNDO,
       });
@@ -240,10 +241,10 @@ describe('asaas-webhook-service + platform-checkout-service: what an applied upg
           asaasSubscriptionId: ASAAS_SUBSCRIPTION_ID,
           checkoutPendingSince: null,
           tier: PRO,
-          pendingTier: PLATINUM,
+          pendingTier: DIAMOND,
           pendingUpgradePaymentId: UPGRADE_PAYMENT_ID,
         },
-        data: { tier: PLATINUM, pendingTier: null, pendingUpgradePaymentId: null, priceAmount: LIST_PRICES.PLATINUM.monthly },
+        data: { tier: DIAMOND, pendingTier: null, pendingUpgradePaymentId: null, priceAmount: LIST_PRICES.DIAMOND.monthly },
       });
       expect(prisma.platformSubscription.update).not.toHaveBeenCalled();
     });

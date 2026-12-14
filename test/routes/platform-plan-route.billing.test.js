@@ -36,7 +36,7 @@ import {
   setBillingConfig,
 } from '../helpers/platform-billing-fixtures.js';
 
-const { FREE, PRO, PLATINUM, DIAMOND, BETA } = PLATFORM_PLAN_TIERS;
+const { FREE, PRO, DIAMOND, BETA } = PLATFORM_PLAN_TIERS;
 const STARTER = 'STARTER';
 const { ACTIVE, TRIALING } = PLATFORM_SUBSCRIPTION_STATUSES;
 const { MONTHLY, YEARLY } = ASAAS_CYCLES;
@@ -174,10 +174,10 @@ describe('platform plan routes with platform billing', () => {
 
     it('should return the cycle, the price and the founder state of a paying founder', async () => {
       await seedSubscription({
-        tier: PLATINUM,
+        tier: DIAMOND,
         asaasSubscriptionId: ASAAS_SUBSCRIPTION_ID,
         billingCycle: YEARLY,
-        priceAmount: FOUNDER_PRICES.PLATINUM.yearly,
+        priceAmount: FOUNDER_PRICES.DIAMOND.yearly,
         founderPricing: true,
         pendingTier: PRO,
       });
@@ -186,7 +186,7 @@ describe('platform plan routes with platform billing', () => {
 
       expect(res.json()).toMatchObject({
         billingCycle: YEARLY,
-        priceAmount: FOUNDER_PRICES.PLATINUM.yearly,
+        priceAmount: FOUNDER_PRICES.DIAMOND.yearly,
         pendingTier: PRO,
         founder: { active: true, eligible: true },
       });
@@ -219,14 +219,14 @@ describe('platform plan routes with platform billing', () => {
   });
 
   describe('GET /trainer/platform-plan/catalog', () => {
-    it('should return the trial length and the four paid plans in order', async () => {
+    it('should return the trial length and the three paid plans in order', async () => {
       await seedSubscription({ tier: FREE });
 
       const res = await call('GET', '/trainer/platform-plan/catalog');
 
       expect(res.statusCode).toBe(200);
       expect(res.json().trialDays).toBe(TRIAL_DAYS);
-      expect(res.json().plans.map((plan) => plan.tier)).toEqual([STARTER, PRO, PLATINUM, DIAMOND]);
+      expect(res.json().plans.map((plan) => plan.tier)).toEqual([STARTER, PRO, DIAMOND]);
     });
 
     it('should return list prices and limits for a trainer without the founder offer', async () => {
@@ -414,7 +414,7 @@ describe('platform plan routes with platform billing', () => {
         data: { tier: PRO, asaasCustomerId: ASAAS_CUSTOMER_ID, asaasSubscriptionId: 'sub_route_paid', cpfCnpj: VALID_CPF },
       });
 
-      const res = await call('POST', '/trainer/platform-plan/checkout', { tier: PLATINUM, billingType: ASAAS_BILLING_TYPES.PIX });
+      const res = await call('POST', '/trainer/platform-plan/checkout', { tier: DIAMOND, billingType: ASAAS_BILLING_TYPES.PIX });
 
       expect(res.statusCode).toBe(409);
       expect(res.json()).toMatchObject({ messageCode: 'platformPlan.checkoutAlreadyActive' });
@@ -438,20 +438,20 @@ describe('platform plan routes with platform billing', () => {
     it('should answer the pending tier and the prorated charge for an upgrade', async () => {
       await seedPaid(PRO);
 
-      const res = await call('POST', '/trainer/platform-plan/change', { tier: PLATINUM });
+      const res = await call('POST', '/trainer/platform-plan/change', { tier: DIAMOND });
 
       expect(res.statusCode).toBe(200);
-      expect(res.json()).toMatchObject({ tier: PRO, pendingTier: PLATINUM, checkoutUrl: FIRST_PAYMENT_URL });
-      expect(res.json().amount).toBeCloseTo((LIST_PRICES.PLATINUM.monthly - LIST_PRICES.PRO.monthly) / 2, 1);
+      expect(res.json()).toMatchObject({ tier: PRO, pendingTier: DIAMOND, checkoutUrl: FIRST_PAYMENT_URL });
+      expect(res.json().amount).toBeCloseTo((LIST_PRICES.DIAMOND.monthly - LIST_PRICES.PRO.monthly) / 2, 1);
     });
 
     it('should answer the pending tier and its effective date for a downgrade', async () => {
-      await seedPaid(PLATINUM);
+      await seedPaid(DIAMOND);
 
       const res = await call('POST', '/trainer/platform-plan/change', { tier: PRO });
 
       expect(res.statusCode).toBe(200);
-      expect(res.json()).toMatchObject({ tier: PLATINUM, pendingTier: PRO, effectiveAt: expect.any(String) });
+      expect(res.json()).toMatchObject({ tier: DIAMOND, pendingTier: PRO, effectiveAt: expect.any(String) });
     });
   });
 

@@ -41,7 +41,7 @@ import {
 
 const { ASAAS_BILLING_TYPES, ASAAS_CYCLES, ASAAS_PAYMENT_STATUSES, ASAAS_WEBHOOK_EVENTS, PLAN_LIMITS, PLATFORM_PLAN_TIERS } =
   platformPlanConstants;
-const { FREE, STARTER, PRO, PLATINUM, DIAMOND } = PLATFORM_PLAN_TIERS;
+const { FREE, STARTER, PRO, DIAMOND } = PLATFORM_PLAN_TIERS;
 const { YEARLY } = ASAAS_CYCLES;
 const { REFUNDED } = ASAAS_PAYMENT_STATUSES;
 const { PAYMENT_CONFIRMED, PAYMENT_REFUNDED, PAYMENT_CHARGEBACK_REQUESTED } = ASAAS_WEBHOOK_EVENTS;
@@ -58,11 +58,16 @@ function upgradeMemory(fromTier, fromPrice, paymentIds) {
   return { upgradedFromTier: fromTier, upgradedFromPrice: fromPrice, upgradePaymentIds: paymentIds };
 }
 
-// The two charges of the period's paid upgrades (PRO -> PLATINUM, then PLATINUM -> DIAMOND), in the order they were paid.
+// The two charges of the period's paid upgrades (STARTER -> PRO, then PRO -> DIAMOND), in the order they were paid.
 const BOTH_UPGRADE_CHARGES = [
-  ['the first upgrade (PRO -> PLATINUM)', FIRST_UPGRADE_ID, PLATINUM],
-  ['the second upgrade (PLATINUM -> DIAMOND)', SECOND_UPGRADE_ID, DIAMOND],
+  ['the first upgrade (STARTER -> PRO)', FIRST_UPGRADE_ID, PRO],
+  ['the second upgrade (PRO -> DIAMOND)', SECOND_UPGRADE_ID, DIAMOND],
 ];
+
+// Row after the first paid upgrade of a period that climbs the whole ladder: STARTER, then PRO, then DIAMOND.
+function paidUpgradeFromStarter(overrides = {}) {
+  return rowAfterPaidUpgrade({ from: STARTER, to: PRO, ...overrides });
+}
 
 describe('platform billing: the upgrade memory survives later changes of the period (upgrade refund, review M2)', () => {
   let world;
@@ -77,7 +82,7 @@ describe('platform billing: the upgrade memory survives later changes of the per
   };
 
   const seedTwiceUpgradedPlan = (overrides = {}) => {
-    seedPlan(rowAfterPaidUpgrade({ from: PRO, to: DIAMOND, paymentIds: [FIRST_UPGRADE_ID, SECOND_UPGRADE_ID], ...overrides }));
+    seedPlan(rowAfterPaidUpgrade({ from: STARTER, to: DIAMOND, paymentIds: [FIRST_UPGRADE_ID, SECOND_UPGRADE_ID], ...overrides }));
     seedConfirmedCharge(world, trainerId, { asaasPaymentId: FIRST_UPGRADE_ID, amount: UPGRADE_CHARGE_AMOUNT, dueDate: UPGRADED_AT });
     seedConfirmedCharge(world, trainerId, { asaasPaymentId: SECOND_UPGRADE_ID, amount: UPGRADE_CHARGE_AMOUNT, dueDate: UPGRADED_AT });
   };
@@ -126,71 +131,71 @@ describe('platform billing: the upgrade memory survives later changes of the per
     it('should store the price the row had before the upgrade, as stored, not recomputed', async () => {
       seedPlan(rowAwaitingUpgradeCharge({ priceAmount: GRANDFATHERED_PRO_PRICE }));
 
-      await confirmUpgradeCharge(FIRST_UPGRADE_ID, PLATINUM);
+      await confirmUpgradeCharge(FIRST_UPGRADE_ID, DIAMOND);
 
-      expect(storedSubscription()).toMatchObject({ tier: PLATINUM, ...upgradeMemory(PRO, GRANDFATHERED_PRO_PRICE, [FIRST_UPGRADE_ID]) });
+      expect(storedSubscription()).toMatchObject({ tier: DIAMOND, ...upgradeMemory(PRO, GRANDFATHERED_PRO_PRICE, [FIRST_UPGRADE_ID]) });
     });
 
     it('should append the second paid upgrade of the period without touching the from-tier or from-price', async () => {
-      seedPlan(rowAfterPaidUpgrade({ pendingTier: DIAMOND, pendingUpgradePaymentId: SECOND_UPGRADE_ID }));
+      seedPlan(paidUpgradeFromStarter({ pendingTier: DIAMOND, pendingUpgradePaymentId: SECOND_UPGRADE_ID }));
 
       await confirmUpgradeCharge(SECOND_UPGRADE_ID, DIAMOND);
 
       expect(storedSubscription()).toMatchObject({
         tier: DIAMOND,
-        ...upgradeMemory(PRO, LIST_PRICES.PRO.monthly, [FIRST_UPGRADE_ID, SECOND_UPGRADE_ID]),
+        ...upgradeMemory(STARTER, LIST_PRICES.STARTER.monthly, [FIRST_UPGRADE_ID, SECOND_UPGRADE_ID]),
       });
     });
   });
 
   describe('changes of the period that keep the memory', () => {
     it('should keep it when a later upgrade is claimed and its charge created', async () => {
-      seedPlan(rowAfterPaidUpgrade());
+      seedPlan(paidUpgradeFromStarter());
 
       await changeTo(DIAMOND);
 
       expect(storedSubscription()).toMatchObject({
-        tier: PLATINUM,
+        tier: PRO,
         pendingTier: DIAMOND,
         pendingUpgradePaymentId: UNPAID_UPGRADE_CHARGE_ID,
-        ...upgradeMemory(PRO, LIST_PRICES.PRO.monthly, [FIRST_UPGRADE_ID]),
+        ...upgradeMemory(STARTER, LIST_PRICES.STARTER.monthly, [FIRST_UPGRADE_ID]),
       });
     });
 
     it('should keep it when a downgrade is scheduled', async () => {
-      seedPlan(rowAfterPaidUpgrade({ to: DIAMOND }));
+      seedPlan(paidUpgradeFromStarter({ to: DIAMOND }));
 
-      await changeTo(PLATINUM);
+      await changeTo(PRO);
 
       expect(storedSubscription()).toMatchObject({
         tier: DIAMOND,
-        pendingTier: PLATINUM,
-        ...upgradeMemory(PRO, LIST_PRICES.PRO.monthly, [FIRST_UPGRADE_ID]),
+        pendingTier: PRO,
+        ...upgradeMemory(STARTER, LIST_PRICES.STARTER.monthly, [FIRST_UPGRADE_ID]),
       });
     });
 
     it('should keep it when a scheduled downgrade is undone', async () => {
-      seedPlan(rowAfterPaidUpgrade({ to: DIAMOND, pendingTier: PLATINUM }));
+      seedPlan(paidUpgradeFromStarter({ to: DIAMOND, pendingTier: PRO }));
 
       await changeTo(DIAMOND);
 
       expect(storedSubscription()).toMatchObject({
         tier: DIAMOND,
         pendingTier: null,
-        ...upgradeMemory(PRO, LIST_PRICES.PRO.monthly, [FIRST_UPGRADE_ID]),
+        ...upgradeMemory(STARTER, LIST_PRICES.STARTER.monthly, [FIRST_UPGRADE_ID]),
       });
     });
 
     it('should keep it when a pending upgrade with an unpaid charge is undone', async () => {
-      seedPlan(rowAfterPaidUpgrade({ pendingTier: DIAMOND, pendingUpgradePaymentId: UNPAID_UPGRADE_CHARGE_ID }));
+      seedPlan(paidUpgradeFromStarter({ pendingTier: DIAMOND, pendingUpgradePaymentId: UNPAID_UPGRADE_CHARGE_ID }));
 
-      await changeTo(PLATINUM);
+      await changeTo(PRO);
 
       expect(storedSubscription()).toMatchObject({
-        tier: PLATINUM,
+        tier: PRO,
         pendingTier: null,
         pendingUpgradePaymentId: null,
-        ...upgradeMemory(PRO, LIST_PRICES.PRO.monthly, [FIRST_UPGRADE_ID]),
+        ...upgradeMemory(STARTER, LIST_PRICES.STARTER.monthly, [FIRST_UPGRADE_ID]),
       });
     });
   });
@@ -212,13 +217,13 @@ describe('platform billing: the upgrade memory survives later changes of the per
       it('should put the plan back on the tier the period started on, at the stored price', async () => {
         await revokeUpgradeCharge(event, paymentId, paidTier);
 
-        expect(storedSubscription()).toMatchObject({ tier: PRO, priceAmount: LIST_PRICES.PRO.monthly });
+        expect(storedSubscription()).toMatchObject({ tier: STARTER, priceAmount: LIST_PRICES.STARTER.monthly });
       });
 
       it('should clear the whole memory', async () => {
         await revokeUpgradeCharge(event, paymentId, paidTier);
 
-        expect(storedSubscription()).toMatchObject({ tier: PRO, ...NO_UPGRADE_TO_UNDO });
+        expect(storedSubscription()).toMatchObject({ tier: STARTER, ...NO_UPGRADE_TO_UNDO });
       });
 
       it('should reprice the Asaas subscription to that price and tier reference, pending charges included', async () => {
@@ -229,40 +234,40 @@ describe('platform billing: the upgrade memory survives later changes of the per
           httpClient,
           ASAAS_CONFIG,
           ASAAS_SUBSCRIPTION_ID,
-          { value: LIST_PRICES.PRO.monthly, externalReference: subscriptionReference(PRO, trainerId), updatePendingPayments: true },
+          { value: LIST_PRICES.STARTER.monthly, externalReference: subscriptionReference(STARTER, trainerId), updatePendingPayments: true },
         ]);
       });
 
       it('should neither go to FREE nor delete the Asaas subscription', async () => {
         await revokeUpgradeCharge(event, paymentId, paidTier);
 
-        expect(storedSubscription()).toMatchObject({ tier: PRO, asaasSubscriptionId: ASAAS_SUBSCRIPTION_ID });
+        expect(storedSubscription()).toMatchObject({ tier: STARTER, asaasSubscriptionId: ASAAS_SUBSCRIPTION_ID });
         expect(storedSubscription().tier).not.toBe(FREE);
         expect(asaasClient.deleteSubscription).not.toHaveBeenCalled();
       });
     });
 
     it('should drop a scheduled downgrade', async () => {
-      seedTwiceUpgradedPlan({ pendingTier: PLATINUM });
+      seedTwiceUpgradedPlan({ pendingTier: PRO });
 
       await revokeUpgradeCharge(event, SECOND_UPGRADE_ID, DIAMOND);
 
-      expect(storedSubscription()).toMatchObject({ tier: PRO, pendingTier: null, pendingUpgradePaymentId: null });
+      expect(storedSubscription()).toMatchObject({ tier: STARTER, pendingTier: null, pendingUpgradePaymentId: null });
     });
 
     describe('while a later upgrade waits for its unpaid charge', () => {
       beforeEach(() => {
-        seedPlan(rowAfterPaidUpgrade({ pendingTier: DIAMOND, pendingUpgradePaymentId: UNPAID_UPGRADE_CHARGE_ID }));
+        seedPlan(paidUpgradeFromStarter({ pendingTier: DIAMOND, pendingUpgradePaymentId: UNPAID_UPGRADE_CHARGE_ID }));
       });
 
       it('should drop the pending upgrade', async () => {
-        await revokeUpgradeCharge(event, FIRST_UPGRADE_ID, PLATINUM);
+        await revokeUpgradeCharge(event, FIRST_UPGRADE_ID, PRO);
 
-        expect(storedSubscription()).toMatchObject({ tier: PRO, pendingTier: null, pendingUpgradePaymentId: null, ...NO_UPGRADE_TO_UNDO });
+        expect(storedSubscription()).toMatchObject({ tier: STARTER, pendingTier: null, pendingUpgradePaymentId: null, ...NO_UPGRADE_TO_UNDO });
       });
 
       it('should delete the unpaid upgrade charge at Asaas', async () => {
-        await revokeUpgradeCharge(event, FIRST_UPGRADE_ID, PLATINUM);
+        await revokeUpgradeCharge(event, FIRST_UPGRADE_ID, PRO);
 
         expect(asaasClient.deletePayment).toHaveBeenCalledWith(httpClient, ASAAS_CONFIG, UNPAID_UPGRADE_CHARGE_ID);
       });
@@ -286,15 +291,15 @@ describe('platform billing: the upgrade memory survives later changes of the per
     });
 
     it.each([
-      ['the first charge, then the second', [FIRST_UPGRADE_ID, PLATINUM], [SECOND_UPGRADE_ID, DIAMOND]],
-      ['the second charge, then the first', [SECOND_UPGRADE_ID, DIAMOND], [FIRST_UPGRADE_ID, PLATINUM]],
+      ['the first charge, then the second', [FIRST_UPGRADE_ID, PRO], [SECOND_UPGRADE_ID, DIAMOND]],
+      ['the second charge, then the first', [SECOND_UPGRADE_ID, DIAMOND], [FIRST_UPGRADE_ID, PRO]],
     ])('should change nothing after %s', async (_label, [firstId, firstTier], [secondId, secondTier]) => {
       await revokeUpgradeCharge(PAYMENT_CHARGEBACK_REQUESTED, firstId, firstTier);
       const afterFirst = storedSubscription();
 
       await expect(revokeUpgradeCharge(PAYMENT_REFUNDED, secondId, secondTier)).resolves.toBe(true);
 
-      expect(afterFirst).toMatchObject({ tier: PRO, ...NO_UPGRADE_TO_UNDO });
+      expect(afterFirst).toMatchObject({ tier: STARTER, ...NO_UPGRADE_TO_UNDO });
       expect(storedSubscription()).toEqual(afterFirst);
       expect(asaasClient.updateSubscription).toHaveBeenCalledTimes(1);
     });
@@ -309,17 +314,17 @@ describe('platform billing: the upgrade memory survives later changes of the per
         true,
       );
 
-      expect(storedSubscription()).toMatchObject({ tier: PRO, priceAmount: LIST_PRICES.PRO.monthly, ...NO_UPGRADE_TO_UNDO });
+      expect(storedSubscription()).toMatchObject({ tier: STARTER, priceAmount: LIST_PRICES.STARTER.monthly, ...NO_UPGRADE_TO_UNDO });
     });
   });
 
   describe('scenario A: upgrade paid, downgrade scheduled and undone, then the upgrade charge is charged back', () => {
-    it('should end on PRO at the old PRO price with no pending change', async () => {
-      seedPlan(paidPlanRow(PRO));
+    it('should end on STARTER at the old STARTER price with no pending change', async () => {
+      seedPlan(paidPlanRow(STARTER));
       asaasClient.createPayment.mockResolvedValueOnce({ id: FIRST_UPGRADE_ID, invoiceUrl: null });
       await changeTo(DIAMOND);
       await confirmUpgradeCharge(FIRST_UPGRADE_ID, DIAMOND);
-      await changeTo(PLATINUM);
+      await changeTo(PRO);
       await changeTo(DIAMOND);
       const beforeChargeback = storedSubscription();
       vi.setSystemTime(REFUNDED_AT);
@@ -328,42 +333,42 @@ describe('platform billing: the upgrade memory survives later changes of the per
 
       expect(beforeChargeback).toMatchObject({ tier: DIAMOND, pendingTier: null });
       expect(storedSubscription()).toMatchObject({
-        tier: PRO,
-        priceAmount: LIST_PRICES.PRO.monthly,
+        tier: STARTER,
+        priceAmount: LIST_PRICES.STARTER.monthly,
         pendingTier: null,
         pendingUpgradePaymentId: null,
         ...NO_UPGRADE_TO_UNDO,
       });
       expect(lastSubscriptionUpdate()[3]).toEqual({
-        value: LIST_PRICES.PRO.monthly,
-        externalReference: subscriptionReference(PRO, trainerId),
+        value: LIST_PRICES.STARTER.monthly,
+        externalReference: subscriptionReference(STARTER, trainerId),
         updatePendingPayments: true,
       });
     });
 
-    it('should also end on PRO with no pending change when the downgrade is still scheduled at the chargeback', async () => {
-      seedPlan(paidPlanRow(PRO));
+    it('should also end on STARTER with no pending change when the downgrade is still scheduled at the chargeback', async () => {
+      seedPlan(paidPlanRow(STARTER));
       asaasClient.createPayment.mockResolvedValueOnce({ id: FIRST_UPGRADE_ID, invoiceUrl: null });
       await changeTo(DIAMOND);
       await confirmUpgradeCharge(FIRST_UPGRADE_ID, DIAMOND);
-      await changeTo(PLATINUM);
+      await changeTo(PRO);
       vi.setSystemTime(REFUNDED_AT);
 
       await revokeUpgradeCharge(PAYMENT_CHARGEBACK_REQUESTED, FIRST_UPGRADE_ID, DIAMOND);
 
-      expect(storedSubscription()).toMatchObject({ tier: PRO, priceAmount: LIST_PRICES.PRO.monthly, pendingTier: null, ...NO_UPGRADE_TO_UNDO });
-      expect(lastSubscriptionUpdate()[3]).toMatchObject({ value: LIST_PRICES.PRO.monthly, externalReference: subscriptionReference(PRO, trainerId) });
+      expect(storedSubscription()).toMatchObject({ tier: STARTER, priceAmount: LIST_PRICES.STARTER.monthly, pendingTier: null, ...NO_UPGRADE_TO_UNDO });
+      expect(lastSubscriptionUpdate()[3]).toMatchObject({ value: LIST_PRICES.STARTER.monthly, externalReference: subscriptionReference(STARTER, trainerId) });
     });
   });
 
   describe('scenarios B and C: two paid upgrades in the period, both charges revoked', () => {
     beforeEach(async () => {
-      seedPlan(paidPlanRow(PRO));
+      seedPlan(paidPlanRow(STARTER));
       asaasClient.createPayment
         .mockResolvedValueOnce({ id: FIRST_UPGRADE_ID, invoiceUrl: null })
         .mockResolvedValueOnce({ id: SECOND_UPGRADE_ID, invoiceUrl: null });
-      await changeTo(PLATINUM);
-      await confirmUpgradeCharge(FIRST_UPGRADE_ID, PLATINUM);
+      await changeTo(PRO);
+      await confirmUpgradeCharge(FIRST_UPGRADE_ID, PRO);
       await changeTo(DIAMOND);
       await confirmUpgradeCharge(SECOND_UPGRADE_ID, DIAMOND);
       vi.setSystemTime(REFUNDED_AT);
@@ -371,31 +376,31 @@ describe('platform billing: the upgrade memory survives later changes of the per
       asaasClient.updateSubscription.mockResolvedValue({ id: ASAAS_SUBSCRIPTION_ID });
     });
 
-    it('should remember PRO, its price and both charges after the second upgrade (setup check)', () => {
+    it('should remember STARTER, its price and both charges after the second upgrade (setup check)', () => {
       expect(storedSubscription()).toMatchObject({
         tier: DIAMOND,
-        ...upgradeMemory(PRO, LIST_PRICES.PRO.monthly, [FIRST_UPGRADE_ID, SECOND_UPGRADE_ID]),
+        ...upgradeMemory(STARTER, LIST_PRICES.STARTER.monthly, [FIRST_UPGRADE_ID, SECOND_UPGRADE_ID]),
       });
     });
 
-    it('B: chargeback of the first charge should bring PRO back at the PRO price, and the refund of the second change nothing', async () => {
-      await revokeUpgradeCharge(PAYMENT_CHARGEBACK_REQUESTED, FIRST_UPGRADE_ID, PLATINUM);
+    it('B: chargeback of the first charge should bring STARTER back at the STARTER price, and the refund of the second change nothing', async () => {
+      await revokeUpgradeCharge(PAYMENT_CHARGEBACK_REQUESTED, FIRST_UPGRADE_ID, PRO);
       const afterChargeback = storedSubscription();
 
       await revokeUpgradeCharge(PAYMENT_REFUNDED, SECOND_UPGRADE_ID, DIAMOND);
 
-      expect(afterChargeback).toMatchObject({ tier: PRO, priceAmount: LIST_PRICES.PRO.monthly, ...NO_UPGRADE_TO_UNDO });
+      expect(afterChargeback).toMatchObject({ tier: STARTER, priceAmount: LIST_PRICES.STARTER.monthly, ...NO_UPGRADE_TO_UNDO });
       expect(storedSubscription()).toEqual(afterChargeback);
       expect(asaasClient.updateSubscription).toHaveBeenCalledTimes(1);
     });
 
-    it('C: refund of the second charge should bring PRO back as well, and the chargeback of the first change nothing', async () => {
+    it('C: refund of the second charge should bring STARTER back as well, and the chargeback of the first change nothing', async () => {
       await revokeUpgradeCharge(PAYMENT_REFUNDED, SECOND_UPGRADE_ID, DIAMOND);
       const afterRefund = storedSubscription();
 
-      await revokeUpgradeCharge(PAYMENT_CHARGEBACK_REQUESTED, FIRST_UPGRADE_ID, PLATINUM);
+      await revokeUpgradeCharge(PAYMENT_CHARGEBACK_REQUESTED, FIRST_UPGRADE_ID, PRO);
 
-      expect(afterRefund).toMatchObject({ tier: PRO, priceAmount: LIST_PRICES.PRO.monthly, ...NO_UPGRADE_TO_UNDO });
+      expect(afterRefund).toMatchObject({ tier: STARTER, priceAmount: LIST_PRICES.STARTER.monthly, ...NO_UPGRADE_TO_UNDO });
       expect(storedSubscription()).toEqual(afterRefund);
       expect(asaasClient.updateSubscription).toHaveBeenCalledTimes(1);
     });
@@ -405,8 +410,8 @@ describe('platform billing: the upgrade memory survives later changes of the per
     beforeEach(async () => {
       seedPlan(paidPlanRow(PRO, { billingCycle: YEARLY, founderPricing: true, priceAmount: FOUNDER_PRICES.PRO.yearly }));
       asaasClient.createPayment.mockResolvedValueOnce({ id: FIRST_UPGRADE_ID, invoiceUrl: null });
-      await changeTo(PLATINUM);
-      await confirmUpgradeCharge(FIRST_UPGRADE_ID, PLATINUM);
+      await changeTo(DIAMOND);
+      await confirmUpgradeCharge(FIRST_UPGRADE_ID, DIAMOND);
       enableBilling({ founderDiscountPercent: CHANGED_FOUNDER_DISCOUNT_PERCENT });
       vi.setSystemTime(REFUNDED_AT);
       vi.clearAllMocks();
@@ -415,17 +420,17 @@ describe('platform billing: the upgrade memory survives later changes of the per
 
     it('should remember the founder yearly PRO price (setup check: the discount really changed)', () => {
       expect(CHANGED_FOUNDER_DISCOUNT_PERCENT).not.toBe(FOUNDER_DISCOUNT_PERCENT);
-      expect(storedSubscription()).toMatchObject({ tier: PLATINUM, ...upgradeMemory(PRO, FOUNDER_PRICES.PRO.yearly, [FIRST_UPGRADE_ID]) });
+      expect(storedSubscription()).toMatchObject({ tier: DIAMOND, ...upgradeMemory(PRO, FOUNDER_PRICES.PRO.yearly, [FIRST_UPGRADE_ID]) });
     });
 
     it.each(REVOKING_EVENTS)('should store the remembered founder yearly price again after %s', async (event) => {
-      await revokeUpgradeCharge(event, FIRST_UPGRADE_ID, PLATINUM);
+      await revokeUpgradeCharge(event, FIRST_UPGRADE_ID, DIAMOND);
 
       expect(storedSubscription()).toMatchObject({ tier: PRO, billingCycle: YEARLY, priceAmount: FOUNDER_PRICES.PRO.yearly });
     });
 
     it('should bill the remembered price at Asaas', async () => {
-      await revokeUpgradeCharge(PAYMENT_REFUNDED, FIRST_UPGRADE_ID, PLATINUM);
+      await revokeUpgradeCharge(PAYMENT_REFUNDED, FIRST_UPGRADE_ID, DIAMOND);
 
       expect(lastSubscriptionUpdate()[3]).toEqual({
         value: FOUNDER_PRICES.PRO.yearly,
@@ -440,7 +445,7 @@ describe('platform billing: the upgrade memory survives later changes of the per
       seedPlan(rowAfterPaidUpgrade({ upgradedFromPrice: GRANDFATHERED_PRO_PRICE }));
       vi.setSystemTime(REFUNDED_AT);
 
-      await revokeUpgradeCharge(PAYMENT_REFUNDED, FIRST_UPGRADE_ID, PLATINUM);
+      await revokeUpgradeCharge(PAYMENT_REFUNDED, FIRST_UPGRADE_ID, DIAMOND);
 
       expect(storedSubscription()).toMatchObject({ tier: PRO, priceAmount: GRANDFATHERED_PRO_PRICE });
       expect(lastSubscriptionUpdate()[3]).toMatchObject({ value: GRANDFATHERED_PRO_PRICE });

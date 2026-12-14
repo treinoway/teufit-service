@@ -53,7 +53,7 @@ import {
   upgradeChargeOf,
 } from '../helpers/platform-billing-upgrade-refund-world.js';
 
-const { FREE, STARTER, PRO, PLATINUM, DIAMOND } = PLATFORM_PLAN_TIERS;
+const { FREE, STARTER, PRO, DIAMOND } = PLATFORM_PLAN_TIERS;
 const { ACTIVE, PAST_DUE } = PLATFORM_SUBSCRIPTION_STATUSES;
 const {
   PAYMENT_CONFIRMED,
@@ -144,7 +144,7 @@ describe('platform billing: when the remembered upgrade is forgotten and what a 
     it.each([PAYMENT_CONFIRMED, PAYMENT_RECEIVED])('should forget the upgrade on %s', async (event) => {
       await confirmRenewal(event);
 
-      expect(storedSubscription()).toMatchObject({ tier: PLATINUM, status: ACTIVE, ...NO_UPGRADE_TO_UNDO });
+      expect(storedSubscription()).toMatchObject({ tier: DIAMOND, status: ACTIVE, ...NO_UPGRADE_TO_UNDO });
     });
 
     it('should keep the upgraded tier when the old upgrade charge is refunded after the renewal', async () => {
@@ -218,7 +218,7 @@ describe('platform billing: when the remembered upgrade is forgotten and what a 
 
   describe('admin tier grant on a plan that remembers a paid upgrade', () => {
     beforeEach(() => {
-      seedUpgradedPlan();
+      seedUpgradedPlan({ from: STARTER, to: PRO });
     });
 
     it.each([DIAMOND, STARTER, FREE])('should forget the upgrade when the admin grants %s', async (tier) => {
@@ -230,7 +230,7 @@ describe('platform billing: when the remembered upgrade is forgotten and what a 
     it('should keep the granted tier when the upgrade charge is refunded afterwards', async () => {
       await setTrainerTier(world.prisma, { trainerId, tier: DIAMOND });
 
-      await deliver({ event: PAYMENT_REFUNDED, payment: upgradeChargeOf(trainerId, { status: REFUNDED }) });
+      await deliver({ event: PAYMENT_REFUNDED, payment: upgradeChargeOf(trainerId, { tier: PRO, status: REFUNDED }) });
 
       expect(storedSubscription()).toMatchObject({ tier: DIAMOND, asaasSubscriptionId: ASAAS_SUBSCRIPTION_ID });
       expect(asaasClient.updateSubscription).not.toHaveBeenCalled();
@@ -277,7 +277,7 @@ describe('platform billing: when the remembered upgrade is forgotten and what a 
     });
 
     it('should leave a plan that remembers a different upgrade charge exactly as it was', async () => {
-      seedUpgradedPlan({ from: PLATINUM, to: DIAMOND, paymentId: OLDER_UPGRADE_PAYMENT_ID });
+      seedUpgradedPlan({ from: STARTER, to: DIAMOND, paymentId: OLDER_UPGRADE_PAYMENT_ID });
       const before = storedSubscription();
 
       await revokeUpgradeCharge();
@@ -361,14 +361,14 @@ describe('platform billing: when the remembered upgrade is forgotten and what a 
     it.each(INTERNAL_COLUMNS)('should not expose %s in the platformPlan of GET /me', async (column) => {
       const plan = await buildPlatformPlanForMe(world.prisma, trainerId);
 
-      expect(plan.tier).toBe(PLATINUM);
+      expect(plan.tier).toBe(DIAMOND);
       expect(JSON.stringify(plan)).not.toContain(column);
     });
 
     it.each(INTERNAL_COLUMNS)('should not expose %s in the billing fields of GET /trainer/platform-plan', async (column) => {
       const billingFields = await buildPlanBillingFields(world.prisma, storedSubscription());
 
-      expect(billingFields.priceAmount).toBe(LIST_PRICES.PLATINUM.monthly);
+      expect(billingFields.priceAmount).toBe(LIST_PRICES.DIAMOND.monthly);
       expect(JSON.stringify(billingFields)).not.toContain(column);
     });
 

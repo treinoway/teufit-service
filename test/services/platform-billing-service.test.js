@@ -38,7 +38,7 @@ import {
 
 const BILLING_SERVICE_MODULE = '../../src/services/platform-billing-service.js';
 
-const { FREE, PRO, PLATINUM, DIAMOND, BETA } = PLATFORM_PLAN_TIERS;
+const { FREE, PRO, DIAMOND, BETA } = PLATFORM_PLAN_TIERS;
 const { ACTIVE, TRIALING, PAST_DUE } = PLATFORM_SUBSCRIPTION_STATUSES;
 const NOW = new Date('2027-01-10T15:00:00.000Z');
 const AFTER_BETA_END = new Date(BETA_END.getTime() + DAY_MS);
@@ -229,12 +229,12 @@ describe('runPlatformBillingJob', () => {
     const seedPastDue = (days, overrides = {}) =>
       seedTrainer(world, {
         subscription: {
-          tier: PLATINUM,
+          tier: DIAMOND,
           status: PAST_DUE,
           pastDueSince: daysBefore(NOW, days),
           asaasSubscriptionId: ASAAS_SUBSCRIPTION_ID,
           billingCycle: ASAAS_CYCLES.MONTHLY,
-          priceAmount: LIST_PRICES.PLATINUM.monthly,
+          priceAmount: LIST_PRICES.DIAMOND.monthly,
           ...overrides,
         },
       });
@@ -261,12 +261,12 @@ describe('runPlatformBillingJob', () => {
 
       await runJob();
 
-      expect(subscriptionOf(trainerId)).toMatchObject({ tier: PLATINUM, status: PAST_DUE });
+      expect(subscriptionOf(trainerId)).toMatchObject({ tier: DIAMOND, status: PAST_DUE });
     });
 
     it('should start the 30-day founder countdown when a founder subscription is downgraded', async () => {
       const pastDueDays = PAST_DUE_GRACE_DAYS + 0.1;
-      const { trainerId } = seedPastDue(pastDueDays, { founderPricing: true, priceAmount: FOUNDER_PRICES.PLATINUM.monthly });
+      const { trainerId } = seedPastDue(pastDueDays, { founderPricing: true, priceAmount: FOUNDER_PRICES.DIAMOND.monthly });
 
       await runJob();
 

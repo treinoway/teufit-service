@@ -44,14 +44,14 @@ import {
   firstChargeOf,
 } from '../helpers/platform-billing-early-paid-beta.js';
 
-const { PRO, PLATINUM, BETA } = PLATFORM_PLAN_TIERS;
+const { PRO, DIAMOND, BETA } = PLATFORM_PLAN_TIERS;
 const { MONTHLY, YEARLY } = ASAAS_CYCLES;
 const { PENDING, CONFIRMED, REFUNDED } = ASAAS_PAYMENT_STATUSES;
 const { PAYMENT_CREATED, PAYMENT_CONFIRMED, PAYMENT_OVERDUE, PAYMENT_REFUNDED } = ASAAS_WEBHOOK_EVENTS;
 const PRO_MONTHLY_DESCRIPTION = 'Teufit PRO — Mensal';
 const PRO_YEARLY_DESCRIPTION = 'Teufit PRO — Anual';
-const PLATINUM_MONTHLY_DESCRIPTION = 'Teufit PLATINUM — Mensal';
-const PLATINUM_UPGRADE_DESCRIPTION = 'Teufit PLATINUM — Mudança de plano';
+const DIAMOND_MONTHLY_DESCRIPTION = 'Teufit DIAMOND — Mensal';
+const DIAMOND_UPGRADE_DESCRIPTION = 'Teufit DIAMOND — Mudança de plano';
 const LEGACY_PAYMENT_ID = 'pay_qa_ux_legacy_row';
 const OWN_TERMS_PAYMENT_ID = 'pay_qa_ux_own_terms';
 
@@ -116,7 +116,7 @@ describe('payment rows carry their own tier, cycle and upgrade flag (asaas-webho
     });
 
     it('should take the tier from the reference, not from the plan, for the renewal of a scheduled downgrade', async () => {
-      seedPlan(paidPlanRow(PLATINUM, { pendingTier: PRO }));
+      seedPlan(paidPlanRow(DIAMOND, { pendingTier: PRO }));
 
       await deliver(PAYMENT_CREATED, periodChargeOf(trainerId, { tier: PRO, id: RENEWAL_PAYMENT_ID, dueDate: RENEWAL_DAY }));
 
@@ -147,7 +147,7 @@ describe('payment rows carry their own tier, cycle and upgrade flag (asaas-webho
 
       await deliver(PAYMENT_CONFIRMED, upgradeChargeOf(trainerId));
 
-      expect(storedPayment(UPGRADE_PAYMENT_ID)).toMatchObject({ status: CONFIRMED, tier: PLATINUM, isUpgrade: true });
+      expect(storedPayment(UPGRADE_PAYMENT_ID)).toMatchObject({ status: CONFIRMED, tier: DIAMOND, isUpgrade: true });
     });
 
     it('should store the tier and cycle on the row PAYMENT_OVERDUE creates when PAYMENT_CREATED never arrived', async () => {
@@ -160,25 +160,25 @@ describe('payment rows carry their own tier, cycle and upgrade flag (asaas-webho
   });
 
   describe('descriptions in GET /trainer/platform-plan/payments', () => {
-    it('should keep describing the PRO charge as PRO after the plan was upgraded to PLATINUM', async () => {
+    it('should keep describing the PRO charge as PRO after the plan was upgraded to DIAMOND', async () => {
       seedPlan(rowAwaitingUpgradeCharge());
       await deliver(PAYMENT_CONFIRMED, periodChargeOf(trainerId, { tier: PRO, value: LIST_PRICES.PRO.monthly }));
       await deliver(PAYMENT_CONFIRMED, upgradeChargeOf(trainerId));
 
-      expect(storedSubscription()).toMatchObject({ tier: PLATINUM });
+      expect(storedSubscription()).toMatchObject({ tier: DIAMOND });
       await expect(descriptionOf(PERIOD_PAYMENT_ID)).resolves.toBe(PRO_MONTHLY_DESCRIPTION);
     });
 
-    it('should describe the upgrade charge as a plan change to PLATINUM', async () => {
+    it('should describe the upgrade charge as a plan change to DIAMOND', async () => {
       seedPlan(rowAwaitingUpgradeCharge());
       await deliver(PAYMENT_CONFIRMED, periodChargeOf(trainerId, { tier: PRO, value: LIST_PRICES.PRO.monthly }));
       await deliver(PAYMENT_CONFIRMED, upgradeChargeOf(trainerId));
 
-      await expect(descriptionOf(UPGRADE_PAYMENT_ID)).resolves.toBe(PLATINUM_UPGRADE_DESCRIPTION);
+      await expect(descriptionOf(UPGRADE_PAYMENT_ID)).resolves.toBe(DIAMOND_UPGRADE_DESCRIPTION);
     });
 
     it('should describe a charge by its own tier and cycle, not by the plan the row has today', async () => {
-      seedPlan(paidPlanRow(PLATINUM));
+      seedPlan(paidPlanRow(DIAMOND));
       world.insert('platformSubscriptionPayment', {
         subscriptionId: storedSubscription().id,
         asaasPaymentId: OWN_TERMS_PAYMENT_ID,
@@ -196,11 +196,11 @@ describe('payment rows carry their own tier, cycle and upgrade flag (asaas-webho
     });
 
     it('should fall back to the tier and cycle of the plan for a row stored without a tier', async () => {
-      seedPlan(paidPlanRow(PLATINUM));
+      seedPlan(paidPlanRow(DIAMOND));
       world.insert('platformSubscriptionPayment', {
         subscriptionId: storedSubscription().id,
         asaasPaymentId: LEGACY_PAYMENT_ID,
-        amount: LIST_PRICES.PLATINUM.monthly,
+        amount: LIST_PRICES.DIAMOND.monthly,
         status: CONFIRMED,
         dueDate: PERIOD_START,
         paidAt: PERIOD_START,
@@ -210,7 +210,7 @@ describe('payment rows carry their own tier, cycle and upgrade flag (asaas-webho
         isUpgrade: false,
       });
 
-      await expect(descriptionOf(LEGACY_PAYMENT_ID)).resolves.toBe(PLATINUM_MONTHLY_DESCRIPTION);
+      await expect(descriptionOf(LEGACY_PAYMENT_ID)).resolves.toBe(DIAMOND_MONTHLY_DESCRIPTION);
     });
 
     it('should keep describing a refunded BETA-early charge by its tier after the plan forgot the subscription', async () => {

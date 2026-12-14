@@ -39,7 +39,7 @@ import {
   seedTrainer,
 } from '../helpers/platform-billing-fixtures.js';
 
-const { FREE, PRO, PLATINUM, DIAMOND } = PLATFORM_PLAN_TIERS;
+const { FREE, PRO, DIAMOND } = PLATFORM_PLAN_TIERS;
 const { ACTIVE, TRIALING } = PLATFORM_SUBSCRIPTION_STATUSES;
 const { MONTHLY } = ASAAS_CYCLES;
 const NOW = new Date('2027-03-15T15:00:00.000Z');
@@ -56,7 +56,7 @@ const PENDING_CHECKOUT = Object.freeze({
   asaasSubscriptionId: OLD_SUBSCRIPTION_ID,
   checkoutPendingSince: new Date(NOW.getTime() - HOURS_PENDING_WHEN_ABANDONED * HOUR_MS),
   billingCycle: MONTHLY,
-  priceAmount: LIST_PRICES.PLATINUM.monthly,
+  priceAmount: LIST_PRICES.DIAMOND.monthly,
   cpfCnpj: VALID_CPF,
 });
 
@@ -95,7 +95,7 @@ describe('SUBSCRIPTION_DELETED with platform billing on (review fixes)', () => {
     'a new checkout replaces it': () =>
       createCheckout(world.prisma, ASAAS_CONFIG, httpClient, {
         trainerId,
-        tier: PLATINUM,
+        tier: DIAMOND,
         billingType: ASAAS_BILLING_TYPES.PIX,
         billingCycle: MONTHLY,
         cpfCnpj: VALID_CPF,
@@ -182,12 +182,12 @@ describe('SUBSCRIPTION_DELETED with platform billing on (review fixes)', () => {
   describe('a paid founder subscription that Asaas reports as deleted', () => {
     const seedPaidPlan = (overrides = {}) =>
       seedPlan({
-        tier: PLATINUM,
+        tier: DIAMOND,
         status: ACTIVE,
         asaasCustomerId: ASAAS_CUSTOMER_ID,
         asaasSubscriptionId: PAID_SUBSCRIPTION_ID,
         billingCycle: MONTHLY,
-        priceAmount: FOUNDER_PRICES.PLATINUM.monthly,
+        priceAmount: FOUNDER_PRICES.DIAMOND.monthly,
         founderPricing: true,
         currentPeriodEnd: new Date(NOW.getTime() + 10 * DAY_MS),
         ...overrides,
@@ -219,7 +219,7 @@ describe('SUBSCRIPTION_DELETED with platform billing on (review fixes)', () => {
     });
 
     it('should give no founder window to a subscription that never had the founder price', async () => {
-      seedPaidPlan({ founderPricing: false, priceAmount: LIST_PRICES.PLATINUM.monthly });
+      seedPaidPlan({ founderPricing: false, priceAmount: LIST_PRICES.DIAMOND.monthly });
 
       await deliverDeletion(PAID_SUBSCRIPTION_ID);
 

@@ -30,7 +30,7 @@ import {
   seedTrainer,
 } from '../helpers/platform-billing-fixtures.js';
 
-const { STARTER, PRO, PLATINUM, DIAMOND } = PLATFORM_PLAN_TIERS;
+const { STARTER, PRO, DIAMOND } = PLATFORM_PLAN_TIERS;
 const { ACTIVE, TRIALING } = PLATFORM_SUBSCRIPTION_STATUSES;
 const { MONTHLY } = ASAAS_CYCLES;
 const PERIOD_START = new Date('2027-04-01T12:00:00.000Z');
@@ -45,7 +45,7 @@ const OTHER_UPGRADE_PAYMENT_ID = 'pay_review_upgrade_2';
 const RENEWAL_PAYMENT_ID = 'pay_review_renewal_1';
 const FIRST_PAYMENT_ID = 'pay_review_first_1';
 const STUDENTS_OVER_PRO_CAP = 5;
-const STUDENTS_ON_PLATINUM = PLAN_LIMITS.PRO.studentCap + STUDENTS_OVER_PRO_CAP;
+const STUDENTS_ON_DIAMOND = PLAN_LIMITS.PRO.studentCap + STUDENTS_OVER_PRO_CAP;
 const CHANGE_NOT_ALLOWED_NOW = Object.freeze({
   httpStatus: PLATFORM_PLAN_ERRORS.NO_PAID_SUBSCRIPTION.status,
   messageCode: PLATFORM_PLAN_ERRORS.NO_PAID_SUBSCRIPTION.messageCode,
@@ -135,28 +135,28 @@ describe('tier changes with platform billing on (review fixes)', () => {
   });
 
   describe('renewal charge that was generated before a paid upgrade', () => {
-    describe('on a PLATINUM plan with no pending change', () => {
+    describe('on a DIAMOND plan with no pending change', () => {
       beforeEach(() => {
-        seedPaidPlan(PLATINUM);
-        seedActiveStudents(STUDENTS_ON_PLATINUM);
+        seedPaidPlan(DIAMOND);
+        seedActiveStudents(STUDENTS_ON_DIAMOND);
       });
 
-      it('should keep the PLATINUM tier when the renewal still says PRO', async () => {
+      it('should keep the DIAMOND tier when the renewal still says PRO', async () => {
         await confirmRenewalStillSaying(PRO);
 
-        expect(storedSubscription().tier).toBe(PLATINUM);
+        expect(storedSubscription().tier).toBe(DIAMOND);
       });
 
-      it('should keep the PLATINUM price when the renewal still carries the PRO value', async () => {
+      it('should keep the DIAMOND price when the renewal still carries the PRO value', async () => {
         await confirmRenewalStillSaying(PRO);
 
-        expect(Number(storedSubscription().priceAmount)).toBeCloseTo(LIST_PRICES.PLATINUM.monthly, 2);
+        expect(Number(storedSubscription().priceAmount)).toBeCloseTo(LIST_PRICES.DIAMOND.monthly, 2);
       });
 
       it('should not enforce the PRO student cap', async () => {
         await confirmRenewalStillSaying(PRO);
 
-        expect(activeStudentIds(world, trainerId)).toHaveLength(STUDENTS_ON_PLATINUM);
+        expect(activeStudentIds(world, trainerId)).toHaveLength(STUDENTS_ON_DIAMOND);
       });
 
       it('should still renew the period and keep the plan active', async () => {
@@ -167,21 +167,21 @@ describe('tier changes with platform billing on (review fixes)', () => {
       });
     });
 
-    it('should keep PLATINUM through the whole sequence: upgrade requested, upgrade paid, stale PRO renewal', async () => {
+    it('should keep DIAMOND through the whole sequence: upgrade requested, upgrade paid, stale PRO renewal', async () => {
       seedPaidPlan(PRO);
-      await change(PLATINUM);
-      await confirmUpgradeCharge(PLATINUM);
+      await change(DIAMOND);
+      await confirmUpgradeCharge(DIAMOND);
 
       await confirmRenewalStillSaying(PRO);
 
-      expect(storedSubscription()).toMatchObject({ tier: PLATINUM, pendingTier: null });
-      expect(Number(storedSubscription().priceAmount)).toBeCloseTo(LIST_PRICES.PLATINUM.monthly, 2);
+      expect(storedSubscription()).toMatchObject({ tier: DIAMOND, pendingTier: null });
+      expect(Number(storedSubscription().priceAmount)).toBeCloseTo(LIST_PRICES.DIAMOND.monthly, 2);
     });
 
-    describe('on a PLATINUM plan with a downgrade to PRO scheduled', () => {
+    describe('on a DIAMOND plan with a downgrade to PRO scheduled', () => {
       beforeEach(() => {
-        seedPaidPlan(PLATINUM, { pendingTier: PRO });
-        seedActiveStudents(STUDENTS_ON_PLATINUM);
+        seedPaidPlan(DIAMOND, { pendingTier: PRO });
+        seedActiveStudents(STUDENTS_ON_DIAMOND);
       });
 
       it('should apply PRO and its price when the renewal says PRO', async () => {
@@ -224,22 +224,22 @@ describe('tier changes with platform billing on (review fixes)', () => {
     it('should store the id of the upgrade charge on the subscription', async () => {
       seedPaidPlan(PRO);
 
-      await change(PLATINUM);
+      await change(DIAMOND);
 
-      expect(storedSubscription()).toMatchObject({ pendingTier: PLATINUM, pendingUpgradePaymentId: UPGRADE_PAYMENT_ID });
+      expect(storedSubscription()).toMatchObject({ pendingTier: DIAMOND, pendingUpgradePaymentId: UPGRADE_PAYMENT_ID });
     });
 
     it('should clear the stored charge id once the upgrade is paid', async () => {
       seedPaidPlan(PRO);
-      await change(PLATINUM);
+      await change(DIAMOND);
 
-      await confirmUpgradeCharge(PLATINUM);
+      await confirmUpgradeCharge(DIAMOND);
 
-      expect(storedSubscription()).toMatchObject({ tier: PLATINUM, pendingTier: null, pendingUpgradePaymentId: null });
+      expect(storedSubscription()).toMatchObject({ tier: DIAMOND, pendingTier: null, pendingUpgradePaymentId: null });
     });
 
     it('should delete the upgrade charge at Asaas when the pending upgrade is cancelled', async () => {
-      seedPaidPlan(PRO, { pendingTier: PLATINUM, pendingUpgradePaymentId: UPGRADE_PAYMENT_ID });
+      seedPaidPlan(PRO, { pendingTier: DIAMOND, pendingUpgradePaymentId: UPGRADE_PAYMENT_ID });
 
       await change(PRO);
 
@@ -248,7 +248,7 @@ describe('tier changes with platform billing on (review fixes)', () => {
     });
 
     it('should clear the stored charge id when the pending upgrade is cancelled', async () => {
-      seedPaidPlan(PRO, { pendingTier: PLATINUM, pendingUpgradePaymentId: UPGRADE_PAYMENT_ID });
+      seedPaidPlan(PRO, { pendingTier: DIAMOND, pendingUpgradePaymentId: UPGRADE_PAYMENT_ID });
 
       const result = await change(PRO);
 
@@ -258,7 +258,7 @@ describe('tier changes with platform billing on (review fixes)', () => {
 
     it('should delete the charge it created when an upgrade is requested and then cancelled', async () => {
       seedPaidPlan(PRO);
-      await change(PLATINUM);
+      await change(DIAMOND);
 
       await change(PRO);
 
@@ -266,9 +266,9 @@ describe('tier changes with platform billing on (review fixes)', () => {
     });
 
     it('should delete no charge when a pending downgrade is cancelled', async () => {
-      seedPaidPlan(PLATINUM, { pendingTier: PRO });
+      seedPaidPlan(DIAMOND, { pendingTier: PRO });
 
-      await change(PLATINUM);
+      await change(DIAMOND);
 
       expect(asaasClient.deletePayment).not.toHaveBeenCalled();
     });
@@ -276,31 +276,31 @@ describe('tier changes with platform billing on (review fixes)', () => {
 
   describe('another change while one is pending', () => {
     it.each([
-      ['a higher tier while an upgrade awaits payment', PRO, PLATINUM, DIAMOND],
-      ['the same upgrade again', PRO, PLATINUM, PLATINUM],
-      ['an upgrade while a downgrade is scheduled', PLATINUM, PRO, DIAMOND],
-      ['a lower tier while a downgrade is scheduled', PLATINUM, PRO, STARTER],
-      ['a downgrade while an upgrade awaits payment', PRO, PLATINUM, STARTER],
-    ])('should answer 409 when asked for %s', async (_label, tier, pendingTier, requestedTier) => {
-      seedPaidPlan(tier, { pendingTier, pendingUpgradePaymentId: tier === PRO ? UPGRADE_PAYMENT_ID : null });
+      ['a higher tier while an upgrade awaits payment', STARTER, PRO, DIAMOND, UPGRADE_PAYMENT_ID],
+      ['the same upgrade again', PRO, DIAMOND, DIAMOND, UPGRADE_PAYMENT_ID],
+      ['an upgrade while a downgrade is scheduled', PRO, STARTER, DIAMOND, null],
+      ['a lower tier while a downgrade is scheduled', DIAMOND, PRO, STARTER, null],
+      ['a downgrade while an upgrade awaits payment', PRO, DIAMOND, STARTER, UPGRADE_PAYMENT_ID],
+    ])('should answer 409 when asked for %s', async (_label, tier, pendingTier, requestedTier, pendingUpgradePaymentId) => {
+      seedPaidPlan(tier, { pendingTier, pendingUpgradePaymentId });
 
       await expect(change(requestedTier)).rejects.toMatchObject(CHANGE_NOT_ALLOWED_NOW);
     });
 
     it('should create no second charge and leave the pending upgrade as it was', async () => {
-      seedPaidPlan(PRO, { pendingTier: PLATINUM, pendingUpgradePaymentId: UPGRADE_PAYMENT_ID });
+      seedPaidPlan(STARTER, { pendingTier: PRO, pendingUpgradePaymentId: UPGRADE_PAYMENT_ID });
 
       await change(DIAMOND).catch(() => {});
 
       expect(asaasClient.createPayment).not.toHaveBeenCalled();
       expect(asaasClient.updateSubscription).not.toHaveBeenCalled();
-      expect(storedSubscription()).toMatchObject({ tier: PRO, pendingTier: PLATINUM, pendingUpgradePaymentId: UPGRADE_PAYMENT_ID });
+      expect(storedSubscription()).toMatchObject({ tier: STARTER, pendingTier: PRO, pendingUpgradePaymentId: UPGRADE_PAYMENT_ID });
     });
   });
 
   describe('change while the subscription is cancelled at the end of the period', () => {
     it.each([
-      ['an upgrade', PLATINUM],
+      ['an upgrade', DIAMOND],
       ['a downgrade', STARTER],
     ])('should answer 409 for %s', async (_label, requestedTier) => {
       seedPaidPlan(PRO, { cancelAtPeriodEnd: true });
@@ -311,7 +311,7 @@ describe('tier changes with platform billing on (review fixes)', () => {
     it('should charge nothing and schedule nothing', async () => {
       seedPaidPlan(PRO, { cancelAtPeriodEnd: true });
 
-      await change(PLATINUM).catch(() => {});
+      await change(DIAMOND).catch(() => {});
 
       expect(asaasClient.createPayment).not.toHaveBeenCalled();
       expect(asaasClient.updateSubscription).not.toHaveBeenCalled();
@@ -323,18 +323,18 @@ describe('tier changes with platform billing on (review fixes)', () => {
     it('should keep the tier and the price when no change is pending', async () => {
       seedPaidPlan(PRO);
 
-      await confirmUpgradeCharge(PLATINUM);
+      await confirmUpgradeCharge(DIAMOND);
 
       expect(storedSubscription()).toMatchObject({ tier: PRO, pendingTier: null });
       expect(Number(storedSubscription().priceAmount)).toBeCloseTo(LIST_PRICES.PRO.monthly, 2);
     });
 
     it('should keep the tier and the pending change when the charge pays for another tier', async () => {
-      seedPaidPlan(PRO, { pendingTier: DIAMOND, pendingUpgradePaymentId: OTHER_UPGRADE_PAYMENT_ID });
+      seedPaidPlan(STARTER, { pendingTier: DIAMOND, pendingUpgradePaymentId: OTHER_UPGRADE_PAYMENT_ID });
 
-      await confirmUpgradeCharge(PLATINUM);
+      await confirmUpgradeCharge(PRO);
 
-      expect(storedSubscription()).toMatchObject({ tier: PRO, pendingTier: DIAMOND, pendingUpgradePaymentId: OTHER_UPGRADE_PAYMENT_ID });
+      expect(storedSubscription()).toMatchObject({ tier: STARTER, pendingTier: DIAMOND, pendingUpgradePaymentId: OTHER_UPGRADE_PAYMENT_ID });
     });
 
     it('should not reactivate blocked students for a charge that does not match', async () => {
@@ -342,17 +342,17 @@ describe('tier changes with platform billing on (review fixes)', () => {
       seedActiveStudents(PLAN_LIMITS.PRO.studentCap);
       seedStudent(world, trainerId, 'student-blocked', { activeOnPlan: false });
 
-      await confirmUpgradeCharge(PLATINUM);
+      await confirmUpgradeCharge(DIAMOND);
 
       expect(activeStudentIds(world, trainerId)).toHaveLength(PLAN_LIMITS.PRO.studentCap);
     });
 
     it('should keep the tier when an upgrade is requested, cancelled and then paid anyway', async () => {
       seedPaidPlan(PRO);
-      await change(PLATINUM);
+      await change(DIAMOND);
       await change(PRO);
 
-      await confirmUpgradeCharge(PLATINUM);
+      await confirmUpgradeCharge(DIAMOND);
 
       expect(storedSubscription()).toMatchObject({ tier: PRO, pendingTier: null });
     });

@@ -25,7 +25,7 @@ import { setActiveProfileToTrainer } from '../../src/services/user-service.js';
 const USER_ID = 'user-1';
 const TRAINER_ID = 'trainer-1';
 
-describe('setActiveProfileToTrainer (become-trainer path) grants BETA only when it creates the Trainer row', () => {
+describe('setActiveProfileToTrainer (become-trainer path) creates the FREE subscription only when it creates the Trainer row', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     prisma.user.findUnique.mockResolvedValue({ roles: ['student'] });
@@ -36,12 +36,12 @@ describe('setActiveProfileToTrainer (become-trainer path) grants BETA only when 
     prisma.userPreferences.upsert.mockResolvedValue({ userId: USER_ID, activeProfile: 'trainer' });
   });
 
-  it('should create the BETA subscription in the same transaction as the Trainer row', async () => {
+  it('should create the FREE subscription in the same transaction as the Trainer row', async () => {
     await setActiveProfileToTrainer(USER_ID);
 
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     expect(prisma.platformSubscription.create).toHaveBeenCalledWith({
-      data: { trainerId: TRAINER_ID, tier: 'BETA', status: 'ACTIVE' },
+      data: expect.objectContaining({ trainerId: TRAINER_ID, tier: 'FREE', status: 'ACTIVE' }),
     });
   });
 

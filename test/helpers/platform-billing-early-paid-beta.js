@@ -36,8 +36,8 @@ export const EARLY_PAYMENT_ID = 'pay_early_beta_1';
 export const EARLY_INVOICE_URL = 'https://sandbox.asaas.com/i/early_beta_1';
 export const FOUNDER_PRO_MONTHLY = FOUNDER_PRICES.PRO.monthly;
 
-// A founder with more active students than the bought plan allows (PRO keeps 30).
-export const FOUNDER_STUDENT_COUNT = 45;
+// A founder with more active students than the bought plan allows (PRO keeps 50).
+export const FOUNDER_STUDENT_COUNT = 65;
 export const PRO_STUDENT_CAP = PLAN_LIMITS.PRO.studentCap;
 
 // Row of a BETA founder right after checking out PRO monthly: the first charge is scheduled for after the beta and still unpaid.

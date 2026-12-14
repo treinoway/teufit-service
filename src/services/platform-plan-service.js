@@ -17,7 +17,7 @@ import {
   TRIAL_AI_ACTIONS_PER_STUDENT,
   TRIAL_AI_ACTIONS_TRAINER_CAP,
   TRIAL_AI_MESSAGES_PER_DAY,
-  isPurchasableTier,
+  isPaidTier,
   getBillingMonth,
 } from '../constants/platform-plan.js';
 import {
@@ -128,7 +128,7 @@ async function downgradeToFree(prisma, trainerId, subscription) {
 
 // Resolves an expired grace period: paid tiers fall to FREE, invite-granted tiers just lose the Asaas link.
 function expireGracePeriod(prisma, trainerId, subscription) {
-  if (isPurchasableTier(subscription.tier)) return downgradeToFree(prisma, trainerId, subscription);
+  if (isPaidTier(subscription.tier)) return downgradeToFree(prisma, trainerId, subscription);
   return detachUnbilledTier(prisma, trainerId, subscription);
 }
 
@@ -449,7 +449,7 @@ export function isBetaWithPaidPlanWaiting(subscription) {
 
 // Whether a refund of the row's payment of the current period would take a plan away: a paid tier, or a plan a BETA row bought early.
 export function holdsRevocablePlan(subscription) {
-  return isPurchasableTier(subscription.tier) || isBetaWithPaidPlanWaiting(subscription);
+  return isPaidTier(subscription.tier) || isBetaWithPaidPlanWaiting(subscription);
 }
 
 const NO_GUARANTEE = Object.freeze({ eligible: false, endsAt: null, payment: null, reason: null });
@@ -640,7 +640,7 @@ const UPGRADE_LABEL = 'Mudança de plano';
 // Describes a charge by a tier and a billing cycle: "Teufit PRO — Mensal".
 function describeTierAndCycle(tier, billingCycle) {
   const parts = [PAYMENT_DESCRIPTION_BRAND];
-  if (isPurchasableTier(tier)) parts.push(tier);
+  if (isPaidTier(tier)) parts.push(tier);
   const cycleLabel = CYCLE_LABELS[billingCycle];
   return cycleLabel ? `${parts.join(' ')} — ${cycleLabel}` : parts.join(' ');
 }

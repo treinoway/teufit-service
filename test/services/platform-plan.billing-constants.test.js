@@ -26,8 +26,8 @@ const STARTER_STUDENT_CAP = 10;
 const STARTER_AI_ACTIONS_PER_STUDENT = 3;
 const STARTER_AI_ACTIONS_TRAINER_CAP = 20;
 const FREE_STUDENT_CAP = 3;
-const PRO_STUDENT_CAP = 30;
-const PLATINUM_STUDENT_CAP = 100;
+const PRO_STUDENT_CAP = 50;
+const PRO_AI_ACTIONS_PER_STUDENT = 5;
 const BAD_REQUEST = 400;
 const CONFLICT = 409;
 const NEW_MESSAGE_CODES = [
@@ -50,7 +50,7 @@ describe('STARTER tier constants', () => {
   });
 
   it('should make STARTER purchasable, listed before PRO', () => {
-    expect(PURCHASABLE_TIERS).toEqual([STARTER, PRO, PLATINUM, DIAMOND]);
+    expect(PURCHASABLE_TIERS).toEqual([STARTER, PRO, DIAMOND]);
     expect(isPurchasableTier(STARTER)).toBe(true);
   });
 
@@ -80,21 +80,16 @@ describe('plan limits after the pricing review', () => {
     expect(PLAN_LIMITS.FREE.studentCap).toBe(FREE_STUDENT_CAP);
   });
 
-  it('should raise PRO to 30 active students', () => {
+  it('should raise PRO to 50 active students', () => {
     expect(PLAN_LIMITS.PRO.studentCap).toBe(PRO_STUDENT_CAP);
-  });
-
-  it('should raise PLATINUM to 100 active students', () => {
-    expect(PLAN_LIMITS.PLATINUM.studentCap).toBe(PLATINUM_STUDENT_CAP);
   });
 
   it('should keep DIAMOND unlimited', () => {
     expect(PLAN_LIMITS.DIAMOND.studentCap).toBe(Infinity);
   });
 
-  it('should keep the existing iArnold caps of PRO, PLATINUM and DIAMOND', () => {
-    expect(PLAN_LIMITS.PRO).toMatchObject({ aiActionsPerStudent: 3, aiActionsTrainerCap: null });
-    expect(PLAN_LIMITS.PLATINUM).toMatchObject({ aiActionsPerStudent: 3, aiActionsTrainerCap: null });
+  it('should give PRO 5 iArnold actions per student with no trainer cap and keep the caps of DIAMOND', () => {
+    expect(PLAN_LIMITS.PRO).toMatchObject({ aiActionsPerStudent: PRO_AI_ACTIONS_PER_STUDENT, aiActionsTrainerCap: null });
     expect(PLAN_LIMITS.DIAMOND).toMatchObject({ aiActionsPerStudent: Infinity, aiActionsTrainerCap: 1000 });
   });
 });

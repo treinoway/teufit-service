@@ -16,8 +16,15 @@ export const PLATFORM_PLAN_TIER_ORDER = Object.freeze([
   PLATFORM_PLAN_TIERS.BETA,
 ]);
 
-// Tiers a trainer can buy through Asaas checkout (BETA is granted by invite or admin only).
+// Tiers a trainer can buy through Asaas checkout (BETA is granted by invite or admin only; PLATINUM is no longer sold).
 export const PURCHASABLE_TIERS = Object.freeze([
+  PLATFORM_PLAN_TIERS.STARTER,
+  PLATFORM_PLAN_TIERS.PRO,
+  PLATFORM_PLAN_TIERS.DIAMOND,
+]);
+
+// Paid tiers a row may hold or a paid-plan request may name: the purchasable ones plus the retired PLATINUM (old rows, old clients).
+export const PAID_TIERS = Object.freeze([
   PLATFORM_PLAN_TIERS.STARTER,
   PLATFORM_PLAN_TIERS.PRO,
   PLATFORM_PLAN_TIERS.PLATINUM,
@@ -27,6 +34,21 @@ export const PURCHASABLE_TIERS = Object.freeze([
 // Whether the tier can be bought through Asaas checkout.
 export function isPurchasableTier(tier) {
   return PURCHASABLE_TIERS.includes(tier);
+}
+
+// Whether a stored tier is a paid one (a leftover PLATINUM row is billed as PRO).
+export function isPaidTier(tier) {
+  return PAID_TIERS.includes(tier);
+}
+
+// Tier a stored or requested tier stands for: the retired PLATINUM was merged into PRO.
+export function normalizeTier(tier) {
+  return tier === PLATFORM_PLAN_TIERS.PLATINUM ? PLATFORM_PLAN_TIERS.PRO : tier;
+}
+
+// Whether two tiers stand for the same plan (PLATINUM and PRO do).
+export function isSameTier(tier, otherTier) {
+  return normalizeTier(tier) === normalizeTier(otherTier);
 }
 
 // Row data that detaches a subscription from Asaas while keeping its tier (invite-granted tiers are never billed).
@@ -46,13 +68,21 @@ export const NO_UPGRADE_TO_UNDO = Object.freeze({
 
 // Whether `nextTier` ranks above `currentTier` in the plan ladder.
 export function isTierUpgrade(currentTier, nextTier) {
-  return PLATFORM_PLAN_TIER_ORDER.indexOf(nextTier) > PLATFORM_PLAN_TIER_ORDER.indexOf(currentTier);
+  return PLATFORM_PLAN_TIER_ORDER.indexOf(normalizeTier(nextTier)) > PLATFORM_PLAN_TIER_ORDER.indexOf(normalizeTier(currentTier));
 }
 
 const DIAMOND_LIMITS = Object.freeze({
   studentCap: Infinity,
   aiActionsPerStudent: Infinity,
   aiActionsTrainerCap: 1000,
+  branding: true,
+  championships: true,
+});
+
+const PRO_LIMITS = Object.freeze({
+  studentCap: 50,
+  aiActionsPerStudent: 5,
+  aiActionsTrainerCap: null,
   branding: true,
   championships: true,
 });
@@ -72,20 +102,8 @@ export const PLAN_LIMITS = Object.freeze({
     branding: false,
     championships: false,
   },
-  PRO: {
-    studentCap: 30,
-    aiActionsPerStudent: 3,
-    aiActionsTrainerCap: null,
-    branding: true,
-    championships: true,
-  },
-  PLATINUM: {
-    studentCap: 100,
-    aiActionsPerStudent: 3,
-    aiActionsTrainerCap: null,
-    branding: true,
-    championships: true,
-  },
+  PRO: PRO_LIMITS,
+  PLATINUM: PRO_LIMITS,
   DIAMOND: DIAMOND_LIMITS,
   BETA: { ...DIAMOND_LIMITS },
 });
@@ -168,10 +186,12 @@ export const PLATFORM_PLAN_ERRORS = Object.freeze({
   },
 });
 
+const PRO_PRICES = Object.freeze({ monthly: 79.90, yearly: 799.00 });
+
 export const PLAN_PRICES = Object.freeze({
   STARTER: { monthly: 19.90, yearly: 199.00 },
-  PRO: { monthly: 49.90, yearly: 499.00 },
-  PLATINUM: { monthly: 99.90, yearly: 999.00 },
+  PRO: PRO_PRICES,
+  PLATINUM: PRO_PRICES,
   DIAMOND: { monthly: 149.90, yearly: 1499.00 },
 });
 
@@ -182,10 +202,10 @@ export const FOUNDER_DISCOUNT_TIERS = Object.freeze([
   PLATFORM_PLAN_TIERS.DIAMOND,
 ]);
 
-// Cents every monthly founder price ends in (29,90 / 59,90 / 89,90).
+// Cents every monthly founder price ends in (47,90 / 89,90).
 export const FOUNDER_MONTHLY_CENTS = 0.9;
 
-// Tier every new trainer gets for the length of the free trial.
+// Tier of a free trial (trials started before signup moved to FREE; no new trial is started).
 export const TRIAL_TIER = PLATFORM_PLAN_TIERS.DIAMOND;
 
 // iArnold actions per student during the whole free trial (abuse protection; the other trial limits stay DIAMOND's).
