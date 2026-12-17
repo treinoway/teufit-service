@@ -27,6 +27,11 @@ const answerErrorResponses = {
   410: { description: 'collaborator.invite.expired', ...errorResponseSchema },
 };
 
+const tokenAnswerErrorResponses = {
+  ...answerErrorResponses,
+  403: { description: 'collaborator.invite.emailMismatch (the email need not be verified: the emailed token proves the inbox)', ...errorResponseSchema },
+};
+
 const pendingInviteSchema = {
   type: 'object',
   required: ['id', 'status', 'owner', 'permissions', 'invitedAt', 'expiresAt'],
@@ -62,18 +67,18 @@ export const listMyCollaborationsSchema = {
 
 export const acceptByTokenSchema = {
   tags: collaboratorTags,
-  summary: 'Accept the invite of a /colaborar link (verified email must be the invited one)',
+  summary: 'Accept the invite of a /colaborar link (the account email must be the invited one, verified or not)',
   security,
   body: tokenBodySchema,
-  response: { 200: myCollaborationSchema, ...answerErrorResponses },
+  response: { 200: myCollaborationSchema, ...tokenAnswerErrorResponses },
 };
 
 export const declineByTokenSchema = {
   tags: collaboratorTags,
-  summary: 'Decline the invite of a /colaborar link (verified email must be the invited one)',
+  summary: 'Decline the invite of a /colaborar link (the account email must be the invited one, verified or not)',
   security,
   body: tokenBodySchema,
-  response: { 200: collaborationStatusAnswerSchema, ...answerErrorResponses },
+  response: { 200: collaborationStatusAnswerSchema, ...tokenAnswerErrorResponses },
 };
 
 export const acceptByIdSchema = {

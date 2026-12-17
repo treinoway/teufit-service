@@ -161322,7 +161322,7 @@
     },
     "/my/collaborations/accept": {
       "post": {
-        "summary": "Accept the invite of a /colaborar link (verified email must be the invited one)",
+        "summary": "Accept the invite of a /colaborar link (the account email must be the invited one, verified or not)",
         "tags": [
           "Collaborators"
         ],
@@ -161674,11 +161674,11 @@
             }
           },
           "403": {
-            "description": "collaborator.invite.emailMismatch or collaborator.invite.emailNotVerified",
+            "description": "collaborator.invite.emailMismatch (the email need not be verified: the emailed token proves the inbox)",
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "collaborator.invite.emailMismatch or collaborator.invite.emailNotVerified",
+                  "description": "collaborator.invite.emailMismatch (the email need not be verified: the emailed token proves the inbox)",
                   "type": "object",
                   "required": [
                     "error",
@@ -161892,7 +161892,7 @@
     },
     "/my/collaborations/decline": {
       "post": {
-        "summary": "Decline the invite of a /colaborar link (verified email must be the invited one)",
+        "summary": "Decline the invite of a /colaborar link (the account email must be the invited one, verified or not)",
         "tags": [
           "Collaborators"
         ],
@@ -162096,11 +162096,11 @@
             }
           },
           "403": {
-            "description": "collaborator.invite.emailMismatch or collaborator.invite.emailNotVerified",
+            "description": "collaborator.invite.emailMismatch (the email need not be verified: the emailed token proves the inbox)",
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "collaborator.invite.emailMismatch or collaborator.invite.emailNotVerified",
+                  "description": "collaborator.invite.emailMismatch (the email need not be verified: the emailed token proves the inbox)",
                   "type": "object",
                   "required": [
                     "error",

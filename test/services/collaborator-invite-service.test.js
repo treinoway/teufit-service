@@ -10,6 +10,7 @@ import {
 } from '../../src/services/collaborator-invite-service.js';
 import { inviteCollaborator, removeCollaborator } from '../../src/services/collaborator-service.js';
 import { acceptPendingInvitesForUser } from '../../src/services/student-invite-service.js';
+import { isUserEmailVerified } from '../../src/services/email-verified-guard.js';
 import { PLATFORM_PLAN_TIERS } from '../../src/constants/platform-plan.js';
 import { UserStatus } from '../../src/constants/user-status.js';
 import {
@@ -181,15 +182,37 @@ describe('collaborator-invite-service (collaborator side)', () => {
       expect(world.row('trainerCollaboration', { id })).toMatchObject({ status: PENDING, collaboratorUserId: null });
     });
 
-    it('should refuse a matching but unverified email with 403 collaborator.invite.emailNotVerified', async () => {
+    it('should accept a matching but unverified email, since the emailed token proves control of the inbox', async () => {
       const world = seedCollaboratorWorld({ collaboratorVerified: false });
       const { id, token } = await inviteAs(world);
 
+      const accepted = await accept(world, token);
+
+      expect(accepted).toMatchObject({ id, status: ACTIVE });
+      expect(world.row('trainerCollaboration', { id })).toMatchObject({ status: ACTIVE, collaboratorUserId: COLLABORATOR_USER_ID, acceptedAt: NOW });
+    });
+
+    it('should leave the email unverified after accepting with an unverified email, creating or verifying no account', async () => {
+      const world = seedCollaboratorWorld({ collaboratorVerified: false });
+      const { token } = await inviteAs(world);
+      const accountsBefore = world.rows('account');
+
+      await accept(world, token);
+
+      expect(world.rows('account')).toEqual(accountsBefore);
+      expect(world.rows('account', { userId: COLLABORATOR_USER_ID })).toEqual([expect.objectContaining({ verifiedAt: null })]);
+      expect(await isUserEmailVerified(world.prisma, COLLABORATOR_USER_ID)).toBe(false);
+    });
+
+    it('should still refuse an unverified user whose email is not the invited one with 403 collaborator.invite.emailMismatch', async () => {
+      const world = seedCollaboratorWorld({ collaboratorVerified: false });
+      const { id, token } = await inviteAs(world, { email: NEW_EMAIL });
+
       await expect(accept(world, token)).rejects.toMatchObject({
         httpStatus: 403,
-        messageCode: CollaboratorMessageCode.INVITE_EMAIL_NOT_VERIFIED,
+        messageCode: CollaboratorMessageCode.INVITE_EMAIL_MISMATCH,
       });
-      expect(world.row('trainerCollaboration', { id }).status).toBe(PENDING);
+      expect(world.row('trainerCollaboration', { id })).toMatchObject({ status: PENDING, collaboratorUserId: null });
     });
 
     it('should refuse an invite accepted already with 409 collaborator.invite.notPending', async () => {
@@ -278,11 +301,22 @@ describe('collaborator-invite-service (collaborator side)', () => {
       expect(world.row('trainerCollaboration', { id }).status).toBe(PENDING);
     });
 
-    it('should refuse a matching but unverified email with 403 collaborator.invite.emailNotVerified', async () => {
+    it('should decline for a matching but unverified email, since the emailed token proves control of the inbox', async () => {
       const world = seedCollaboratorWorld({ collaboratorVerified: false });
       const { id, token } = await inviteAs(world);
 
-      await expect(decline(world, token)).rejects.toMatchObject({ httpStatus: 403, messageCode: CollaboratorMessageCode.INVITE_EMAIL_NOT_VERIFIED });
+      const declined = await decline(world, token);
+
+      expect(declined).toMatchObject({ id, status: DECLINED });
+      expect(world.row('trainerCollaboration', { id })).toMatchObject({ status: DECLINED, collaboratorUserId: null });
+      expect(await isUserEmailVerified(world.prisma, COLLABORATOR_USER_ID)).toBe(false);
+    });
+
+    it('should still refuse an unverified user whose email is not the invited one with 403 collaborator.invite.emailMismatch', async () => {
+      const world = seedCollaboratorWorld({ collaboratorVerified: false });
+      const { id, token } = await inviteAs(world, { email: NEW_EMAIL });
+
+      await expect(decline(world, token)).rejects.toMatchObject({ httpStatus: 403, messageCode: CollaboratorMessageCode.INVITE_EMAIL_MISMATCH });
       expect(world.row('trainerCollaboration', { id }).status).toBe(PENDING);
     });
 
@@ -391,6 +425,17 @@ describe('collaborator-invite-service (collaborator side)', () => {
       await expect(declineCollaboratorInvite(world.prisma, { userId: STRANGER_USER_ID, collaborationId: id })).rejects.toMatchObject({
         httpStatus: 403,
         messageCode: CollaboratorMessageCode.INVITE_EMAIL_MISMATCH,
+      });
+      expect(world.row('trainerCollaboration', { id }).status).toBe(PENDING);
+    });
+
+    it('should refuse the invited but unverified account with 403 collaborator.invite.emailNotVerified and keep the invite PENDING', async () => {
+      const world = seedCollaboratorWorld({ collaboratorVerified: false });
+      const { id } = await inviteAs(world);
+
+      await expect(declineCollaboratorInvite(world.prisma, { userId: COLLABORATOR_USER_ID, collaborationId: id })).rejects.toMatchObject({
+        httpStatus: 403,
+        messageCode: CollaboratorMessageCode.INVITE_EMAIL_NOT_VERIFIED,
       });
       expect(world.row('trainerCollaboration', { id }).status).toBe(PENDING);
     });

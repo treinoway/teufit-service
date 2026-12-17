@@ -152,11 +152,24 @@ describe('my-collaboration-route (collaborator side)', () => {
       expectError(res, 403, CollaboratorMessageCode.INVITE_EMAIL_MISMATCH);
     });
 
-    it('should answer 403 collaborator.invite.emailNotVerified to the invited but unverified account', async () => {
+    it('should answer 200 and make the collaboration ACTIVE for the invited but unverified account, leaving its email unverified', async () => {
       state.world = seedCollaboratorWorld({ collaboratorVerified: false });
-      const { token } = await ownerInvites();
+      const { id, token } = await ownerInvites();
 
-      expectError(await call('POST', `${MY_URL}/accept`, { payload: { token } }), 403, CollaboratorMessageCode.INVITE_EMAIL_NOT_VERIFIED);
+      const res = await call('POST', `${MY_URL}/accept`, { payload: { token } });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ id, status: ACTIVE });
+      expect(state.world.row('trainerCollaboration', { id })).toMatchObject({ status: ACTIVE, collaboratorUserId: COLLABORATOR_USER_ID });
+      expect(state.world.rows('account', { userId: COLLABORATOR_USER_ID })).toEqual([expect.objectContaining({ verifiedAt: null })]);
+    });
+
+    it('should answer 403 collaborator.invite.emailMismatch to an unverified account whose email is not the invited one', async () => {
+      state.world = seedCollaboratorWorld({ collaboratorVerified: false });
+      const { id, token } = await ownerInvites(STRANGER_EMAIL);
+
+      expectError(await call('POST', `${MY_URL}/accept`, { payload: { token } }), 403, CollaboratorMessageCode.INVITE_EMAIL_MISMATCH);
+      expect(state.world.row('trainerCollaboration', { id }).collaboratorUserId).toBeNull();
     });
 
     it('should answer 409 collaborator.invite.notPending when accepted twice', async () => {
@@ -194,6 +207,16 @@ describe('my-collaboration-route (collaborator side)', () => {
       });
 
       expectError(res, 403, CollaboratorMessageCode.INVITE_EMAIL_MISMATCH);
+    });
+
+    it('should answer 200 and make the invite DECLINED for the invited but unverified account', async () => {
+      state.world = seedCollaboratorWorld({ collaboratorVerified: false });
+      const { id, token } = await ownerInvites();
+
+      const res = await call('POST', `${MY_URL}/decline`, { payload: { token } });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ id, status: DECLINED });
     });
 
     it('should answer 404 collaborator.invite.notFound for an unknown token', async () => {
@@ -250,6 +273,14 @@ describe('my-collaboration-route (collaborator side)', () => {
 
       expectError(res, 403, CollaboratorMessageCode.INVITE_EMAIL_MISMATCH);
       expect(state.world.row('trainerCollaboration', { id }).collaboratorUserId).toBeNull();
+    });
+
+    it.each(['accept', 'decline'])('should answer 403 collaborator.invite.emailNotVerified to /:id/%s from the invited but unverified account', async (action) => {
+      state.world = seedCollaboratorWorld({ collaboratorVerified: false });
+      const { id } = await ownerInvites();
+
+      expectError(await call('POST', `${MY_URL}/${id}/${action}`, { payload: {} }), 403, CollaboratorMessageCode.INVITE_EMAIL_NOT_VERIFIED);
+      expect(state.world.row('trainerCollaboration', { id }).status).toBe(CollaborationStatus.PENDING);
     });
 
     it('should answer 404 collaborator.invite.notFound for an unknown id', async () => {

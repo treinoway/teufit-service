@@ -89,8 +89,8 @@ export async function previewCollaboratorInvite(prisma, { token }) {
   };
 }
 
-// Throws unless the answering user is the invited, verified email (403 emailMismatch / emailNotVerified).
-async function assertInvitedUser(prisma, invite, userId) {
+// Throws unless the answering user is the invited email (403 emailMismatch), verified when `requireVerified` (403 emailNotVerified).
+async function assertInvitedUser(prisma, invite, userId, { requireVerified }) {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
   if (!user || normalizeCollaboratorEmail(user.email) !== invite.email) {
     throw new ForbiddenAppError({
@@ -100,7 +100,7 @@ async function assertInvitedUser(prisma, invite, userId) {
       details: {},
     });
   }
-  if (await isUserEmailVerified(prisma, userId)) return;
+  if (!requireVerified || (await isUserEmailVerified(prisma, userId))) return;
   throw new ForbiddenAppError({
     error: CollaboratorErrorCode.INVITE_EMAIL_NOT_VERIFIED,
     messageCode: CollaboratorMessageCode.INVITE_EMAIL_NOT_VERIFIED,
@@ -143,9 +143,9 @@ async function serializeMyCollaboration(prisma, collaboration) {
   };
 }
 
-// Accepts a loaded invite for the user and answers the active collaboration.
-async function acceptLoadedInvite(prisma, invite, userId) {
-  await assertInvitedUser(prisma, invite, userId);
+// Accepts a loaded invite for the user (verified email required when `requireVerified`) and answers the active collaboration.
+async function acceptLoadedInvite(prisma, invite, userId, { requireVerified }) {
+  await assertInvitedUser(prisma, invite, userId, { requireVerified });
   const now = new Date();
   assertAnswerable(invite, now);
   await answerInvite(prisma, invite, { status: CollaborationStatus.ACTIVE, collaboratorUserId: userId, acceptedAt: now }, now);
@@ -153,9 +153,9 @@ async function acceptLoadedInvite(prisma, invite, userId) {
   return serializeMyCollaboration(prisma, { ...invite, status: CollaborationStatus.ACTIVE, collaboratorUserId: userId, acceptedAt: now });
 }
 
-// Declines a loaded invite for the user (never binding the user to it).
-async function declineLoadedInvite(prisma, invite, userId) {
-  await assertInvitedUser(prisma, invite, userId);
+// Declines a loaded invite for the user (verified email required when `requireVerified`), never binding the user to it.
+async function declineLoadedInvite(prisma, invite, userId, { requireVerified }) {
+  await assertInvitedUser(prisma, invite, userId, { requireVerified });
   const now = new Date();
   assertAnswerable(invite, now);
   await answerInvite(prisma, invite, { status: CollaborationStatus.DECLINED, endedAt: now }, now);
@@ -163,24 +163,24 @@ async function declineLoadedInvite(prisma, invite, userId) {
   return { id: invite.id, status: CollaborationStatus.DECLINED };
 }
 
-// Accepts the invite of a link token for the logged-in user, whose verified email must be the invited one.
+// Accepts the invite of a link token for the logged-in user, whose email must be the invited one (the emailed token proves the inbox, so no verification).
 export async function acceptCollaboratorInviteByToken(prisma, { userId, token }) {
-  return acceptLoadedInvite(prisma, await requireInviteByToken(prisma, token), userId);
+  return acceptLoadedInvite(prisma, await requireInviteByToken(prisma, token), userId, { requireVerified: false });
 }
 
 // Accepts a pending invite by id (in-app list) for the logged-in user, whose verified email must be the invited one.
 export async function acceptCollaboratorInvite(prisma, { userId, collaborationId }) {
-  return acceptLoadedInvite(prisma, await requireInviteById(prisma, collaborationId), userId);
+  return acceptLoadedInvite(prisma, await requireInviteById(prisma, collaborationId), userId, { requireVerified: true });
 }
 
-// Declines the invite of a link token for the logged-in user, whose verified email must be the invited one.
+// Declines the invite of a link token for the logged-in user, whose email must be the invited one (the emailed token proves the inbox, so no verification).
 export async function declineCollaboratorInviteByToken(prisma, { userId, token }) {
-  return declineLoadedInvite(prisma, await requireInviteByToken(prisma, token), userId);
+  return declineLoadedInvite(prisma, await requireInviteByToken(prisma, token), userId, { requireVerified: false });
 }
 
 // Declines a pending invite by id for the logged-in user, whose verified email must be the invited one.
 export async function declineCollaboratorInvite(prisma, { userId, collaborationId }) {
-  return declineLoadedInvite(prisma, await requireInviteById(prisma, collaborationId), userId);
+  return declineLoadedInvite(prisma, await requireInviteById(prisma, collaborationId), userId, { requireVerified: true });
 }
 
 // Serializes a pending invite addressed to the user.

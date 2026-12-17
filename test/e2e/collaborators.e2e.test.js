@@ -161,6 +161,26 @@ e2eDescribe('e2e: collaborators (invite, accept, act, permissions, removal)', ()
     expectError(afterRemoval, HTTP.FORBIDDEN, CollaboratorMessageCode.ACCESS_DENIED);
   });
 
+  it('should let an unverified collaborator accept by the emailed token but not by id, leaving the email unverified', async () => {
+    const owner = await createOwner(app, DIAMOND);
+    const collaborator = await createUser(app, 'collaborator');
+    await prisma.account.updateMany({ where: { userId: collaborator.userId }, data: { verifiedAt: null } });
+    const created = await invite(owner, collaborator.email, { [STUDENTS]: VIEW });
+    expect(created.statusCode, created.body).toBe(HTTP.CREATED);
+    const collaborationId = created.json().id;
+    const token = lastInviteToken(inviteEmailSpy);
+
+    const byId = await app.inject({ method: 'POST', url: `/my/collaborations/${collaborationId}/accept`, headers: auth(collaborator.accessToken), payload: {} });
+    expectError(byId, HTTP.FORBIDDEN, CollaboratorMessageCode.INVITE_EMAIL_NOT_VERIFIED);
+
+    const byToken = await app.inject({ method: 'POST', url: '/my/collaborations/accept', headers: auth(collaborator.accessToken), payload: { token } });
+    expect(byToken.statusCode, byToken.body).toBe(HTTP.OK);
+    expect(byToken.json()).toMatchObject({ id: collaborationId, status: CollaborationStatus.ACTIVE });
+
+    const verified = await prisma.account.count({ where: { userId: collaborator.userId, verifiedAt: { not: null } } });
+    expect(verified).toBe(0);
+  });
+
   it('should let a BETA owner invite a collaborator', async () => {
     const owner = await createOwner(app, BETA);
     const collaborator = await createUser(app, 'collaborator');
