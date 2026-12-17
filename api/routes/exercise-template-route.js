@@ -3,12 +3,24 @@ import { authenticate, requireRole } from '../middleware/auth.js';
 import * as service from '../../src/services/exercise-template-service.js';
 import * as schema from '../schemas/exercise-template-route.schema.js';
 import { AppError } from '../../src/errors/app-error.js';
+import { CollaboratorActivityVerb, CollaboratorArea, CollaboratorLevel } from '../../src/constants/collaborator.js';
+
+// Collaborators acting in the owner's account reach these routes through this area.
+const COLLABORATOR_CONFIG = Object.freeze({ collaboratorArea: CollaboratorArea.LIBRARY });
+// Batch delete is sent as POST but deletes: logged with the delete verb.
+const COLLABORATOR_BATCH_DELETE_CONFIG = Object.freeze({ ...COLLABORATOR_CONFIG, collaboratorVerb: CollaboratorActivityVerb.DELETE });
+// Library reads also open to students:edit, for the routine builder pickers.
+const COLLABORATOR_PICKER_CONFIG = Object.freeze({
+  ...COLLABORATOR_CONFIG,
+  alsoAllowedBy: [{ area: CollaboratorArea.STUDENTS, level: CollaboratorLevel.EDIT }],
+});
 
 export async function exerciseTemplateRoutes(fastify) {
   // Create exercise template
   fastify.post(
     '/trainer/exercise-templates',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.createExerciseTemplateSchema,
     },
@@ -34,6 +46,7 @@ export async function exerciseTemplateRoutes(fastify) {
   fastify.get(
     '/trainer/exercise-templates',
     {
+      config: COLLABORATOR_PICKER_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.getExerciseTemplatesSchema,
     },
@@ -56,6 +69,7 @@ export async function exerciseTemplateRoutes(fastify) {
   fastify.post(
     '/trainer/exercise-templates/batch-delete',
     {
+      config: COLLABORATOR_BATCH_DELETE_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.batchDeleteExerciseTemplatesSchema,
     },
@@ -75,6 +89,7 @@ export async function exerciseTemplateRoutes(fastify) {
   fastify.get(
     '/trainer/exercise-templates/public',
     {
+      config: COLLABORATOR_PICKER_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.getPublicExerciseTemplatesSchema,
     },
@@ -93,6 +108,7 @@ export async function exerciseTemplateRoutes(fastify) {
   fastify.get(
     '/trainer/exercise-templates/:id',
     {
+      config: COLLABORATOR_PICKER_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.getExerciseTemplateByIdSchema,
     },
@@ -117,6 +133,7 @@ export async function exerciseTemplateRoutes(fastify) {
   fastify.patch(
     '/trainer/exercise-templates/:id',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.updateExerciseTemplateSchema,
     },
@@ -145,6 +162,7 @@ export async function exerciseTemplateRoutes(fastify) {
   fastify.delete(
     '/trainer/exercise-templates/:id',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.deleteExerciseTemplateSchema,
     },

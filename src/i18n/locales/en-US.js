@@ -7,6 +7,15 @@
 
 export default {
   categorical: {
+    collaboratorArea: {
+      students: 'Students',
+      library: 'Library',
+      anamneses: 'Anamneses',
+      feedbacks: 'Feedbacks',
+      challenges: 'Challenges',
+      ai: 'iArnold',
+      finance: 'Finance',
+    },
     trainingCategory: {
       strength: 'Strength',
       cardio: 'Cardio',
@@ -547,6 +556,49 @@ export default {
     'legacy.INVALID_POSTAL_CODE_FORMAT': 'Invalid postal code. It must have 8 digits.',
     'legacy.POSTAL_CODE_NOT_FOUND': 'Postal code not found.',
     'legacy.POSTAL_CODE_API_ERROR': 'Could not look up the postal code right now. Please try again shortly.',
+
+    // Collaborators
+    'collaborator.planRequired': 'Collaborators are available on the Diamond plan.',
+    'collaborator.limitReached': 'You reached the limit of 5 collaborators.',
+    'collaborator.notFound': 'Collaborator not found.',
+    'collaborator.accessDenied': 'You no longer have access to this account.',
+    'collaborator.ownerPlanInactive': "The account owner's plan no longer allows collaborators.",
+    'collaborator.permissionDenied': 'You are not allowed to do this in this account.',
+    'collaborator.routeNotAllowed': 'This action is not available to collaborators.',
+    'collaborator.invite.selfInvite': 'You cannot invite yourself.',
+    'collaborator.invite.alreadyExists': 'This email already has a pending invite or already collaborates with you.',
+    'collaborator.invite.notFound': 'Invite not found.',
+    'collaborator.invite.expired': 'This invite has expired. Ask for a new one.',
+    'collaborator.invite.emailMismatch': 'This invite was sent to another email. Sign in with the invited email account.',
+    'collaborator.invite.emailNotVerified': 'Confirm your email to answer this invite.',
+    'collaborator.invite.notPending': 'This invite is no longer pending.',
+    'collaborator.invite.resendCooldown': 'Please wait before resending this invite.',
+    'collaborator.invite.maxSends': 'This invite reached its resend limit.',
+    'collaborator.invite.dailyLimit': 'Daily invite limit reached. Try again later.',
+    'collaborator.invite.emailSendFailed': 'Could not send the invite email. Try again shortly.',
+  },
+
+  // Labels of the activity log of a collaborator (GET /trainer/collaborators/:id/activity)
+  collaboratorActivity: {
+    verb: {
+      create: 'Created',
+      update: 'Changed',
+      delete: 'Deleted',
+    },
+    deniedVerb: {
+      create: 'Tried to create without permission',
+      update: 'Tried to change without permission',
+      delete: 'Tried to delete without permission',
+    },
+    event: {
+      invited: 'Invite sent',
+      accepted: 'Accepted the invite',
+      declined: 'Declined the invite',
+      permissionsChanged: 'Access changed',
+      removed: 'Removed from the team',
+      left: 'Left the team',
+      revoked: 'Invite cancelled',
+    },
   },
 
   // iArnold progress texts streamed to the client (SSE `status` events)

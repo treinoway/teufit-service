@@ -2,6 +2,10 @@ import { Roles } from '../../src/constants/roles.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
 import * as service from '../../src/services/exercise-service.js';
 import * as schema from '../schemas/exercise-route.schema.js';
+import { CollaboratorArea } from '../../src/constants/collaborator.js';
+
+// Collaborators acting in the owner's account reach these routes through this area.
+const COLLABORATOR_CONFIG = Object.freeze({ collaboratorArea: CollaboratorArea.STUDENTS });
 
 export async function exerciseRoutes(fastify) {
   // ========== TRAINER ROUTES ==========
@@ -10,6 +14,7 @@ export async function exerciseRoutes(fastify) {
   fastify.post(
     '/trainer/trainings/:trainingId/exercises',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.createExerciseSchema,
     },
@@ -27,6 +32,7 @@ export async function exerciseRoutes(fastify) {
   fastify.post(
     '/trainer/exercises/from-template',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.createExerciseFromTemplateSchema,
     },
@@ -46,6 +52,7 @@ export async function exerciseRoutes(fastify) {
   fastify.get(
     '/trainer/trainings/:trainingId/exercises',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.getExercisesSchema,
     },
@@ -63,6 +70,7 @@ export async function exerciseRoutes(fastify) {
   fastify.get(
     '/trainer/exercises/:id',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.getExerciseByIdSchema,
     },
@@ -76,6 +84,7 @@ export async function exerciseRoutes(fastify) {
   fastify.patch(
     '/trainer/exercises/:id',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.updateExerciseSchema,
     },
@@ -89,6 +98,7 @@ export async function exerciseRoutes(fastify) {
   fastify.delete(
     '/trainer/exercises/:id',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.deleteExerciseSchema,
     },
@@ -102,6 +112,7 @@ export async function exerciseRoutes(fastify) {
   fastify.post(
     '/trainer/exercises/:id/substitutes',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.addSubstituteSchema,
     },
@@ -119,6 +130,7 @@ export async function exerciseRoutes(fastify) {
   fastify.patch(
     '/trainer/exercises/:id/substitutes/order',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.reorderSubstitutesSchema,
     },
@@ -136,6 +148,7 @@ export async function exerciseRoutes(fastify) {
   fastify.patch(
     '/trainer/trainings/:trainingId/supersets/:groupId/order',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.reorderSupersetMembersSchema,
     },
@@ -154,6 +167,7 @@ export async function exerciseRoutes(fastify) {
   fastify.post(
     '/trainer/trainings/:trainingId/supersets',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.createSupersetSchema,
     },
@@ -171,6 +185,7 @@ export async function exerciseRoutes(fastify) {
   fastify.patch(
     '/trainer/trainings/:trainingId/supersets/:groupId',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.updateSupersetRestIntervalSchema,
     },
@@ -189,6 +204,7 @@ export async function exerciseRoutes(fastify) {
   fastify.delete(
     '/trainer/trainings/:trainingId/supersets/:groupId',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.dissolveSupersetSchema,
     },
@@ -206,6 +222,7 @@ export async function exerciseRoutes(fastify) {
   fastify.patch(
     '/trainer/trainings/:trainingId/exercises/order',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.reorderExercisesInTrainingSchema,
     },

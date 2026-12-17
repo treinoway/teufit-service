@@ -579,6 +579,7 @@ describe('buildPlatformPlanForMe', () => {
       aiActionsTrainerCap: 0,
       branding: false,
       championships: false,
+      collaboratorCap: 0,
     });
     expect(result.usage.students).toEqual({ active: 1, blocked: 0, cap: 3 });
     expect(result.usage.aiActions).toEqual({ total: 0, byStudent: [] });

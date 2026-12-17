@@ -111,6 +111,7 @@ describe('buildPlatformPlanForMe for a BETA trainer', () => {
       aiActionsTrainerCap: 1000,
       branding: true,
       championships: true,
+      collaboratorCap: 5,
     });
   });
 

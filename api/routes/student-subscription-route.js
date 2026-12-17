@@ -18,19 +18,23 @@ import {
   getSubscriptionByIdSchema,
   cancelSubscriptionSchema,
 } from '../schemas/student-subscription-route.schema.js';
+import { CollaboratorArea } from '../../src/constants/collaborator.js';
+
+// Collaborators acting in the owner's account reach these routes through this area.
+const COLLABORATOR_CONFIG = Object.freeze({ collaboratorArea: CollaboratorArea.FINANCE });
 
 /**
  * Registers the student-subscription routes under a prefix for one kind of owner.
  *
  * @param {import('fastify').FastifyInstance} fastify
- * @param {{ prefix: string, preHandler: Function[], resolveOwner: Function, schemas: object }} config
+ * @param {{ prefix: string, preHandler: Function[], resolveOwner: (prisma: object, userId: string, request: object) => Promise<object>, schemas: object }} config
  */
 export function registerStudentSubscriptionRoutes(fastify, { prefix, preHandler, resolveOwner, schemas }) {
   fastify.post(
     `${prefix}/students/:studentId/subscriptions`,
-    { preHandler, schema: schemas.assignPlan },
+    { config: COLLABORATOR_CONFIG, preHandler, schema: schemas.assignPlan },
     async (request, reply) => {
-      const owner = await resolveOwner(prisma, request.user.id);
+      const owner = await resolveOwner(prisma, request.user.id, request);
       const result = await assignPlanToStudent(prisma, owner, request.params.studentId, request.body);
       return reply.status(201).send(result);
     },
@@ -38,27 +42,27 @@ export function registerStudentSubscriptionRoutes(fastify, { prefix, preHandler,
 
   fastify.get(
     `${prefix}/students/:studentId/subscriptions`,
-    { preHandler, schema: schemas.listSubscriptionsByStudent },
+    { config: COLLABORATOR_CONFIG, preHandler, schema: schemas.listSubscriptionsByStudent },
     async (request, reply) => {
-      const owner = await resolveOwner(prisma, request.user.id);
+      const owner = await resolveOwner(prisma, request.user.id, request);
       return reply.send(await listSubscriptionsByStudent(prisma, owner, request.params.studentId));
     },
   );
 
   fastify.get(
     `${prefix}/students/:studentId/subscriptions/active`,
-    { preHandler, schema: schemas.getActiveSubscriptionByStudent },
+    { config: COLLABORATOR_CONFIG, preHandler, schema: schemas.getActiveSubscriptionByStudent },
     async (request, reply) => {
-      const owner = await resolveOwner(prisma, request.user.id);
+      const owner = await resolveOwner(prisma, request.user.id, request);
       return reply.send(await getActiveSubscriptionByStudent(prisma, owner, request.params.studentId));
     },
   );
 
   fastify.get(
     `${prefix}/subscriptions`,
-    { preHandler, schema: schemas.listSubscriptions },
+    { config: COLLABORATOR_CONFIG, preHandler, schema: schemas.listSubscriptions },
     async (request, reply) => {
-      const owner = await resolveOwner(prisma, request.user.id);
+      const owner = await resolveOwner(prisma, request.user.id, request);
       const subscriptions = await listSubscriptions(prisma, owner, {
         status: request.query.status ?? null,
         planId: request.query.planId ?? null,
@@ -69,18 +73,18 @@ export function registerStudentSubscriptionRoutes(fastify, { prefix, preHandler,
 
   fastify.get(
     `${prefix}/subscriptions/:id`,
-    { preHandler, schema: schemas.getSubscriptionById },
+    { config: COLLABORATOR_CONFIG, preHandler, schema: schemas.getSubscriptionById },
     async (request, reply) => {
-      const owner = await resolveOwner(prisma, request.user.id);
+      const owner = await resolveOwner(prisma, request.user.id, request);
       return reply.send(await getSubscriptionById(prisma, owner, request.params.id));
     },
   );
 
   fastify.post(
     `${prefix}/subscriptions/:id/cancel`,
-    { preHandler, schema: schemas.cancelSubscription },
+    { config: COLLABORATOR_CONFIG, preHandler, schema: schemas.cancelSubscription },
     async (request, reply) => {
-      const owner = await resolveOwner(prisma, request.user.id);
+      const owner = await resolveOwner(prisma, request.user.id, request);
       const subscription = await cancelSubscription(prisma, owner, request.params.id, {
         reason: request.body?.reason ?? null,
       });

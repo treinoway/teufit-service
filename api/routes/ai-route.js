@@ -5,6 +5,20 @@ import { processAiChat, processAiChatStream, listConversations, getConversation,
 import { aiChatSchema, aiChatStreamSchema, listConversationsSchema, getConversationSchema, deleteConversationSchema } from '../schemas/ai-route.schema.js'
 import { AI_LIMITS, AI_ERRORS, AI_MESSAGE_CODES } from '../../src/constants/ai.js'
 import { translate } from '../../src/i18n/index.js'
+import { CollaboratorArea } from '../../src/constants/collaborator.js'
+
+// Collaborators acting in the owner's account reach these routes through this area.
+const COLLABORATOR_CONFIG = Object.freeze({ collaboratorArea: CollaboratorArea.AI })
+
+// The person chatting: the collaborator acting for the owner (request.actor), else the authenticated user.
+function chattingUserId(request) {
+  return request.actor?.id ?? request.user.id
+}
+
+// Conversations of the person chatting, inside the collaboration they act in (null on their own profile).
+function conversationScopeOfRequest(request) {
+  return { userId: chattingUserId(request), collaborationId: request.collaboration?.id ?? null }
+}
 
 // Aborts the returned signal when the client connection closes before the response finished.
 function abortOnClientDisconnect(reply) {
@@ -80,20 +94,20 @@ export async function aiRoutes(fastify) {
   const chatRateLimit = {
     max: AI_LIMITS.RATE_LIMIT_MAX,
     timeWindow: AI_LIMITS.RATE_LIMIT_WINDOW,
-    keyGenerator: (request) => `ai:${request.user.id}`,
+    keyGenerator: (request) => `ai:${chattingUserId(request)}`,
   }
 
   fastify.post(
     '/trainer/ai/chat',
     {
-      config: { rateLimit: chatRateLimit },
+      config: { ...COLLABORATOR_CONFIG, rateLimit: chatRateLimit },
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: aiChatSchema,
     },
     async (request, reply) => {
       const controller = abortOnClientDisconnect(reply)
       try {
-        const result = await processAiChat(request.user.id, request.body, { signal: controller.signal, language: request.language, tracer: fastify.aiTracer, provider: fastify.llmProvider, requestId: request.id })
+        const result = await processAiChat(request.user.id, request.body, { signal: controller.signal, language: request.language, tracer: fastify.aiTracer, provider: fastify.llmProvider, requestId: request.id, conversationScope: conversationScopeOfRequest(request) })
         if (controller.signal.aborted) return abandonReply(request, reply)
         return reply.send(result)
       } catch (err) {
@@ -106,13 +120,13 @@ export async function aiRoutes(fastify) {
   fastify.post(
     '/trainer/ai/chat/stream',
     {
-      config: { rateLimit: chatRateLimit },
+      config: { ...COLLABORATOR_CONFIG, rateLimit: chatRateLimit },
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: aiChatStreamSchema,
     },
     async (request, reply) => {
       const controller = abortOnClientDisconnect(reply)
-      const turn = processAiChatStream(request.user.id, request.body, { signal: controller.signal, language: request.language, tracer: fastify.aiTracer, provider: fastify.llmProvider, requestId: request.id })
+      const turn = processAiChatStream(request.user.id, request.body, { signal: controller.signal, language: request.language, tracer: fastify.aiTracer, provider: fastify.llmProvider, requestId: request.id, conversationScope: conversationScopeOfRequest(request) })
 
       // why: the first event is only yielded after availability, ownership and plan checks
       // passed, so a refusal here is still a regular JSON error (403/404/503), not an SSE one.
@@ -133,11 +147,12 @@ export async function aiRoutes(fastify) {
   fastify.get(
     '/trainer/ai/conversations',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: listConversationsSchema,
     },
     async (request, reply) => {
-      const conversations = await listConversations(request.user.id)
+      const conversations = await listConversations(request.user.id, { conversationScope: conversationScopeOfRequest(request) })
       return reply.send(conversations)
     },
   )
@@ -145,11 +160,12 @@ export async function aiRoutes(fastify) {
   fastify.get(
     '/trainer/ai/conversations/:conversationId',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: getConversationSchema,
     },
     async (request, reply) => {
-      const conversation = await getConversation(request.user.id, request.params.conversationId)
+      const conversation = await getConversation(chattingUserId(request), request.params.conversationId, request.collaboration?.id ?? null)
       return reply.send(conversation)
     },
   )
@@ -157,11 +173,12 @@ export async function aiRoutes(fastify) {
   fastify.delete(
     '/trainer/ai/conversations/:conversationId',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: deleteConversationSchema,
     },
     async (request, reply) => {
-      await deleteConversation(request.user.id, request.params.conversationId)
+      await deleteConversation(chattingUserId(request), request.params.conversationId, request.collaboration?.id ?? null)
       return reply.status(204).send()
     },
   )

@@ -1,3 +1,5 @@
+import { COLLABORATOR_CAP } from './collaborator.js';
+
 export const PLATFORM_PLAN_TIERS = Object.freeze({
   FREE: 'FREE',
   STARTER: 'STARTER',
@@ -55,6 +57,7 @@ const DIAMOND_LIMITS = Object.freeze({
   aiActionsTrainerCap: 1000,
   branding: true,
   championships: true,
+  collaboratorCap: COLLABORATOR_CAP,
 });
 
 export const PLAN_LIMITS = Object.freeze({
@@ -64,6 +67,7 @@ export const PLAN_LIMITS = Object.freeze({
     aiActionsTrainerCap: 0,
     branding: false,
     championships: false,
+    collaboratorCap: 0,
   },
   STARTER: {
     studentCap: 10,
@@ -71,6 +75,7 @@ export const PLAN_LIMITS = Object.freeze({
     aiActionsTrainerCap: 20,
     branding: false,
     championships: false,
+    collaboratorCap: 0,
   },
   PRO: {
     studentCap: 30,
@@ -78,6 +83,7 @@ export const PLAN_LIMITS = Object.freeze({
     aiActionsTrainerCap: null,
     branding: true,
     championships: true,
+    collaboratorCap: 0,
   },
   PLATINUM: {
     studentCap: 100,
@@ -85,6 +91,7 @@ export const PLAN_LIMITS = Object.freeze({
     aiActionsTrainerCap: null,
     branding: true,
     championships: true,
+    collaboratorCap: 0,
   },
   DIAMOND: DIAMOND_LIMITS,
   BETA: { ...DIAMOND_LIMITS },

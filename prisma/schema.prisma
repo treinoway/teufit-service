@@ -78,6 +78,7 @@ model User {
   consistencyContactLogs        ConsistencyContactLog[]
   studentFeedbackRequests       StudentFeedbackRequest[]
   consistencyPrivacyPref        ConsistencyPrivacyPref?
+  collaborations                TrainerCollaboration[]
 
   // Added for the manager backoffice user list (ORDER BY created_at DESC).
   @@index([createdAt])
@@ -173,6 +174,7 @@ model Trainer {
   studentFeedbackConfig        StudentFeedbackConfig?
   studentFeedbackRequests      StudentFeedbackRequest[]
   studentFeedbackTemplates     StudentFeedbackTemplate[]
+  collaborations               TrainerCollaboration[]
 
   user User @relation(fields: [userId], references: [id], onDelete: Restrict)
 
@@ -860,15 +862,19 @@ model AnamnesisAnswer {
 // ─── AI Conversation models ───────────────────────────────────────────────────
 
 model AiConversation {
-  id        String    @id @default(uuid()) @db.Uuid
-  userId    String    @map("user_id") @db.Uuid
-  title     String?   @db.Text
-  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime? @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id              String    @id @default(uuid()) @db.Uuid
+  userId          String    @map("user_id") @db.Uuid
+  // Set when the conversation was started by a collaborator acting in the owner's account; null on the user's own profile.
+  collaborationId String?   @map("collaboration_id") @db.Uuid
+  title           String?   @db.Text
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime? @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  user     User        @relation(fields: [userId], references: [id])
-  messages AiMessage[]
+  user          User                  @relation(fields: [userId], references: [id])
+  collaboration TrainerCollaboration? @relation(fields: [collaborationId], references: [id], onDelete: Cascade)
+  messages      AiMessage[]
 
+  @@index([userId, collaborationId])
   @@map("ai_conversations")
 }
 
@@ -2296,4 +2302,70 @@ model StudentFeedbackPhoto {
 
   @@unique([requestId, pose])
   @@map("student_feedback_photos")
+}
+
+// ─── Collaborators ────────────────────────────────────────────────────────────
+
+enum CollaborationStatus {
+  PENDING
+  ACTIVE
+  DECLINED
+  EXPIRED
+  REVOKED
+  REMOVED
+  LEFT
+}
+
+// A DIAMOND/BETA trainer (owner) lets another user work inside the account, limited per area (permissions: area -> none|view|edit).
+model TrainerCollaboration {
+  id                 String              @id @default(uuid()) @db.Uuid
+  ownerTrainerId     String              @map("owner_trainer_id") @db.Uuid
+  collaboratorUserId String?             @map("collaborator_user_id") @db.Uuid
+  email              String              @db.Text // normalized lowercase
+  status             CollaborationStatus @default(PENDING)
+  permissions        Json                @default("{}")
+  // sha256 of the token of the invite link; the raw token is only ever in the email.
+  tokenHash          String?             @unique @map("token_hash") @db.Text
+  expiresAt          DateTime            @map("expires_at") @db.Timestamptz(6)
+  lastSentAt         DateTime            @default(now()) @map("last_sent_at") @db.Timestamptz(6)
+  sendCount          Int                 @default(1) @map("send_count")
+  invitedAt          DateTime            @default(now()) @map("invited_at") @db.Timestamptz(6)
+  acceptedAt         DateTime?           @map("accepted_at") @db.Timestamptz(6)
+  endedAt            DateTime?           @map("ended_at") @db.Timestamptz(6)
+  lastActiveAt       DateTime?           @map("last_active_at") @db.Timestamptz(6)
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime?           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  ownerTrainer     Trainer                @relation(fields: [ownerTrainerId], references: [id], onDelete: Cascade)
+  collaboratorUser User?                  @relation(fields: [collaboratorUserId], references: [id], onDelete: SetNull)
+  activities       CollaboratorActivity[]
+  aiConversations  AiConversation[]
+
+  @@index([ownerTrainerId, status])
+  @@index([ownerTrainerId, invitedAt])
+  @@index([collaboratorUserId, status])
+  @@index([email, status])
+  @@map("trainer_collaborations")
+}
+
+// Activity log of a collaboration: acting writes (and denied attempts) of the collaborator, and membership events.
+model CollaboratorActivity {
+  id              String   @id @default(uuid()) @db.Uuid
+  collaborationId String   @map("collaboration_id") @db.Uuid
+  ownerTrainerId  String   @map("owner_trainer_id") @db.Uuid
+  actorUserId     String   @map("actor_user_id") @db.Uuid
+  kind            String   @db.Text // action | membership
+  area            String?  @db.Text
+  verb            String?  @db.Text // create | update | delete
+  routePattern    String?  @map("route_pattern") @db.Text
+  params          Json?
+  studentId       String?  @map("student_id") @db.Uuid
+  statusCode      Int?     @map("status_code")
+  event           String?  @db.Text // membership only
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  collaboration TrainerCollaboration @relation(fields: [collaborationId], references: [id], onDelete: Cascade)
+
+  @@index([collaborationId, createdAt(sort: Desc)])
+  @@map("collaborator_activities")
 }

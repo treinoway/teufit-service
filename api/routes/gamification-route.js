@@ -25,6 +25,10 @@ import {
   getTrainerRankingGoneSchema,
   getMyRankingGoneSchema,
 } from '../schemas/gamification-route.schema.js';
+import { CollaboratorArea } from '../../src/constants/collaborator.js';
+
+// Collaborators acting in the owner's account reach these routes through this area.
+const COLLABORATOR_CONFIG = Object.freeze({ collaboratorArea: CollaboratorArea.CHALLENGES });
 
 export async function gamificationRoutes(fastify) {
   // ─── Trainer: config ──────────────────────────────────────────────────────
@@ -32,6 +36,7 @@ export async function gamificationRoutes(fastify) {
   fastify.put(
     '/trainer/gamification/config',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: upsertConfigSchema,
     },
@@ -48,6 +53,7 @@ export async function gamificationRoutes(fastify) {
   fastify.get(
     '/trainer/gamification/config',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: getConfigSchema,
     },
@@ -62,6 +68,7 @@ export async function gamificationRoutes(fastify) {
   fastify.get(
     '/trainer/students/:studentId/points',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: getStudentPointHistorySchema,
     },
@@ -130,6 +137,7 @@ export async function gamificationRoutes(fastify) {
   fastify.post(
     '/trainer/challenges/:challengeId/students/:studentId/bonus',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: awardBonusSchema,
     },
@@ -152,6 +160,7 @@ export async function gamificationRoutes(fastify) {
   fastify.get(
     '/trainer/ranking',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: getTrainerRankingGoneSchema,
     },

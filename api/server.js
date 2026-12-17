@@ -70,6 +70,9 @@ import { adminManagerRoutes } from './routes/admin-manager-route.js';
 import { trainerFeedbackRoutes } from './routes/trainer-feedback-route.js';
 import { adminFeedbackRoutes } from './routes/admin-feedback-route.js';
 import { studentFeedbackRoutes } from './routes/student-feedback-route.js';
+import { trainerCollaboratorRoutes } from './routes/trainer-collaborator-route.js';
+import { myCollaborationRoutes } from './routes/my-collaboration-route.js';
+import { collaboratorInviteRoutes } from './routes/collaborator-invite-route.js';
 import { createAdminPrisma } from '../src/db-admin.js';
 import { getLlmProvider } from '../src/llm/index.js';
 import { createAiTracer } from '../src/observability/ai-tracer.js';
@@ -82,6 +85,7 @@ import { startConsistencyCloseCron } from '../src/jobs/consistency-close-cron.js
 import { startStudentFeedbackCron } from '../src/jobs/student-feedback-cron.js';
 import { startPlatformBillingCron } from '../src/jobs/platform-billing-cron.js';
 import { authenticate } from './hooks/auth-hook.js';
+import { createCollaboratorActingHook, createCollaboratorActivityHook } from './hooks/collaborator-acting-hook.js';
 import { languageOnRequestHook, applyLabelsPreSerializationHook } from './hooks/i18n-hook.js';
 import { createSignedFileHook } from './hooks/signed-file-hook.js';
 import s3BucketHandler from '../src/config/s3-bucket-handler.js';
@@ -329,7 +333,8 @@ export async function buildServer(options = {}) {
     openapi: {
       info: {
         title: 'Treinoway Service API',
-        description: 'Backend for Treinoway',
+        description:
+          'Backend for Treinoway. Collaborators: send the header `x-teufit-collaboration: <collaborationId>` with a collaborator\'s own bearer token on /trainer/* and /professional/* routes to act inside the owner\'s account; any other route answers 403 collaborator.routeNotAllowed. Then 403 collaborator.accessDenied, collaborator.ownerPlanInactive or collaborator.permissionDenied (details { area, required }) apply, in that order.',
         version: '0.0.1',
       },
       components: {
@@ -402,6 +407,7 @@ export async function buildServer(options = {}) {
   // outside the protected block below since that block's onRequest hook
   // cannot be opted out of per-route).
   await fastify.register(trainerInvitePreviewRoutes);
+  await fastify.register(collaboratorInviteRoutes);
 
   // Root liveness probe (public)
   fastify.get('/', async () => {
@@ -412,6 +418,11 @@ export async function buildServer(options = {}) {
   await fastify.register(async (fastify) => {
     // Add authentication hook to all routes in this context
     fastify.addHook('onRequest', authenticate);
+    fastify.addHook(
+      'onRequest',
+      createCollaboratorActingHook({ prisma, rateLimit: fastify.hasDecorator('rateLimit') ? fastify.rateLimit() : null }),
+    );
+    fastify.addHook('onResponse', createCollaboratorActivityHook({ prisma }));
 
     // Register all protected routes
     await fastify.register(trainerRoutes);
@@ -465,6 +476,8 @@ export async function buildServer(options = {}) {
     await fastify.register(trainerFeedbackRoutes);
     await fastify.register(adminFeedbackRoutes);
     await fastify.register(studentFeedbackRoutes);
+    await fastify.register(trainerCollaboratorRoutes);
+    await fastify.register(myCollaborationRoutes);
     await fastify.register(adminAiUsageRoutes);
     await fastify.register(adminDebugRoutes);
   });
