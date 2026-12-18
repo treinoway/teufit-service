@@ -99,6 +99,18 @@
       "value": "",
       "type": "string",
       "description": "Banner UUID - used in /admin/banners/:bannerId and /banners/:bannerId/dismiss"
+    },
+    {
+      "key": "collaborationId",
+      "value": "",
+      "type": "string",
+      "description": "Collaboration UUID - used in /trainer/collaborators/:id, /my/collaborations/:id and the x-teufit-collaboration header"
+    },
+    {
+      "key": "collaborationToken",
+      "value": "",
+      "type": "string",
+      "description": "Raw invite token from the email link (WEB_URL/colaborar?token=...)"
     }
   ],
   "auth": {
@@ -1979,7 +1991,7 @@
                 }
               ]
             },
-            "description": "Get the current authenticated user's profile including address, socials, preferences, and trainer onboarding milestones. Use ?include to select specific relations."
+            "description": "Get the current authenticated user's profile including address, socials, preferences, and trainer onboarding milestones. Use ?include to select specific relations. platformPlan.limits.collaboratorCap is 5 on DIAMOND/BETA and 0 otherwise."
           },
           "response": [
             {
@@ -29146,6 +29158,3132 @@
                 }
               ],
               "body": "{\n  \"milestoneTemplates\": {\n    \"d7\": \"7c9e6679-7425-40de-944b-e07fc1f90ae7\",\n    \"d15\": null,\n    \"d21\": null,\n    \"d30\": \"7c9e6679-7425-40de-944b-e07fc1f90ae7\",\n    \"recurring\": null\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Collaborators",
+      "description": "Collaborators: owners (trainers on DIAMOND/BETA, up to 5) invite people by email and grant a level per area (students, library, anamneses, feedbacks, challenges, ai, finance: none|view|edit; ai: none|edit). ACTING HEADER (documented once, applies to every /trainer/* and /professional/* request): send `x-teufit-collaboration: {{collaborationId}}` with the collaborator's own Bearer token to act inside the owner's account. The header is rejected with 403 on any other route (collaborator.routeNotAllowed). Checks in order, each 403: membership ACTIVE and owned by the caller (collaborator.accessDenied, also for a malformed id); owner plan has collaboratorCap > 0 (collaborator.ownerPlanInactive); route allowed (collaborator.routeNotAllowed); level (GET/HEAD need view, other methods need edit) (collaborator.permissionDenied, details { area, required }). The /trainer/collaborators* management routes, platform plan, checkout, branding and /trainer/feedback are never delegable. GET /me exposes platformPlan.limits.collaboratorCap (5 on DIAMOND/BETA, else 0).",
+      "item": [
+        {
+          "name": "List Collaborators",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/trainer/collaborators",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trainer",
+                "collaborators"
+              ]
+            },
+            "description": "Owner view: PENDING and ACTIVE collaborators, newest first. A PENDING invite past its 7-day TTL reads EXPIRED. Requires TRAINER role. Owner only: not available while acting with x-teufit-collaboration."
+          },
+          "response": [
+            {
+              "name": "List Collaborators - 200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/trainer/collaborators",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "trainer",
+                    "collaborators"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"items\": [\n    {\n      \"id\": \"7b1c9d2e-4a53-4f6b-8c10-2d9e5a7f3b61\",\n      \"email\": \"carlos.souza@example.com\",\n      \"status\": \"ACTIVE\",\n      \"permissions\": {\n        \"students\": \"edit\",\n        \"library\": \"view\",\n        \"anamneses\": \"none\",\n        \"feedbacks\": \"view\",\n        \"challenges\": \"none\",\n        \"ai\": \"none\",\n        \"finance\": \"none\"\n      },\n      \"collaborator\": {\n        \"id\": \"9d1e4b7a-2c3f-4a68-b5d0-7e8f9a0b1c2d\",\n        \"name\": \"Carlos Souza\",\n        \"email\": \"carlos.souza@example.com\",\n        \"avatarUrl\": \"https://cdn.example.com/avatars/carlos.jpg\"\n      },\n      \"invitedAt\": \"2026-12-09T12:00:00.000Z\",\n      \"expiresAt\": \"2026-12-16T12:00:00.000Z\",\n      \"acceptedAt\": \"2026-12-09T15:30:00.000Z\",\n      \"lastActiveAt\": \"2026-12-10T09:12:00.000Z\",\n      \"lastSentAt\": \"2026-12-09T12:00:00.000Z\",\n      \"sendCount\": 1\n    },\n    {\n      \"id\": \"7b1c9d2e-4a53-4f6b-8c10-2d9e5a7f3b61\",\n      \"email\": \"carlos.souza@example.com\",\n      \"status\": \"PENDING\",\n      \"permissions\": {\n        \"students\": \"edit\",\n        \"library\": \"view\",\n        \"anamneses\": \"none\",\n        \"feedbacks\": \"view\",\n        \"challenges\": \"none\",\n        \"ai\": \"none\",\n        \"finance\": \"none\"\n      },\n      \"collaborator\": null,\n      \"invitedAt\": \"2026-12-09T12:00:00.000Z\",\n      \"expiresAt\": \"2026-12-16T12:00:00.000Z\",\n      \"acceptedAt\": null,\n      \"lastActiveAt\": null,\n      \"lastSentAt\": \"2026-12-09T12:00:00.000Z\",\n      \"sendCount\": 1\n    }\n  ]\n}"
+            },
+            {
+              "name": "List Collaborators - 403 Route not allowed when acting",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/trainer/collaborators",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "trainer",
+                    "collaborators"
+                  ]
+                }
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"COLLABORATOR_ROUTE_NOT_ALLOWED\",\n  \"messageCode\": \"collaborator.routeNotAllowed\",\n  \"message\": \"This area is not available while acting for another trainer.\",\n  \"details\": {}\n}"
+            }
+          ]
+        },
+        {
+          "name": "Invite Collaborator",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/trainer/collaborators",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trainer",
+                "collaborators"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"carlos.souza@example.com\",\n  \"permissions\": {\n    \"students\": \"edit\",\n    \"library\": \"view\",\n    \"anamneses\": \"none\",\n    \"feedbacks\": \"view\",\n    \"challenges\": \"none\",\n    \"ai\": \"none\",\n    \"finance\": \"none\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Creates a PENDING collaboration and emails a link (WEB_URL/colaborar?token=...) valid for 7 days. Requires TRAINER on DIAMOND or BETA. Max 5 pending + active collaborators and 20 invites per rolling 24h. permissions: area -> level (none|view|edit; ai only none|edit); missing areas default to none. Rate limited: 10 requests/minute."
+          },
+          "response": [
+            {
+              "name": "Invite Collaborator - 201 Created",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/trainer/collaborators",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "trainer",
+                    "collaborators"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"carlos.souza@example.com\",\n  \"permissions\": {\n    \"students\": \"edit\",\n    \"library\": \"view\",\n    \"anamneses\": \"none\",\n    \"feedbacks\": \"view\",\n    \"challenges\": \"none\",\n    \"ai\": \"none\",\n    \"finance\": \"none\"\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"id\": \"7b1c9d2e-4a53-4f6b-8c10-2d9e5a7f3b61\",\n  \"email\": \"carlos.souza@example.com\",\n  \"status\": \"PENDING\",\n  \"permissions\": {\n    \"students\": \"edit\",\n    \"library\": \"view\",\n    \"anamneses\": \"none\",\n    \"feedbacks\": \"view\",\n    \"challenges\": \"none\",\n    \"ai\": \"none\",\n    \"finance\": \"none\"\n  },\n  \"collaborator\": null,\n  \"invitedAt\": \"2026-12-09T12:00:00.000Z\",\n  \"expiresAt\": \"2026-12-16T12:00:00.000Z\",\n  \"acceptedAt\": null,\n  \"lastActiveAt\": null,\n  \"lastSentAt\": \"2026-12-09T12:00:00.000Z\",\n  \"sendCount\": 1\n}"
+            },
+            {
+              "name": "Invite Collaborator - 400 Validation error",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/trainer/collaborators",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "trainer",
+                    "collaborators"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"carlos.souza@example.com\",\n  \"permissions\": {\n    \"students\": \"edit\",\n    \"library\": \"view\",\n    \"anamneses\": \"none\",\n    \"feedbacks\": \"view\",\n    \"challenges\": \"none\",\n    \"ai\": \"none\",\n    \"finance\": \"none\"\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"VALIDATION_ERROR\",\n  \"messageCode\": \"validation.failed\",\n  \"message\": \"Validation failed\",\n  \"details\": [\n    {\n      \"field\": \"email\",\n      \"message\": \"must match format \\\"email\\\"\"\n    }\n  ]\n}"
+            },
+            {
+              "name": "Invite Collaborator - 403 Plan required",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/trainer/collaborators",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "trainer",
+                    "collaborators"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"carlos.souza@example.com\",\n  \"permissions\": {\n    \"students\": \"edit\",\n    \"library\": \"view\",\n    \"anamneses\": \"none\",\n    \"feedbacks\": \"view\",\n    \"challenges\": \"none\",\n    \"ai\": \"none\",\n    \"finance\": \"none\"\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"COLLABORATOR_PLAN_REQUIRED\",\n  \"messageCode\": \"collaborator.planRequired\",\n  \"message\": \"Inviting collaborators requires the Diamond plan.\",\n  \"details\": {}\n}"
+            },
+            {
+              "name": "Invite Collaborator - 409 Already invited",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/trainer/collaborators",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "trainer",
+                    "collaborators"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"carlos.souza@example.com\",\n  \"permissions\": {\n    \"students\": \"edit\",\n    \"library\": \"view\",\n    \"anamneses\": \"none\",\n    \"feedbacks\": \"view\",\n    \"challenges\": \"none\",\n    \"ai\": \"none\",\n    \"finance\": \"none\"\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"COLLABORATOR_INVITE_ALREADY_EXISTS\",\n  \"messageCode\": \"collaborator.invite.alreadyExists\",\n  \"message\": \"This email already has a pending or active invitation.\",\n  \"details\": {}\n}"
+            },
+            {
+              "name": "Invite Collaborator - 409 Limit reached",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/trainer/collaborators",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "trainer",
+                    "collaborators"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"carlos.souza@example.com\",\n  \"permissions\": {\n    \"students\": \"edit\",\n    \"library\": \"view\",\n    \"anamneses\": \"none\",\n    \"feedbacks\": \"view\",\n    \"challenges\": \"none\",\n    \"ai\": \"none\",\n    \"finance\": \"none\"\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"COLLABORATOR_LIMIT_REACHED\",\n  \"messageCode\": \"collaborator.limitReached\",\n  \"message\": \"Collaborator limit reached.\",\n  \"details\": {\n    \"cap\": 5\n  }\n}"
+            },
+            {
+              "name": "Invite Collaborator - 422 Self invite",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/trainer/collaborators",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "trainer",
+                    "collaborators"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"carlos.souza@example.com\",\n  \"permissions\": {\n    \"students\": \"edit\",\n    \"library\": \"view\",\n    \"anamneses\": \"none\",\n    \"feedbacks\": \"view\",\n    \"challenges\": \"none\",\n    \"ai\": \"none\",\n    \"finance\": \"none\"\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"COLLABORATOR_INVITE_SELF_INVITE\",\n  \"messageCode\": \"collaborator.invite.selfInvite\",\n  \"message\": \"You cannot invite yourself.\",\n  \"details\": {}\n}"
+            },
+            {
+              "name": "Invite Collaborator - 429 Daily limit",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/trainer/collaborators",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "trainer",
+                    "collaborators"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"carlos.souza@example.com\",\n  \"permissions\": {\n    \"students\": \"edit\",\n    \"library\": \"view\",\n    \"anamneses\": \"none\",\n    \"feedbacks\": \"view\",\n    \"challenges\": \"none\",\n    \"ai\": \"none\",\n    \"finance\": \"none\"\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Too Many Requests",
+              "code": 429,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"COLLABORATOR_INVITE_DAILY_LIMIT\",\n  \"messageCode\": \"collaborator.invite.dailyLimit\",\n  \"message\": \"Daily invitation limit reached.\",\n  \"details\": {}\n}"
+            },
+            {
+              "name": "Invite Collaborator - 502 Email send failed",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/trainer/collaborators",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "trainer",
+                    "collaborators"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"carlos.souza@example.com\",\n  \"permissions\": {\n    \"students\": \"edit\",\n    \"library\": \"view\",\n    \"anamneses\": \"none\",\n    \"feedbacks\": \"view\",\n    \"challenges\": \"none\",\n    \"ai\": \"none\",\n    \"finance\": \"none\"\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Bad Gateway",
+              "code": 502,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"COLLABORATOR_INVITE_EMAIL_SEND_FAILED\",\n  \"messageCode\": \"collaborator.invite.emailSendFailed\",\n  \"message\": \"The invitation email could not be sent. The invite was not created.\",\n  \"details\": {}\n}"
+            }
+          ]
+        },
+        {
+          "name": "Update Collaborator Permissions",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/trainer/collaborators/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trainer",
+                "collaborators",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "key",
+                  "value": "value",
+                  "description": "description"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"permissions\": {\n    \"students\": \"edit\",\n    \"library\": \"view\",\n    \"anamneses\": \"view\",\n    \"feedbacks\": \"view\",\n    \"challenges\": \"none\",\n    \"ai\": \"none\",\n    \"finance\": \"none\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Replaces the permission map of a PENDING or ACTIVE collaboration. Takes effect on the collaborator's next acting request. Requires TRAINER role."
+          },
+          "response": [
+            {
+              "name": "Update Collaborator Permissions - 200 OK",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/trainer/collaborators/:id",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "trainer",
+                    "collaborators",
+                    ":id"
+                  ],
+                  "variable": [
+                    {
+                      "key": "key",
+                      "value": "value",
+                      "description": "description"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"permissions\": {\n    \"students\": \"edit\",\n    \"library\": \"view\",\n    \"anamneses\": \"view\",\n    \"feedbacks\": \"view\",\n    \"challenges\": \"none\",\n    \"ai\": \"none\",\n    \"finance\": \"none\"\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"id\": \"7b1c9d2e-4a53-4f6b-8c10-2d9e5a7f3b61\",\n  \"email\": \"carlos.souza@example.com\",\n  \"status\": \"ACTIVE\",\n  \"permissions\": {\n    \"students\": \"edit\",\n    \"library\": \"view\",\n    \"anamneses\": \"view\",\n    \"feedbacks\": \"view\",\n    \"challenges\": \"none\",\n    \"ai\": \"none\",\n    \"finance\": \"none\"\n  },\n  \"collaborator\": {\n    \"id\": \"9d1e4b7a-2c3f-4a68-b5d0-7e8f9a0b1c2d\",\n    \"name\": \"Carlos Souza\",\n    \"email\": \"carlos.souza@example.com\",\n    \"avatarUrl\": \"https://cdn.example.com/avatars/carlos.jpg\"\n  },\n  \"invitedAt\": \"2026-12-09T12:00:00.000Z\",\n  \"expiresAt\": \"2026-12-16T12:00:00.000Z\",\n  \"acceptedAt\": \"2026-12-09T15:30:00.000Z\",\n  \"lastActiveAt\": \"2026-12-10T09:12:00.000Z\",\n  \"lastSentAt\": \"2026-12-09T12:00:00.000Z\",\n  \"sendCount\": 1\n}"
+            },
+            {
+              "name": "Update Collaborator Permissions - 400 Validation error",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/trainer/collaborators/:id",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "trainer",
+                    "collaborators",
+                    ":id"
+                  ],
+                  "variable": [
+                    {
+                      "key": "key",
+                      "value": "value",
+                      "description": "description"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"permissions\": {\n    \"students\": \"edit\",\n    \"library\": \"view\",\n    \"anamneses\": \"view\",\n    \"feedbacks\": \"view\",\n    \"challenges\": \"none\",\n    \"ai\": \"none\",\n    \"finance\": \"none\"\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"VALIDATION_ERROR\",\n  \"messageCode\": \"validation.failed\",\n  \"message\": \"Validation failed\",\n  \"details\": [\n    {\n      \"field\": \"permissions.ai\",\n      \"message\": \"must be equal to one of the allowed values\"\n    }\n  ]\n}"
+            },
+            {
+              "name": "Update Collaborator Permissions - 404 Not found",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/trainer/collaborators/:id",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "trainer",
+                    "collaborators",
+                    ":id"
+                  ],
+                  "variable": [
+                    {
+                      "key": "key",
+                      "value": "value",
+                      "description": "description"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"permissions\": {\n    \"students\": \"edit\",\n    \"library\": \"view\",\n    \"anamneses\": \"view\",\n    \"feedbacks\": \"view\",\n    \"challenges\": \"none\",\n    \"ai\": \"none\",\n    \"finance\": \"none\"\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"COLLABORATOR_NOT_FOUND\",\n  \"messageCode\": \"collaborator.notFound\",\n  \"message\": \"Collaboration not found.\",\n  \"details\": {}\n}"
+            }
+          ]
+        },
+        {
+          "name": "Remove Collaborator",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/trainer/collaborators/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trainer",
+                "collaborators",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "key",
+                  "value": "value",
+                  "description": "description"
+                }
+              ]
+            },
+            "description": "PENDING becomes REVOKED, ACTIVE becomes REMOVED. Works whatever the owner's plan. Requires TRAINER role."
+          },
+          "response": [
+            {
+              "name": "Remove Collaborator - 204 No Content",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/trainer/collaborators/:id",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "trainer",
+                    "collaborators",
+                    ":id"
+                  ],
+                  "variable": [
+                    {
+                      "key": "key",
+                      "value": "value",
+                      "description": "description"
+                    }
+                  ]
+                }
+              },
+              "status": "No Content",
+              "code": 204,
+              "_postman_previewlanguage": "text",
+              "header": [],
+              "body": ""
+            },
+            {
+              "name": "Remove Collaborator - 404 Not found",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/trainer/collaborators/:id",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "trainer",
+                    "collaborators",
+                    ":id"
+                  ],
+                  "variable": [
+                    {
+                      "key": "key",
+                      "value": "value",
+                      "description": "description"
+                    }
+                  ]
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"COLLABORATOR_NOT_FOUND\",\n  \"messageCode\": \"collaborator.notFound\",\n  \"message\": \"Collaboration not found.\",\n  \"details\": {}\n}"
+            }
+          ]
+        },
+        {
+          "name": "Resend Collaborator Invite",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/trainer/collaborators/:id/resend",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trainer",
+                "collaborators",
+                ":id",
+                "resend"
+              ],
+              "variable": [
+                {
+                  "key": "key",
+                  "value": "value",
+                  "description": "description"
+                }
+              ]
+            },
+            "description": "Rotates the token (the previous link stops working) and extends the expiry by 7 days. Requires TRAINER on DIAMOND or BETA. Resend cooldown applies (details.retryAfterSeconds)."
+          },
+          "response": [
+            {
+              "name": "Resend Collaborator Invite - 200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/trainer/collaborators/:id/resend",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "trainer",
+                    "collaborators",
+                    ":id",
+                    "resend"
+                  ],
+                  "variable": [
+                    {
+                      "key": "key",
+                      "value": "value",
+                      "description": "description"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"id\": \"7b1c9d2e-4a53-4f6b-8c10-2d9e5a7f3b61\",\n  \"email\": \"carlos.souza@example.com\",\n  \"status\": \"PENDING\",\n  \"permissions\": {\n    \"students\": \"edit\",\n    \"library\": \"view\",\n    \"anamneses\": \"none\",\n    \"feedbacks\": \"view\",\n    \"challenges\": \"none\",\n    \"ai\": \"none\",\n    \"finance\": \"none\"\n  },\n  \"collaborator\": null,\n  \"invitedAt\": \"2026-12-09T12:00:00.000Z\",\n  \"expiresAt\": \"2026-12-16T12:00:00.000Z\",\n  \"acceptedAt\": null,\n  \"lastActiveAt\": null,\n  \"lastSentAt\": \"2026-12-09T12:00:00.000Z\",\n  \"sendCount\": 2\n}"
+            },
+            {
+              "name": "Resend Collaborator Invite - 403 Plan required",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/trainer/collaborators/:id/resend",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "trainer",
+                    "collaborators",
+                    ":id",
+                    "resend"
+                  ],
+                  "variable": [
+                    {
+                      "key": "key",
+                      "value": "value",
+                      "description": "description"
+                    }
+                  ]
+                }
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"COLLABORATOR_PLAN_REQUIRED\",\n  \"messageCode\": \"collaborator.planRequired\",\n  \"message\": \"Inviting collaborators requires the Diamond plan.\",\n  \"details\": {}\n}"
+            },
+            {
+              "name": "Resend Collaborator Invite - 404 Not found",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/trainer/collaborators/:id/resend",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "trainer",
+                    "collaborators",
+                    ":id",
+                    "resend"
+                  ],
+                  "variable": [
+                    {
+                      "key": "key",
+                      "value": "value",
+                      "description": "description"
+                    }
+                  ]
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"COLLABORATOR_NOT_FOUND\",\n  \"messageCode\": \"collaborator.notFound\",\n  \"message\": \"Collaboration not found.\",\n  \"details\": {}\n}"
+            },
+            {
+              "name": "Resend Collaborator Invite - 409 Not pending",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/trainer/collaborators/:id/resend",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "trainer",
+                    "collaborators",
+                    ":id",
+                    "resend"
+                  ],
+                  "variable": [
+                    {
+                      "key": "key",
+                      "value": "value",
+                      "description": "description"
+                    }
+                  ]
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"COLLABORATOR_INVITE_NOT_PENDING\",\n  \"messageCode\": \"collaborator.invite.notPending\",\n  \"message\": \"This invitation is no longer pending.\",\n  \"details\": {}\n}"
+            },
+            {
+              "name": "Resend Collaborator Invite - 409 Max sends",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/trainer/collaborators/:id/resend",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "trainer",
+                    "collaborators",
+                    ":id",
+                    "resend"
+                  ],
+                  "variable": [
+                    {
+                      "key": "key",
+                      "value": "value",
+                      "description": "description"
+                    }
+                  ]
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"COLLABORATOR_INVITE_MAX_SENDS\",\n  \"messageCode\": \"collaborator.invite.maxSends\",\n  \"message\": \"Maximum number of sends reached for this invitation.\",\n  \"details\": {}\n}"
+            },
+            {
+              "name": "Resend Collaborator Invite - 429 Cooldown",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/trainer/collaborators/:id/resend",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "trainer",
+                    "collaborators",
+                    ":id",
+                    "resend"
+                  ],
+                  "variable": [
+                    {
+                      "key": "key",
+                      "value": "value",
+                      "description": "description"
+                    }
+                  ]
+                }
+              },
+              "status": "Too Many Requests",
+              "code": 429,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"COLLABORATOR_INVITE_RESEND_COOLDOWN\",\n  \"messageCode\": \"collaborator.invite.resendCooldown\",\n  \"message\": \"Wait before resending.\",\n  \"details\": {\n    \"retryAfterSeconds\": 120\n  }\n}"
+            },
+            {
+              "name": "Resend Collaborator Invite - 502 Email send failed",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/trainer/collaborators/:id/resend",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "trainer",
+                    "collaborators",
+                    ":id",
+                    "resend"
+                  ],
+                  "variable": [
+                    {
+                      "key": "key",
+                      "value": "value",
+                      "description": "description"
+                    }
+                  ]
+                }
+              },
+              "status": "Bad Gateway",
+              "code": 502,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"COLLABORATOR_INVITE_EMAIL_SEND_FAILED\",\n  \"messageCode\": \"collaborator.invite.emailSendFailed\",\n  \"message\": \"The invitation email could not be sent.\",\n  \"details\": {}\n}"
+            }
+          ]
+        },
+        {
+          "name": "Collaborator Activity",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/trainer/collaborators/:id/activity?cursor=a1b2c3d4-0e1f-4a2b-9c3d-4e5f6a7b8c9d&limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trainer",
+                "collaborators",
+                ":id",
+                "activity"
+              ],
+              "query": [
+                {
+                  "key": "cursor",
+                  "value": "a1b2c3d4-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
+                  "description": "nextCursor of the previous page"
+                },
+                {
+                  "key": "limit",
+                  "value": "20",
+                  "description": "1-50, default 20"
+                }
+              ],
+              "variable": [
+                {
+                  "key": "key",
+                  "value": "value",
+                  "description": "description"
+                }
+              ]
+            },
+            "description": "Cursor-paginated activity of one collaborator: acting writes (2xx), denied attempts (permissionDenied/routeNotAllowed) and membership events. actionLabel is localized by the app-language header. Requires TRAINER role."
+          },
+          "response": [
+            {
+              "name": "Collaborator Activity - 200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/trainer/collaborators/:id/activity?cursor=a1b2c3d4-0e1f-4a2b-9c3d-4e5f6a7b8c9d&limit=20",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "trainer",
+                    "collaborators",
+                    ":id",
+                    "activity"
+                  ],
+                  "query": [
+                    {
+                      "key": "cursor",
+                      "value": "a1b2c3d4-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
+                      "description": "nextCursor of the previous page"
+                    },
+                    {
+                      "key": "limit",
+                      "value": "20",
+                      "description": "1-50, default 20"
+                    }
+                  ],
+                  "variable": [
+                    {
+                      "key": "key",
+                      "value": "value",
+                      "description": "description"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"items\": [\n    {\n      \"id\": \"c2d3e4f5-0a1b-4c2d-8e3f-4a5b6c7d8e9f\",\n      \"kind\": \"action\",\n      \"event\": null,\n      \"area\": \"students\",\n      \"verb\": \"update\",\n      \"statusCode\": 200,\n      \"actionLabel\": \"Alterou · Alunos\",\n      \"studentId\": \"e1f2a3b4-5c6d-4e7f-8a9b-0c1d2e3f4a5b\",\n      \"studentName\": \"Maria Lima\",\n      \"createdAt\": \"2026-12-10T09:12:00.000Z\"\n    },\n    {\n      \"id\": \"a1b2c3d4-0e1f-4a2b-9c3d-4e5f6a7b8c9d\",\n      \"kind\": \"membership\",\n      \"event\": \"accepted\",\n      \"area\": null,\n      \"verb\": null,\n      \"statusCode\": null,\n      \"actionLabel\": \"Aceitou o convite\",\n      \"studentId\": null,\n      \"studentName\": null,\n      \"createdAt\": \"2026-12-09T15:30:00.000Z\"\n    }\n  ],\n  \"nextCursor\": \"a1b2c3d4-0e1f-4a2b-9c3d-4e5f6a7b8c9d\"\n}"
+            },
+            {
+              "name": "Collaborator Activity - 400 Validation error",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/trainer/collaborators/:id/activity?cursor=a1b2c3d4-0e1f-4a2b-9c3d-4e5f6a7b8c9d&limit=20",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "trainer",
+                    "collaborators",
+                    ":id",
+                    "activity"
+                  ],
+                  "query": [
+                    {
+                      "key": "cursor",
+                      "value": "a1b2c3d4-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
+                      "description": "nextCursor of the previous page"
+                    },
+                    {
+                      "key": "limit",
+                      "value": "20",
+                      "description": "1-50, default 20"
+                    }
+                  ],
+                  "variable": [
+                    {
+                      "key": "key",
+                      "value": "value",
+                      "description": "description"
+                    }
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"VALIDATION_ERROR\",\n  \"messageCode\": \"validation.failed\",\n  \"message\": \"Validation failed\",\n  \"details\": [\n    {\n      \"field\": \"limit\",\n      \"message\": \"must be <= 50\"\n    }\n  ]\n}"
+            },
+            {
+              "name": "Collaborator Activity - 404 Not found",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/trainer/collaborators/:id/activity?cursor=a1b2c3d4-0e1f-4a2b-9c3d-4e5f6a7b8c9d&limit=20",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "trainer",
+                    "collaborators",
+                    ":id",
+                    "activity"
+                  ],
+                  "query": [
+                    {
+                      "key": "cursor",
+                      "value": "a1b2c3d4-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
+                      "description": "nextCursor of the previous page"
+                    },
+                    {
+                      "key": "limit",
+                      "value": "20",
+                      "description": "1-50, default 20"
+                    }
+                  ],
+                  "variable": [
+                    {
+                      "key": "key",
+                      "value": "value",
+                      "description": "description"
+                    }
+                  ]
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"COLLABORATOR_NOT_FOUND\",\n  \"messageCode\": \"collaborator.notFound\",\n  \"message\": \"Collaboration not found.\",\n  \"details\": {}\n}"
+            }
+          ]
+        },
+        {
+          "name": "My Collaborations",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/my/collaborations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "my",
+                "collaborations"
+              ]
+            },
+            "description": "Accounts the caller collaborates on (items) and pending invites addressed to the caller's email (invites; empty while the email is unverified)."
+          },
+          "response": [
+            {
+              "name": "My Collaborations - 200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/my/collaborations",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "my",
+                    "collaborations"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"items\": [\n    {\n      \"id\": \"7b1c9d2e-4a53-4f6b-8c10-2d9e5a7f3b61\",\n      \"status\": \"ACTIVE\",\n      \"owner\": {\n        \"name\": \"Ana Martins\",\n        \"avatarUrl\": \"https://cdn.example.com/avatars/ana.jpg\"\n      },\n      \"permissions\": {\n        \"students\": \"edit\",\n        \"library\": \"view\",\n        \"anamneses\": \"none\",\n        \"feedbacks\": \"view\",\n        \"challenges\": \"none\",\n        \"ai\": \"none\",\n        \"finance\": \"none\"\n      },\n      \"ownerPlanActive\": true,\n      \"ownerPlan\": {\n        \"tier\": \"DIAMOND\",\n        \"limits\": {\n          \"studentCap\": null,\n          \"aiActionsPerStudent\": null,\n          \"aiActionsTrainerCap\": null,\n          \"branding\": true,\n          \"championships\": true,\n          \"collaboratorCap\": 5\n        }\n      },\n      \"acceptedAt\": \"2026-12-09T15:30:00.000Z\",\n      \"lastActiveAt\": \"2026-12-10T09:12:00.000Z\"\n    }\n  ],\n  \"invites\": [\n    {\n      \"id\": \"5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b\",\n      \"status\": \"PENDING\",\n      \"owner\": {\n        \"name\": \"Ana Martins\",\n        \"avatarUrl\": \"https://cdn.example.com/avatars/ana.jpg\"\n      },\n      \"permissions\": {\n        \"students\": \"edit\",\n        \"library\": \"view\",\n        \"anamneses\": \"none\",\n        \"feedbacks\": \"view\",\n        \"challenges\": \"none\",\n        \"ai\": \"none\",\n        \"finance\": \"none\"\n      },\n      \"invitedAt\": \"2026-12-09T12:00:00.000Z\",\n      \"expiresAt\": \"2026-12-16T12:00:00.000Z\"\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "Accept Invite by Token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/my/collaborations/accept",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "my",
+                "collaborations",
+                "accept"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{collaborationToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Accepts the invite identified by the emailed raw token. Rate limited: 20 requests/minute. Requires a verified email matching the invite."
+          },
+          "response": [
+            {
+              "name": "Accept Invite by Token - 200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/my/collaborations/accept",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "my",
+                    "collaborations",
+                    "accept"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"token\": \"{{collaborationToken}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"id\": \"7b1c9d2e-4a53-4f6b-8c10-2d9e5a7f3b61\",\n  \"status\": \"ACTIVE\",\n  \"owner\": {\n    \"name\": \"Ana Martins\",\n    \"avatarUrl\": \"https://cdn.example.com/avatars/ana.jpg\"\n  },\n  \"permissions\": {\n    \"students\": \"edit\",\n    \"library\": \"view\",\n    \"anamneses\": \"none\",\n    \"feedbacks\": \"view\",\n    \"challenges\": \"none\",\n    \"ai\": \"none\",\n    \"finance\": \"none\"\n  },\n  \"ownerPlanActive\": true,\n  \"ownerPlan\": {\n    \"tier\": \"DIAMOND\",\n    \"limits\": {\n      \"studentCap\": null,\n      \"aiActionsPerStudent\": null,\n      \"aiActionsTrainerCap\": null,\n      \"branding\": true,\n      \"championships\": true,\n      \"collaboratorCap\": 5\n    }\n  },\n  \"acceptedAt\": \"2026-12-09T15:30:00.000Z\",\n  \"lastActiveAt\": \"2026-12-10T09:12:00.000Z\"\n}"
+            },
+            {
+              "name": "Accept Invite by Token - 400 Validation error",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/my/collaborations/accept",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "my",
+                    "collaborations",
+                    "accept"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"token\": \"{{collaborationToken}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"VALIDATION_ERROR\",\n  \"messageCode\": \"validation.failed\",\n  \"message\": \"Validation failed\",\n  \"details\": [\n    {\n      \"field\": \"token\",\n      \"message\": \"must have required property 'token'\"\n    }\n  ]\n}"
+            },
+            {
+              "name": "Accept Invite by Token - 403 Email mismatch",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/my/collaborations/accept",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "my",
+                    "collaborations",
+                    "accept"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"token\": \"{{collaborationToken}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"COLLABORATOR_INVITE_EMAIL_MISMATCH\",\n  \"messageCode\": \"collaborator.invite.emailMismatch\",\n  \"message\": \"This invitation was sent to another email address.\",\n  \"details\": {}\n}"
+            },
+            {
+              "name": "Accept Invite by Token - 403 Email not verified",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/my/collaborations/accept",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "my",
+                    "collaborations",
+                    "accept"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"token\": \"{{collaborationToken}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"COLLABORATOR_INVITE_EMAIL_NOT_VERIFIED\",\n  \"messageCode\": \"collaborator.invite.emailNotVerified\",\n  \"message\": \"Verify your email to answer this invitation.\",\n  \"details\": {}\n}"
+            },
+            {
+              "name": "Accept Invite by Token - 404 Invite not found",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/my/collaborations/accept",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "my",
+                    "collaborations",
+                    "accept"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"token\": \"{{collaborationToken}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"COLLABORATOR_INVITE_NOT_FOUND\",\n  \"messageCode\": \"collaborator.invite.notFound\",\n  \"message\": \"Invitation not found.\",\n  \"details\": {}\n}"
+            },
+            {
+              "name": "Accept Invite by Token - 409 Not pending",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/my/collaborations/accept",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "my",
+                    "collaborations",
+                    "accept"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"token\": \"{{collaborationToken}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"COLLABORATOR_INVITE_NOT_PENDING\",\n  \"messageCode\": \"collaborator.invite.notPending\",\n  \"message\": \"This invitation is no longer pending.\",\n  \"details\": {}\n}"
+            },
+            {
+              "name": "Accept Invite by Token - 410 Expired",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/my/collaborations/accept",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "my",
+                    "collaborations",
+                    "accept"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"token\": \"{{collaborationToken}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Gone",
+              "code": 410,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"COLLABORATOR_INVITE_EXPIRED\",\n  \"messageCode\": \"collaborator.invite.expired\",\n  \"message\": \"This invitation has expired.\",\n  \"details\": {}\n}"
+            }
+          ]
+        },
+        {
+          "name": "Decline Invite by Token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/my/collaborations/decline",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "my",
+                "collaborations",
+                "decline"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{collaborationToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Declines the invite identified by the emailed raw token. Rate limited: 20 requests/minute. Requires a verified email matching the invite."
+          },
+          "response": [
+            {
+              "name": "Decline Invite by Token - 200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/my/collaborations/decline",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "my",
+                    "collaborations",
+                    "decline"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"token\": \"{{collaborationToken}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"id\": \"7b1c9d2e-4a53-4f6b-8c10-2d9e5a7f3b61\",\n  \"status\": \"DECLINED\"\n}"
+            },
+            {
+              "name": "Decline Invite by Token - 400 Validation error",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/my/collaborations/decline",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "my",
+                    "collaborations",
+                    "decline"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"token\": \"{{collaborationToken}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"VALIDATION_ERROR\",\n  \"messageCode\": \"validation.failed\",\n  \"message\": \"Validation failed\",\n  \"details\": [\n    {\n      \"field\": \"token\",\n      \"message\": \"must have required property 'token'\"\n    }\n  ]\n}"
+            },
+            {
+              "name": "Decline Invite by Token - 403 Email mismatch",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/my/collaborations/decline",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "my",
+                    "collaborations",
+                    "decline"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"token\": \"{{collaborationToken}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"COLLABORATOR_INVITE_EMAIL_MISMATCH\",\n  \"messageCode\": \"collaborator.invite.emailMismatch\",\n  \"message\": \"This invitation was sent to another email address.\",\n  \"details\": {}\n}"
+            },
+            {
+              "name": "Decline Invite by Token - 403 Email not verified",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/my/collaborations/decline",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "my",
+                    "collaborations",
+                    "decline"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"token\": \"{{collaborationToken}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"COLLABORATOR_INVITE_EMAIL_NOT_VERIFIED\",\n  \"messageCode\": \"collaborator.invite.emailNotVerified\",\n  \"message\": \"Verify your email to answer this invitation.\",\n  \"details\": {}\n}"
+            },
+            {
+              "name": "Decline Invite by Token - 404 Invite not found",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/my/collaborations/decline",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "my",
+                    "collaborations",
+                    "decline"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"token\": \"{{collaborationToken}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"COLLABORATOR_INVITE_NOT_FOUND\",\n  \"messageCode\": \"collaborator.invite.notFound\",\n  \"message\": \"Invitation not found.\",\n  \"details\": {}\n}"
+            },
+            {
+              "name": "Decline Invite by Token - 409 Not pending",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/my/collaborations/decline",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "my",
+                    "collaborations",
+                    "decline"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"token\": \"{{collaborationToken}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"COLLABORATOR_INVITE_NOT_PENDING\",\n  \"messageCode\": \"collaborator.invite.notPending\",\n  \"message\": \"This invitation is no longer pending.\",\n  \"details\": {}\n}"
+            },
+            {
+              "name": "Decline Invite by Token - 410 Expired",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/my/collaborations/decline",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "my",
+                    "collaborations",
+                    "decline"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"token\": \"{{collaborationToken}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Gone",
+              "code": 410,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"COLLABORATOR_INVITE_EXPIRED\",\n  \"messageCode\": \"collaborator.invite.expired\",\n  \"message\": \"This invitation has expired.\",\n  \"details\": {}\n}"
+            }
+          ]
+        },
+        {
+          "name": "Accept Invite by Id",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/my/collaborations/:id/accept",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "my",
+                "collaborations",
+                ":id",
+                "accept"
+              ],
+              "variable": [
+                {
+                  "key": "key",
+                  "value": "value",
+                  "description": "description"
+                }
+              ]
+            },
+            "description": "Accepts a pending invite listed in GET /my/collaborations (invites). Rate limited: 20 requests/minute. Requires a verified email matching the invite."
+          },
+          "response": [
+            {
+              "name": "Accept Invite by Id - 200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/my/collaborations/:id/accept",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "my",
+                    "collaborations",
+                    ":id",
+                    "accept"
+                  ],
+                  "variable": [
+                    {
+                      "key": "key",
+                      "value": "value",
+                      "description": "description"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"id\": \"7b1c9d2e-4a53-4f6b-8c10-2d9e5a7f3b61\",\n  \"status\": \"ACTIVE\",\n  \"owner\": {\n    \"name\": \"Ana Martins\",\n    \"avatarUrl\": \"https://cdn.example.com/avatars/ana.jpg\"\n  },\n  \"permissions\": {\n    \"students\": \"edit\",\n    \"library\": \"view\",\n    \"anamneses\": \"none\",\n    \"feedbacks\": \"view\",\n    \"challenges\": \"none\",\n    \"ai\": \"none\",\n    \"finance\": \"none\"\n  },\n  \"ownerPlanActive\": true,\n  \"ownerPlan\": {\n    \"tier\": \"DIAMOND\",\n    \"limits\": {\n      \"studentCap\": null,\n      \"aiActionsPerStudent\": null,\n      \"aiActionsTrainerCap\": null,\n      \"branding\": true,\n      \"championships\": true,\n      \"collaboratorCap\": 5\n    }\n  },\n  \"acceptedAt\": \"2026-12-09T15:30:00.000Z\",\n  \"lastActiveAt\": \"2026-12-10T09:12:00.000Z\"\n}"
+            },
+            {
+              "name": "Accept Invite by Id - 400 Validation error",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/my/collaborations/:id/accept",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "my",
+                    "collaborations",
+                    ":id",
+                    "accept"
+                  ],
+                  "variable": [
+                    {
+                      "key": "key",
+                      "value": "value",
+                      "description": "description"
+                    }
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"VALIDATION_ERROR\",\n  \"messageCode\": \"validation.failed\",\n  \"message\": \"Validation failed\",\n  \"details\": [\n    {\n      \"field\": \"id\",\n      \"message\": \"must match format \\\"uuid\\\"\"\n    }\n  ]\n}"
+            },
+            {
+              "name": "Accept Invite by Id - 403 Email mismatch",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/my/collaborations/:id/accept",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "my",
+                    "collaborations",
+                    ":id",
+                    "accept"
+                  ],
+                  "variable": [
+                    {
+                      "key": "key",
+                      "value": "value",
+                      "description": "description"
+                    }
+                  ]
+                }
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"COLLABORATOR_INVITE_EMAIL_MISMATCH\",\n  \"messageCode\": \"collaborator.invite.emailMismatch\",\n  \"message\": \"This invitation was sent to another email address.\",\n  \"details\": {}\n}"
+            },
+            {
+              "name": "Accept Invite by Id - 403 Email not verified",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/my/collaborations/:id/accept",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "my",
+                    "collaborations",
+                    ":id",
+                    "accept"
+                  ],
+                  "variable": [
+                    {
+                      "key": "key",
+                      "value": "value",
+                      "description": "description"
+                    }
+                  ]
+                }
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"COLLABORATOR_INVITE_EMAIL_NOT_VERIFIED\",\n  \"messageCode\": \"collaborator.invite.emailNotVerified\",\n  \"message\": \"Verify your email to answer this invitation.\",\n  \"details\": {}\n}"
+            },
+            {
+              "name": "Accept Invite by Id - 404 Invite not found",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/my/collaborations/:id/accept",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "my",
+                    "collaborations",
+                    ":id",
+                    "accept"
+                  ],
+                  "variable": [
+                    {
+                      "key": "key",
+                      "value": "value",
+                      "description": "description"
+                    }
+                  ]
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"COLLABORATOR_INVITE_NOT_FOUND\",\n  \"messageCode\": \"collaborator.invite.notFound\",\n  \"message\": \"Invitation not found.\",\n  \"details\": {}\n}"
+            },
+            {
+              "name": "Accept Invite by Id - 409 Not pending",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/my/collaborations/:id/accept",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "my",
+                    "collaborations",
+                    ":id",
+                    "accept"
+                  ],
+                  "variable": [
+                    {
+                      "key": "key",
+                      "value": "value",
+                      "description": "description"
+                    }
+                  ]
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"COLLABORATOR_INVITE_NOT_PENDING\",\n  \"messageCode\": \"collaborator.invite.notPending\",\n  \"message\": \"This invitation is no longer pending.\",\n  \"details\": {}\n}"
+            },
+            {
+              "name": "Accept Invite by Id - 410 Expired",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/my/collaborations/:id/accept",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "my",
+                    "collaborations",
+                    ":id",
+                    "accept"
+                  ],
+                  "variable": [
+                    {
+                      "key": "key",
+                      "value": "value",
+                      "description": "description"
+                    }
+                  ]
+                }
+              },
+              "status": "Gone",
+              "code": 410,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"COLLABORATOR_INVITE_EXPIRED\",\n  \"messageCode\": \"collaborator.invite.expired\",\n  \"message\": \"This invitation has expired.\",\n  \"details\": {}\n}"
+            }
+          ]
+        },
+        {
+          "name": "Decline Invite by Id",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/my/collaborations/:id/decline",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "my",
+                "collaborations",
+                ":id",
+                "decline"
+              ],
+              "variable": [
+                {
+                  "key": "key",
+                  "value": "value",
+                  "description": "description"
+                }
+              ]
+            },
+            "description": "Declines a pending invite listed in GET /my/collaborations (invites). Rate limited: 20 requests/minute. Requires a verified email matching the invite."
+          },
+          "response": [
+            {
+              "name": "Decline Invite by Id - 200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/my/collaborations/:id/decline",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "my",
+                    "collaborations",
+                    ":id",
+                    "decline"
+                  ],
+                  "variable": [
+                    {
+                      "key": "key",
+                      "value": "value",
+                      "description": "description"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"id\": \"7b1c9d2e-4a53-4f6b-8c10-2d9e5a7f3b61\",\n  \"status\": \"DECLINED\"\n}"
+            },
+            {
+              "name": "Decline Invite by Id - 400 Validation error",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/my/collaborations/:id/decline",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "my",
+                    "collaborations",
+                    ":id",
+                    "decline"
+                  ],
+                  "variable": [
+                    {
+                      "key": "key",
+                      "value": "value",
+                      "description": "description"
+                    }
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"VALIDATION_ERROR\",\n  \"messageCode\": \"validation.failed\",\n  \"message\": \"Validation failed\",\n  \"details\": [\n    {\n      \"field\": \"id\",\n      \"message\": \"must match format \\\"uuid\\\"\"\n    }\n  ]\n}"
+            },
+            {
+              "name": "Decline Invite by Id - 403 Email mismatch",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/my/collaborations/:id/decline",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "my",
+                    "collaborations",
+                    ":id",
+                    "decline"
+                  ],
+                  "variable": [
+                    {
+                      "key": "key",
+                      "value": "value",
+                      "description": "description"
+                    }
+                  ]
+                }
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"COLLABORATOR_INVITE_EMAIL_MISMATCH\",\n  \"messageCode\": \"collaborator.invite.emailMismatch\",\n  \"message\": \"This invitation was sent to another email address.\",\n  \"details\": {}\n}"
+            },
+            {
+              "name": "Decline Invite by Id - 403 Email not verified",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/my/collaborations/:id/decline",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "my",
+                    "collaborations",
+                    ":id",
+                    "decline"
+                  ],
+                  "variable": [
+                    {
+                      "key": "key",
+                      "value": "value",
+                      "description": "description"
+                    }
+                  ]
+                }
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"COLLABORATOR_INVITE_EMAIL_NOT_VERIFIED\",\n  \"messageCode\": \"collaborator.invite.emailNotVerified\",\n  \"message\": \"Verify your email to answer this invitation.\",\n  \"details\": {}\n}"
+            },
+            {
+              "name": "Decline Invite by Id - 404 Invite not found",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/my/collaborations/:id/decline",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "my",
+                    "collaborations",
+                    ":id",
+                    "decline"
+                  ],
+                  "variable": [
+                    {
+                      "key": "key",
+                      "value": "value",
+                      "description": "description"
+                    }
+                  ]
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"COLLABORATOR_INVITE_NOT_FOUND\",\n  \"messageCode\": \"collaborator.invite.notFound\",\n  \"message\": \"Invitation not found.\",\n  \"details\": {}\n}"
+            },
+            {
+              "name": "Decline Invite by Id - 409 Not pending",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/my/collaborations/:id/decline",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "my",
+                    "collaborations",
+                    ":id",
+                    "decline"
+                  ],
+                  "variable": [
+                    {
+                      "key": "key",
+                      "value": "value",
+                      "description": "description"
+                    }
+                  ]
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"COLLABORATOR_INVITE_NOT_PENDING\",\n  \"messageCode\": \"collaborator.invite.notPending\",\n  \"message\": \"This invitation is no longer pending.\",\n  \"details\": {}\n}"
+            },
+            {
+              "name": "Decline Invite by Id - 410 Expired",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/my/collaborations/:id/decline",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "my",
+                    "collaborations",
+                    ":id",
+                    "decline"
+                  ],
+                  "variable": [
+                    {
+                      "key": "key",
+                      "value": "value",
+                      "description": "description"
+                    }
+                  ]
+                }
+              },
+              "status": "Gone",
+              "code": 410,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"COLLABORATOR_INVITE_EXPIRED\",\n  \"messageCode\": \"collaborator.invite.expired\",\n  \"message\": \"This invitation has expired.\",\n  \"details\": {}\n}"
+            }
+          ]
+        },
+        {
+          "name": "Leave Collaboration",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/my/collaborations/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "my",
+                "collaborations",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "key",
+                  "value": "value",
+                  "description": "description"
+                }
+              ]
+            },
+            "description": "Collaborator leaves an account (status LEFT)."
+          },
+          "response": [
+            {
+              "name": "Leave Collaboration - 204 No Content",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/my/collaborations/:id",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "my",
+                    "collaborations",
+                    ":id"
+                  ],
+                  "variable": [
+                    {
+                      "key": "key",
+                      "value": "value",
+                      "description": "description"
+                    }
+                  ]
+                }
+              },
+              "status": "No Content",
+              "code": 204,
+              "_postman_previewlanguage": "text",
+              "header": [],
+              "body": ""
+            },
+            {
+              "name": "Leave Collaboration - 404 Not found",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/my/collaborations/:id",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "my",
+                    "collaborations",
+                    ":id"
+                  ],
+                  "variable": [
+                    {
+                      "key": "key",
+                      "value": "value",
+                      "description": "description"
+                    }
+                  ]
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"COLLABORATOR_NOT_FOUND\",\n  \"messageCode\": \"collaborator.notFound\",\n  \"message\": \"Collaboration not found.\",\n  \"details\": {}\n}"
+            }
+          ]
+        },
+        {
+          "name": "Preview Collaborator Invite",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/collaborator-invites/preview?token={{collaborationToken}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "collaborator-invites",
+                "preview"
+              ],
+              "query": [
+                {
+                  "key": "token",
+                  "value": "{{collaborationToken}}",
+                  "description": "Raw token from the invite email link"
+                }
+              ]
+            },
+            "description": "Public (no auth). Shows who invited, the masked email and whether an account already exists. Rate limited: 10 requests/minute per IP."
+          },
+          "response": [
+            {
+              "name": "Preview Collaborator Invite - 200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/collaborator-invites/preview?token={{collaborationToken}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "collaborator-invites",
+                    "preview"
+                  ],
+                  "query": [
+                    {
+                      "key": "token",
+                      "value": "{{collaborationToken}}",
+                      "description": "Raw token from the invite email link"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"ownerName\": \"Ana Martins\",\n  \"emailMasked\": \"c***@example.com\",\n  \"accountExists\": true,\n  \"status\": \"PENDING\"\n}"
+            },
+            {
+              "name": "Preview Collaborator Invite - 400 Validation error",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/collaborator-invites/preview?token={{collaborationToken}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "collaborator-invites",
+                    "preview"
+                  ],
+                  "query": [
+                    {
+                      "key": "token",
+                      "value": "{{collaborationToken}}",
+                      "description": "Raw token from the invite email link"
+                    }
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"VALIDATION_ERROR\",\n  \"messageCode\": \"validation.failed\",\n  \"message\": \"Validation failed\",\n  \"details\": [\n    {\n      \"field\": \"token\",\n      \"message\": \"must have required property 'token'\"\n    }\n  ]\n}"
+            },
+            {
+              "name": "Preview Collaborator Invite - 404 Invite not found",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/collaborator-invites/preview?token={{collaborationToken}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "collaborator-invites",
+                    "preview"
+                  ],
+                  "query": [
+                    {
+                      "key": "token",
+                      "value": "{{collaborationToken}}",
+                      "description": "Raw token from the invite email link"
+                    }
+                  ]
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"COLLABORATOR_INVITE_NOT_FOUND\",\n  \"messageCode\": \"collaborator.invite.notFound\",\n  \"message\": \"Invitation not found.\",\n  \"details\": {}\n}"
+            },
+            {
+              "name": "Preview Collaborator Invite - 410 Expired",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/collaborator-invites/preview?token={{collaborationToken}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "collaborator-invites",
+                    "preview"
+                  ],
+                  "query": [
+                    {
+                      "key": "token",
+                      "value": "{{collaborationToken}}",
+                      "description": "Raw token from the invite email link"
+                    }
+                  ]
+                }
+              },
+              "status": "Gone",
+              "code": 410,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"COLLABORATOR_INVITE_EXPIRED\",\n  \"messageCode\": \"collaborator.invite.expired\",\n  \"message\": \"This invitation has expired.\",\n  \"details\": {}\n}"
+            },
+            {
+              "name": "Preview Collaborator Invite - 429 Rate limited",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/collaborator-invites/preview?token={{collaborationToken}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "collaborator-invites",
+                    "preview"
+                  ],
+                  "query": [
+                    {
+                      "key": "token",
+                      "value": "{{collaborationToken}}",
+                      "description": "Raw token from the invite email link"
+                    }
+                  ]
+                }
+              },
+              "status": "Too Many Requests",
+              "code": 429,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"TOO_MANY_REQUESTS\",\n  \"messageCode\": \"request.rateLimitExceeded\",\n  \"message\": \"Too many requests. Please wait a moment and try again.\",\n  \"details\": {}\n}"
             }
           ]
         }

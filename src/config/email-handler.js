@@ -1086,6 +1086,26 @@ ${renderStoreButtonsBlock()}
         });
     }
 
+    // Invite to collaborate in a trainer's Teufit account: the link opens the web page that accepts or declines it.
+    sendCollaboratorInviteEmail({to, ownerName: rawOwnerName, inviteUrl}) {
+        const ownerName = sanitizeSubjectText(rawOwnerName);
+        const label = ownerName ? escapeHtml(ownerName) : 'Um profissional';
+        const subject = ownerName
+            ? `[Teufit] ${ownerName} convidou você para colaborar no Teufit`
+            : '[Teufit] Você foi convidado para colaborar no Teufit';
+        const html = renderTransactionalEmail({
+            title: 'Convite para colaborar',
+            heading: `${label} convidou você para colaborar`,
+            bodyHtml: [
+                renderParagraph(`${label} quer que você trabalhe junto na conta Teufit, com acesso às áreas que escolheu para você.`),
+                renderParagraph('Abra o convite para aceitar ou recusar. Se ainda não tem conta, crie uma usando <strong>este mesmo e-mail</strong>. Você continua com o seu próprio perfil.'),
+                renderSubscriptionButton('Ver convite', inviteUrl),
+                renderParagraph('Este convite expira em 7 dias.'),
+            ].join('\n'),
+        });
+        return sendTransactional(this, { to, subject, html });
+    }
+
     // Invite email for a person without an account: create it, then accept or decline in the app.
     sendPatientInviteEmail({to, nutritionistName: rawNutritionistName}) {
         const nutritionistName = sanitizeSubjectText(rawNutritionistName);
