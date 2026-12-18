@@ -37,7 +37,7 @@ import {
   seedTrainer,
 } from '../helpers/platform-billing-fixtures.js';
 
-const { FREE, PRO, PLATINUM, DIAMOND } = PLATFORM_PLAN_TIERS;
+const { FREE, PRO, DIAMOND } = PLATFORM_PLAN_TIERS;
 const { ACTIVE, TRIALING, PAST_DUE } = PLATFORM_SUBSCRIPTION_STATUSES;
 const { MONTHLY } = ASAAS_CYCLES;
 const { PIX, CREDIT_CARD, BOLETO } = ASAAS_BILLING_TYPES;
@@ -82,13 +82,13 @@ const ROWS_PAID_WHILE_THE_JOB_RUNS = [
     step: 'past-due downgrade',
     subscription: {
       ...LINKED_TO_ASAAS,
-      tier: PLATINUM,
+      tier: DIAMOND,
       status: PAST_DUE,
       pastDueSince: daysAgo(PAST_DUE_GRACE_DAYS + 0.1),
-      priceAmount: LIST_PRICES.PLATINUM.monthly,
+      priceAmount: LIST_PRICES.DIAMOND.monthly,
       currentPeriodEnd: daysAgo(PAST_DUE_GRACE_DAYS + 0.1),
     },
-    paidTier: PLATINUM,
+    paidTier: DIAMOND,
   },
   {
     step: 'cancel at period end',

@@ -30,7 +30,7 @@ import {
   writeSubscription,
 } from '../helpers/platform-billing-review3-world.js';
 
-const { FREE, STARTER, PRO, PLATINUM, DIAMOND } = PLATFORM_PLAN_TIERS;
+const { FREE, STARTER, PRO, DIAMOND } = PLATFORM_PLAN_TIERS;
 const { ACTIVE } = PLATFORM_SUBSCRIPTION_STATUSES;
 const { MONTHLY } = ASAAS_CYCLES;
 const PERIOD_START = new Date('2027-04-01T12:00:00.000Z');
@@ -82,8 +82,8 @@ const CHANGES_BEFORE_A_DOWNGRADE_IS_WRITTEN = [
   },
   {
     label: 'another request claims an upgrade with its charge',
-    concurrentData: { pendingTier: PLATINUM, pendingUpgradePaymentId: OTHER_CHARGE_ID },
-    rowAfter: { tier: PRO, pendingTier: PLATINUM, pendingUpgradePaymentId: OTHER_CHARGE_ID },
+    concurrentData: { pendingTier: DIAMOND, pendingUpgradePaymentId: OTHER_CHARGE_ID },
+    rowAfter: { tier: PRO, pendingTier: DIAMOND, pendingUpgradePaymentId: OTHER_CHARGE_ID },
   },
 ];
 
@@ -147,17 +147,17 @@ describe('platform-checkout-service: conditional writes of a tier change (review
       });
 
       it('should answer 409 resource.conflict (PLATFORM_PLAN_CHANGE_NOT_ALLOWED)', async () => {
-        await expect(changeWith(world.prisma, PLATINUM)).rejects.toMatchObject(CHANGE_NOT_ALLOWED);
+        await expect(changeWith(world.prisma, DIAMOND)).rejects.toMatchObject(CHANGE_NOT_ALLOWED);
       });
 
       it('should not store its charge on the row', async () => {
-        await changeWith(world.prisma, PLATINUM).catch(() => {});
+        await changeWith(world.prisma, DIAMOND).catch(() => {});
 
         expect(storedSubscription()).toMatchObject(rowAfter);
       });
 
       it('should delete at Asaas the charge it had just created, and only that one', async () => {
-        await changeWith(world.prisma, PLATINUM).catch(() => {});
+        await changeWith(world.prisma, DIAMOND).catch(() => {});
 
         expect(asaasClient.deletePayment).toHaveBeenCalledOnce();
         expect(asaasClient.deletePayment).toHaveBeenCalledWith(httpClient, ASAAS_CONFIG, NEW_CHARGE_ID);
@@ -169,9 +169,9 @@ describe('platform-checkout-service: conditional writes of a tier change (review
     it('should store its charge on the row and keep the tier until it is paid', async () => {
       seedPaidPlan(PRO);
 
-      await changeWith(world.prisma, PLATINUM);
+      await changeWith(world.prisma, DIAMOND);
 
-      expect(storedSubscription()).toMatchObject({ tier: PRO, pendingTier: PLATINUM, pendingUpgradePaymentId: NEW_CHARGE_ID });
+      expect(storedSubscription()).toMatchObject({ tier: PRO, pendingTier: DIAMOND, pendingUpgradePaymentId: NEW_CHARGE_ID });
       expect(asaasClient.deletePayment).not.toHaveBeenCalled();
     });
   });
@@ -188,11 +188,11 @@ describe('platform-checkout-service: conditional writes of a tier change (review
       });
 
       it('should answer 409 resource.conflict (PLATFORM_PLAN_CHANGE_NOT_ALLOWED)', async () => {
-        await expect(changeWith(prisma, PLATINUM)).rejects.toMatchObject(CHANGE_NOT_ALLOWED);
+        await expect(changeWith(prisma, DIAMOND)).rejects.toMatchObject(CHANGE_NOT_ALLOWED);
       });
 
       it('should not overwrite what the other writer stored', async () => {
-        await changeWith(prisma, PLATINUM).catch(() => {});
+        await changeWith(prisma, DIAMOND).catch(() => {});
 
         expect(storedSubscription()).toMatchObject(rowAfter);
       });
@@ -204,9 +204,9 @@ describe('platform-checkout-service: conditional writes of a tier change (review
       vi.setSystemTime(ONE_HOUR_BEFORE_PERIOD_END);
       seedPaidPlan(PRO);
 
-      await expect(changeWith(world.prisma, PLATINUM)).resolves.toMatchObject({ tier: PLATINUM, pendingTier: null, amount: 0 });
+      await expect(changeWith(world.prisma, DIAMOND)).resolves.toMatchObject({ tier: DIAMOND, pendingTier: null, amount: 0 });
 
-      expect(storedSubscription()).toMatchObject({ tier: PLATINUM, pendingTier: null });
+      expect(storedSubscription()).toMatchObject({ tier: DIAMOND, pendingTier: null });
     });
   });
 
@@ -255,18 +255,18 @@ describe('platform-checkout-service: conditional writes of a tier change (review
       });
 
       it('should answer 409 resource.conflict (PLATFORM_PLAN_CHANGE_NOT_ALLOWED)', async () => {
-        await expect(changeWith(world.prisma, PLATINUM)).rejects.toMatchObject(CHANGE_NOT_ALLOWED);
+        await expect(changeWith(world.prisma, DIAMOND)).rejects.toMatchObject(CHANGE_NOT_ALLOWED);
       });
 
       it('should call Asaas for nothing', async () => {
-        await changeWith(world.prisma, PLATINUM).catch(() => {});
+        await changeWith(world.prisma, DIAMOND).catch(() => {});
 
         expect(asaasClient.createPayment).not.toHaveBeenCalled();
         expect(asaasClient.updateSubscription).not.toHaveBeenCalled();
       });
 
       it('should leave the tier and the price as they were', async () => {
-        await changeWith(world.prisma, PLATINUM).catch(() => {});
+        await changeWith(world.prisma, DIAMOND).catch(() => {});
 
         expect(storedSubscription()).toMatchObject({ tier: PRO, pendingTier: null, pendingUpgradePaymentId: null });
         expect(Number(storedSubscription().priceAmount)).toBeCloseTo(LIST_PRICES.PRO.monthly, 2);
@@ -277,9 +277,9 @@ describe('platform-checkout-service: conditional writes of a tier change (review
       vi.setSystemTime(ONE_DAY_BEFORE_PERIOD_END);
       seedPaidPlan(PRO);
 
-      await expect(changeWith(world.prisma, PLATINUM)).resolves.toMatchObject({ tier: PLATINUM });
+      await expect(changeWith(world.prisma, DIAMOND)).resolves.toMatchObject({ tier: DIAMOND });
 
-      expect(storedSubscription()).toMatchObject({ tier: PLATINUM, pendingTier: null });
+      expect(storedSubscription()).toMatchObject({ tier: DIAMOND, pendingTier: null });
     });
   });
 });

@@ -33,7 +33,7 @@ import {
   setBillingConfig,
 } from './platform-billing-fixtures.js';
 
-const { FREE, STARTER, PRO, PLATINUM, DIAMOND, BETA } = PLATFORM_PLAN_TIERS;
+const { FREE, STARTER, PRO, DIAMOND, BETA } = PLATFORM_PLAN_TIERS;
 const { MONTHLY, YEARLY } = ASAAS_CYCLES;
 const VALID_CNPJ_FORMATTED = '11.222.333/0001-81';
 const SECOND_VALID_CPF = '11144477735';
@@ -222,7 +222,7 @@ describe('prices', () => {
 
   it.each([
     [PRO, MONTHLY, FOUNDER_PRICES.PRO.monthly],
-    [PLATINUM, YEARLY, FOUNDER_PRICES.PLATINUM.yearly],
+    [PRO, YEARLY, FOUNDER_PRICES.PRO.yearly],
     [DIAMOND, MONTHLY, FOUNDER_PRICES.DIAMOND.monthly],
   ])('should price %s %s at the founder price %d for a founder', (tier, billingCycle, amount) => {
     enableBilling();
@@ -257,7 +257,7 @@ describe('prices', () => {
   it('should follow the configured founder discount', () => {
     enableBilling({ founderDiscountPercent: 50 });
 
-    expect(getPlanPrice(PLATINUM, YEARLY, true).amount).toBe(Math.floor(LIST_PRICES.PLATINUM.yearly / 2));
+    expect(getPlanPrice(DIAMOND, YEARLY, true).amount).toBe(Math.floor(LIST_PRICES.DIAMOND.yearly / 2));
   });
 });
 

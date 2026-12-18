@@ -24,7 +24,7 @@ import {
   betaRowPaidEarly,
 } from '../helpers/platform-billing-early-paid-beta.js';
 
-const { PRO, PLATINUM, BETA } = PLATFORM_PLAN_TIERS;
+const { PRO, DIAMOND, BETA } = PLATFORM_PLAN_TIERS;
 const REPLACEMENT_SUBSCRIPTION_ID = 'sub_early_beta_replacement';
 const CHECKOUT_ALREADY_ACTIVE = Object.freeze({
   httpStatus: PLATFORM_PLAN_ERRORS.CHECKOUT_ALREADY_ACTIVE.status,
@@ -65,7 +65,7 @@ describe('createCheckout for a BETA row whose first charge was already paid earl
     vi.useRealTimers();
   });
 
-  describe.each([PRO, PLATINUM])('checking out %s again', (tier) => {
+  describe.each([PRO, DIAMOND])('checking out %s again', (tier) => {
     it('should answer 409 platformPlan.checkoutAlreadyActive', async () => {
       await expect(checkOut(tier)).rejects.toMatchObject(CHECKOUT_ALREADY_ACTIVE);
     });

@@ -9,11 +9,11 @@ import {
 import { FOUNDER_PRICES, LIST_PRICES, VALID_CPF, seedStudent } from './platform-billing-fixtures.js';
 import { createSpyPrisma } from './platform-billing-review4-world.js';
 
-const { PRO, PLATINUM } = PLATFORM_PLAN_TIERS;
+const { PRO, DIAMOND } = PLATFORM_PLAN_TIERS;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const STUDENT_NUMBER_WIDTH = 3;
 
-// The trainer upgrades PRO -> PLATINUM on the tenth day of a monthly period.
+// The trainer upgrades PRO -> DIAMOND on the tenth day of a monthly period.
 export const UPGRADED_AT = new Date('2027-01-10T15:00:00.000Z');
 export const UPGRADE_DAY = '2027-01-10';
 export const PERIOD_START = new Date('2027-01-01T12:00:00.000Z');
@@ -29,7 +29,7 @@ export const OLDER_UPGRADE_PAYMENT_ID = 'pay_upgrade_refund_older_upgrade';
 export const SECOND_UPGRADE_PAYMENT_ID = 'pay_upgrade_refund_second_upgrade';
 export const PERIOD_PAYMENT_ID = 'pay_upgrade_refund_period';
 export const RENEWAL_PAYMENT_ID = 'pay_upgrade_refund_renewal';
-export const UPGRADE_CHARGE_AMOUNT = 35.48;
+export const UPGRADE_CHARGE_AMOUNT = 49.68;
 
 // Row columns of a plan that carries no paid upgrade that could still be undone.
 export const NO_UPGRADE_TO_UNDO = Object.freeze({ upgradedFromTier: null, upgradedFromPrice: null, upgradePaymentIds: [] });
@@ -71,12 +71,12 @@ export function paidPlanRow(tier = PRO, overrides = {}) {
 }
 
 // Row of a paid plan whose upgrade is waiting for its prorated charge to be paid.
-export function rowAwaitingUpgradeCharge({ from = PRO, to = PLATINUM, paymentId = UPGRADE_PAYMENT_ID, ...overrides } = {}) {
+export function rowAwaitingUpgradeCharge({ from = PRO, to = DIAMOND, paymentId = UPGRADE_PAYMENT_ID, ...overrides } = {}) {
   return paidPlanRow(from, { pendingTier: to, pendingUpgradePaymentId: paymentId, ...overrides });
 }
 
 // Row of a plan after the webhook applied a paid upgrade: on the higher tier, remembering the tier and price it came from and the charges that paid for it.
-export function rowAfterPaidUpgrade({ from = PRO, to = PLATINUM, paymentId = UPGRADE_PAYMENT_ID, paymentIds = [paymentId], ...overrides } = {}) {
+export function rowAfterPaidUpgrade({ from = PRO, to = DIAMOND, paymentId = UPGRADE_PAYMENT_ID, paymentIds = [paymentId], ...overrides } = {}) {
   return paidPlanRow(to, {
     upgradedFromTier: from,
     upgradedFromPrice: checkoutPriceOf(from, overrides.billingCycle, overrides.founderPricing),
@@ -86,7 +86,7 @@ export function rowAfterPaidUpgrade({ from = PRO, to = PLATINUM, paymentId = UPG
 }
 
 // Asaas payment object of an upgrade charge: a standalone payment, so it names no Asaas subscription.
-export function upgradeChargeOf(trainerId, { tier = PLATINUM, ...overrides } = {}) {
+export function upgradeChargeOf(trainerId, { tier = DIAMOND, ...overrides } = {}) {
   return {
     id: UPGRADE_PAYMENT_ID,
     customer: ASAAS_CUSTOMER_ID,
@@ -99,7 +99,7 @@ export function upgradeChargeOf(trainerId, { tier = PLATINUM, ...overrides } = {
 }
 
 // Asaas payment object of a charge the subscription itself generated for a billing period.
-export function periodChargeOf(trainerId, { tier = PLATINUM, ...overrides } = {}) {
+export function periodChargeOf(trainerId, { tier = DIAMOND, ...overrides } = {}) {
   return {
     id: PERIOD_PAYMENT_ID,
     subscription: ASAAS_SUBSCRIPTION_ID,

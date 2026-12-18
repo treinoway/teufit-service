@@ -1,7 +1,7 @@
 import { errorResponseSchema, badRequestErrorResponseSchema } from './error-response.schema.js';
 import {
   PLATFORM_PLAN_TIERS,
-  PURCHASABLE_TIERS,
+  PAID_TIERS,
   ASAAS_BILLING_TYPES,
   ASAAS_CYCLES,
   GUARANTEE_REASONS,
@@ -16,6 +16,11 @@ const MAX_ACTIVE_STUDENT_IDS = 5000;
 const NULLABLE_STRING = { type: 'string', nullable: true };
 const NULLABLE_DATE_TIME = { type: 'string', format: 'date-time', nullable: true };
 const NULLABLE_TIER = { type: 'string', enum: [...tierValues, null], nullable: true };
+const REQUESTED_TIER = {
+  type: 'string',
+  enum: [...PAID_TIERS],
+  description: 'PLATINUM is no longer sold (merged into PRO); it stays accepted by the schema and is refused with 400 platformPlan.invalidTier',
+};
 
 // Start of the current billing period, as stored; shared by GET /trainer/platform-plan and /me.platformPlan.
 export const platformPlanPeriodStartSchema = {
@@ -162,7 +167,7 @@ export const checkoutSchema = {
     required: ['tier', 'billingType'],
     additionalProperties: false,
     properties: {
-      tier: { type: 'string', enum: [...PURCHASABLE_TIERS] },
+      tier: REQUESTED_TIER,
       billingType: { type: 'string', enum: billingTypeValues },
       billingCycle: { type: 'string', enum: billingCycleValues, description: 'Defaults to MONTHLY' },
       cpfCnpj: {
@@ -230,7 +235,7 @@ export const changePlanSchema = {
     required: ['tier'],
     additionalProperties: false,
     properties: {
-      tier: { type: 'string', enum: [...PURCHASABLE_TIERS] },
+      tier: REQUESTED_TIER,
     },
   },
   response: {
@@ -266,14 +271,14 @@ export const previewPlanChangeSchema = {
     required: ['tier'],
     additionalProperties: false,
     properties: {
-      tier: { type: 'string', enum: [...PURCHASABLE_TIERS] },
+      tier: REQUESTED_TIER,
     },
   },
   response: {
     200: {
       type: 'object',
       properties: {
-        tier: { type: 'string', enum: [...PURCHASABLE_TIERS], description: 'Tier asked for' },
+        tier: { type: 'string', enum: [...PAID_TIERS], description: 'Tier asked for' },
         kind: { type: 'string', enum: Object.values(TIER_CHANGE_KINDS) },
         amount: {
           type: 'number',
@@ -323,7 +328,7 @@ export const getPlanCatalogSchema = {
           items: {
             type: 'object',
             properties: {
-              tier: { type: 'string', enum: [...PURCHASABLE_TIERS] },
+              tier: { type: 'string', enum: [...PAID_TIERS] },
               founderApplied: { type: 'boolean' },
               monthly: catalogPriceSchema,
               yearly: catalogPriceSchema,

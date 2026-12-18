@@ -291,7 +291,7 @@ describe('userService', () => {
     expect(tx.user.update).toHaveBeenCalledWith({ where: { id: 'u-tx' }, data: { roles: { set: ['trainer'] } } });
     expect(tx.trainer.create).toHaveBeenCalledWith({ data: { userId: 'u-tx' } });
     expect(tx.platformSubscription.create).toHaveBeenCalledWith({
-      data: { trainerId: 't-tx', tier: 'BETA', status: 'ACTIVE' },
+      data: expect.objectContaining({ trainerId: 't-tx', tier: 'FREE', status: 'ACTIVE' }),
     });
     expect(prisma.platformSubscription.create).not.toHaveBeenCalled();
     expect(prisma.$transaction).not.toHaveBeenCalled();
@@ -965,25 +965,25 @@ describe('userService', () => {
       expect(buildPlatformPlanForMe).toHaveBeenCalledWith(expect.anything(), 'internal-trainer-id');
     });
 
-    it('returns PLATINUM plan details correctly when trainer is on PLATINUM', async () => {
-      const platinumPlan = {
-        tier: 'PLATINUM',
+    it('returns PRO plan details correctly when trainer is on PRO', async () => {
+      const proPlan = {
+        tier: 'PRO',
         status: 'ACTIVE',
         currentPeriodEnd: '2026-06-16T00:00:00.000Z',
         cancelAtPeriodEnd: false,
-        limits: { studentCap: 80, aiActionsPerStudent: 3, aiActionsTrainerCap: null, branding: true, championships: true },
+        limits: { studentCap: 50, aiActionsPerStudent: 5, aiActionsTrainerCap: null, branding: true, championships: true },
         usage: {
-          students: { active: 50, blocked: 0, cap: 80 },
+          students: { active: 50, blocked: 0, cap: 50 },
           aiActions: { total: 5, byStudent: [{ studentId: 's1', count: 2 }, { studentId: 's2', count: 3 }] },
         },
       };
 
       prisma.user.findUnique.mockResolvedValue({ ...baseUser, trainer: { id: 'trainer-id-1' } });
-      buildPlatformPlanForMe.mockResolvedValue(platinumPlan);
+      buildPlatformPlanForMe.mockResolvedValue(proPlan);
 
       const result = await getUserProfileById('u1', []);
 
-      expect(result.platformPlan.tier).toBe('PLATINUM');
+      expect(result.platformPlan.tier).toBe('PRO');
       expect(result.platformPlan.usage.students.active).toBe(50);
       expect(result.platformPlan.usage.aiActions.total).toBe(5);
       expect(result.platformPlan.usage.aiActions.byStudent).toHaveLength(2);

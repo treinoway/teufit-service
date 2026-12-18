@@ -17,7 +17,7 @@ import {
   PLATFORM_BILLING_LOG_EVENTS,
   PLATFORM_PLAN_ERRORS,
   PLATFORM_PLAN_TIERS,
-  isPurchasableTier,
+  isPaidTier,
 } from '../constants/platform-plan.js';
 import * as asaasClient from '../billing/asaas-client.js';
 import { resolvePeriodStart } from '../helpers/platform-billing.js';
@@ -121,7 +121,7 @@ async function revokePlanStartedMeanwhile(prisma, readSubscription, payment, log
   const currentSubscription = await prisma.platformSubscription.findUnique({ where: { id: readSubscription.id } });
   const startedOnSameSubscription =
     Boolean(currentSubscription) &&
-    isPurchasableTier(currentSubscription.tier) &&
+    isPaidTier(currentSubscription.tier) &&
     currentSubscription.asaasSubscriptionId === readSubscription.asaasSubscriptionId;
   if (!startedOnSameSubscription) {
     logger.info(
@@ -250,7 +250,7 @@ async function repriceAfterUpgradeUndone(prisma, asaas, platformSubscription, pa
  */
 export async function undoRefundedUpgrade(prisma, payment, logger, asaas) {
   const platformSubscription = await prisma.platformSubscription.findFirst({ where: { upgradePaymentIds: { has: payment.id } } });
-  if (!platformSubscription || !isPurchasableTier(platformSubscription.upgradedFromTier)) return false;
+  if (!platformSubscription || !isPaidTier(platformSubscription.upgradedFromTier)) return false;
   const logContext = { paymentId: payment.id, trainerId: platformSubscription.trainerId, tier: platformSubscription.upgradedFromTier };
   if (!(await restoreTierBeforeUpgrade(prisma, platformSubscription, payment))) {
     logger.info(logContext, '[asaas-webhook] upgrade charge revoked — the plan changed meanwhile, row left as is');

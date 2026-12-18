@@ -45,29 +45,29 @@ import {
   upgradeChargeOf,
 } from '../helpers/platform-billing-upgrade-refund-world.js';
 
-const { FREE, STARTER, PRO, PLATINUM, DIAMOND } = PLATFORM_PLAN_TIERS;
+const { FREE, STARTER, PRO, DIAMOND } = PLATFORM_PLAN_TIERS;
 const { ACTIVE } = PLATFORM_SUBSCRIPTION_STATUSES;
 const { MONTHLY, YEARLY } = ASAAS_CYCLES;
 const { PAYMENT_CONFIRMED, PAYMENT_REFUNDED, PAYMENT_CHARGEBACK_REQUESTED } = ASAAS_WEBHOOK_EVENTS;
 const { CONFIRMED, REFUNDED } = ASAAS_PAYMENT_STATUSES;
 const REVOKING_EVENTS = [PAYMENT_REFUNDED, PAYMENT_CHARGEBACK_REQUESTED];
-const STUDENTS_ON_PLATINUM = 45;
+const STUDENTS_ON_DIAMOND = 65;
 const PRO_STUDENT_CAP = PLAN_LIMITS.PRO.studentCap;
 const STARTER_STUDENT_CAP = PLAN_LIMITS.STARTER.studentCap;
 const NEXT_PERIOD_START = new Date(`${RENEWAL_DAY}T00:00:00.000Z`);
 const NEXT_PERIOD_END = new Date('2027-03-01T00:00:00.000Z');
 
 const PREVIOUS_TIER_PRICES = [
-  ['PRO monthly at list price', { from: PRO, to: PLATINUM, billingCycle: MONTHLY, founderPricing: false }, LIST_PRICES.PRO.monthly],
-  ['PRO yearly at list price', { from: PRO, to: PLATINUM, billingCycle: YEARLY, founderPricing: false }, LIST_PRICES.PRO.yearly],
-  ['PRO monthly at the founder price', { from: PRO, to: PLATINUM, billingCycle: MONTHLY, founderPricing: true }, FOUNDER_PRICES.PRO.monthly],
-  ['PLATINUM yearly at the founder price', { from: PLATINUM, to: DIAMOND, billingCycle: YEARLY, founderPricing: true }, FOUNDER_PRICES.PLATINUM.yearly],
+  ['PRO monthly at list price', { from: PRO, to: DIAMOND, billingCycle: MONTHLY, founderPricing: false }, LIST_PRICES.PRO.monthly],
+  ['PRO yearly at list price', { from: PRO, to: DIAMOND, billingCycle: YEARLY, founderPricing: false }, LIST_PRICES.PRO.yearly],
+  ['PRO monthly at the founder price', { from: PRO, to: DIAMOND, billingCycle: MONTHLY, founderPricing: true }, FOUNDER_PRICES.PRO.monthly],
+  ['PRO yearly at the founder price', { from: PRO, to: DIAMOND, billingCycle: YEARLY, founderPricing: true }, FOUNDER_PRICES.PRO.yearly],
   ['STARTER monthly, which has no founder price', { from: STARTER, to: PRO, billingCycle: MONTHLY, founderPricing: true }, LIST_PRICES.STARTER.monthly],
 ];
 
 const CHANGES_MADE_MEANWHILE = [
   ['the billing job moved the plan to FREE', { ...MOVED_TO_FREE, ...NO_UPGRADE_TO_UNDO }],
-  ['an admin granted another tier', { tier: DIAMOND, ...NO_UPGRADE_TO_UNDO }],
+  ['an admin granted another tier', { tier: STARTER, ...NO_UPGRADE_TO_UNDO }],
   [
     'a renewal started a new period at the upgraded price',
     { currentPeriodStart: NEXT_PERIOD_START, currentPeriodEnd: NEXT_PERIOD_END, ...NO_UPGRADE_TO_UNDO },
@@ -114,7 +114,7 @@ describe('asaas-webhook-service: refund or chargeback of a paid upgrade charge p
   describe.each(REVOKING_EVENTS)('%s of the charge that paid for the upgrade', (event) => {
     beforeEach(() => {
       seedUpgradedPlan();
-      seedActiveStudents(world, trainerId, STUDENTS_ON_PLATINUM);
+      seedActiveStudents(world, trainerId, STUDENTS_ON_DIAMOND);
     });
 
     it('should acknowledge the event', async () => {
@@ -296,7 +296,7 @@ describe('asaas-webhook-service: refund or chargeback of a paid upgrade charge p
 
       await revokeUpgradeCharge(PAYMENT_REFUNDED);
 
-      expect(upgraded.tier).toBe(PLATINUM);
+      expect(upgraded.tier).toBe(DIAMOND);
       expect(storedSubscription()).toMatchObject({
         tier: PRO,
         priceAmount: LIST_PRICES.PRO.monthly,
@@ -313,7 +313,7 @@ describe('asaas-webhook-service: refund or chargeback of a paid upgrade charge p
 
       beforeEach(() => {
         seedUpgradedPlan();
-        seedActiveStudents(world, trainerId, STUDENTS_ON_PLATINUM);
+        seedActiveStudents(world, trainerId, STUDENTS_ON_DIAMOND);
         racingPrisma = prismaWithWriteAfterFirstRead(world, async () => {
           await writeSubscription(world, trainerId, concurrentData);
           rowAfterConcurrentWrite = storedSubscription();
@@ -336,7 +336,7 @@ describe('asaas-webhook-service: refund or chargeback of a paid upgrade charge p
       it('should pause no student for the previous tier', async () => {
         await deliverWith(racingPrisma, event, upgradeChargeOf(trainerId, { status: REFUNDED }));
 
-        expect(activeStudentIds(world, trainerId)).toHaveLength(STUDENTS_ON_PLATINUM);
+        expect(activeStudentIds(world, trainerId)).toHaveLength(STUDENTS_ON_DIAMOND);
       });
     });
   });
@@ -348,7 +348,7 @@ describe('asaas-webhook-service: refund or chargeback of a paid upgrade charge p
       await revokeUpgradeCharge(event);
 
       expect(storedSubscription().tier).not.toBe(FREE);
-      expect(storedSubscription().tier).not.toBe(PLATINUM);
+      expect(storedSubscription().tier).not.toBe(DIAMOND);
     });
   });
 });

@@ -42,7 +42,7 @@ import {
   upgradeChargeOf,
 } from '../helpers/platform-billing-upgrade-refund-world.js';
 
-const { FREE, PRO, PLATINUM, DIAMOND, BETA } = PLATFORM_PLAN_TIERS;
+const { FREE, PRO, DIAMOND, BETA } = PLATFORM_PLAN_TIERS;
 const { ACTIVE, TRIALING } = PLATFORM_SUBSCRIPTION_STATUSES;
 const { PIX } = ASAAS_BILLING_TYPES;
 const { MONTHLY } = ASAAS_CYCLES;
@@ -83,7 +83,7 @@ const ON_THE_BETA_DUE_DAY = new Date('2027-03-30T15:00:00.000Z');
 const RENEWAL_DUE_DATE = new Date(`${RENEWAL_DAY}T00:00:00.000Z`);
 const RENEWAL_CREATED_AT = new Date('2027-01-11T13:00:00.000Z');
 const DAY_BEFORE_RENEWAL = new Date('2027-01-31T15:00:00.000Z');
-const UPGRADED_PRICE = LIST_PRICES.PLATINUM.monthly;
+const UPGRADED_PRICE = LIST_PRICES.DIAMOND.monthly;
 const RESTORED_PRICE = LIST_PRICES.PRO.monthly;
 const UNTIERED_PENDING_PAYMENT_ID = 'pay_review_fixes_untiered_pending';
 const OVERDUE_PAYMENT_ID = 'pay_review_fixes_overdue';
@@ -350,7 +350,7 @@ describe('platform-refund-service undoRefundedUpgrade: local pending charges fol
       paidAt: null,
       billingType: PIX,
       invoiceUrl: INVOICE_URL,
-      tier: PLATINUM,
+      tier: DIAMOND,
       billingCycle: MONTHLY,
       isUpgrade: false,
       createdAt: RENEWAL_CREATED_AT,
@@ -454,7 +454,7 @@ describe('platform-refund-service undoRefundedUpgrade: local pending charges fol
 
       await undo();
 
-      expect(storedPayment(RENEWAL_PAYMENT_ID)).toMatchObject({ tier: PLATINUM });
+      expect(storedPayment(RENEWAL_PAYMENT_ID)).toMatchObject({ tier: DIAMOND });
       expect(amountOf(storedPayment(RENEWAL_PAYMENT_ID))).toBe(UPGRADED_PRICE);
     });
 
@@ -463,7 +463,7 @@ describe('platform-refund-service undoRefundedUpgrade: local pending charges fol
 
       await undo(null);
 
-      expect(storedPayment(RENEWAL_PAYMENT_ID)).toMatchObject({ tier: PLATINUM });
+      expect(storedPayment(RENEWAL_PAYMENT_ID)).toMatchObject({ tier: DIAMOND });
       expect(amountOf(storedPayment(RENEWAL_PAYMENT_ID))).toBe(UPGRADED_PRICE);
     });
   });

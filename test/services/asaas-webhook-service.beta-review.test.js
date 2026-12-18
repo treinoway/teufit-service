@@ -39,7 +39,7 @@ function makeSubscription(tier, overrides = {}) {
 
 // Builds a payment payload for the Asaas subscription.
 function makePayment(externalReference) {
-  return { id: ASAAS_PAY_ID, subscription: ASAAS_SUB_ID, value: 49.9, dueDate: '2026-05-16', billingType: 'PIX', externalReference };
+  return { id: ASAAS_PAY_ID, subscription: ASAAS_SUB_ID, value: 79.9, dueDate: '2026-05-16', billingType: 'PIX', externalReference };
 }
 
 // Returns the data written by the single platformSubscription.update call.

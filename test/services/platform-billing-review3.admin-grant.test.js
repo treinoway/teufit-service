@@ -25,7 +25,7 @@ import {
   seedTrainer,
 } from '../helpers/platform-billing-fixtures.js';
 
-const { STARTER, PRO, PLATINUM, DIAMOND } = PLATFORM_PLAN_TIERS;
+const { STARTER, PRO, DIAMOND } = PLATFORM_PLAN_TIERS;
 const { ACTIVE } = PLATFORM_SUBSCRIPTION_STATUSES;
 const { MONTHLY } = ASAAS_CYCLES;
 const NOW = new Date('2027-04-16T12:00:00.000Z');
@@ -37,7 +37,7 @@ const ASAAS_SUBSCRIPTION_ID = 'sub_review3_admin_1';
 const UPGRADE_CHARGE_ID = 'pay_review3_admin_upgrade';
 
 const PENDING_STATES = [
-  ['an upgrade awaiting its prorated charge', { pendingTier: PLATINUM, pendingUpgradePaymentId: UPGRADE_CHARGE_ID }],
+  ['an upgrade awaiting its prorated charge', { pendingTier: DIAMOND, pendingUpgradePaymentId: UPGRADE_CHARGE_ID }],
   ['a downgrade awaiting the renewal', { pendingTier: STARTER }],
 ];
 

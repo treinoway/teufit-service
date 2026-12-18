@@ -36,7 +36,7 @@ import {
   seedTrainer,
 } from '../helpers/platform-billing-fixtures.js';
 
-const { FREE, PRO, PLATINUM } = PLATFORM_PLAN_TIERS;
+const { FREE, PRO, DIAMOND } = PLATFORM_PLAN_TIERS;
 const { ACTIVE, PAST_DUE } = PLATFORM_SUBSCRIPTION_STATUSES;
 const { MONTHLY } = ASAAS_CYCLES;
 const NOW = new Date('2027-01-10T15:00:00.000Z');
@@ -70,8 +70,8 @@ const PAST_DUE_BEYOND_GRACE = Object.freeze({
 const ROWS_THE_JOB_DOWNGRADES_WHILE_THE_WEBHOOK_RUNS = [
   {
     label: 'a PAST_DUE plan beyond the grace period',
-    subscription: { ...LINKED_TO_ASAAS, ...PAST_DUE_BEYOND_GRACE, tier: PLATINUM, priceAmount: LIST_PRICES.PLATINUM.monthly },
-    paidTier: PLATINUM,
+    subscription: { ...LINKED_TO_ASAAS, ...PAST_DUE_BEYOND_GRACE, tier: DIAMOND, priceAmount: LIST_PRICES.DIAMOND.monthly },
+    paidTier: DIAMOND,
   },
   {
     label: 'a cancelled plan whose period is over',
@@ -226,7 +226,7 @@ describe('PAYMENT_CONFIRMED racing the billing job (review round 2)', () => {
         ...PAST_DUE_BEYOND_GRACE,
         tier: PRO,
         priceAmount: LIST_PRICES.PRO.monthly,
-        pendingTier: PLATINUM,
+        pendingTier: DIAMOND,
         pendingUpgradePaymentId: UPGRADE_PAYMENT_ID,
       });
       seedActiveStudents(STUDENT_COUNT);
@@ -234,19 +234,19 @@ describe('PAYMENT_CONFIRMED racing the billing job (review round 2)', () => {
     });
 
     it('should leave the row on FREE with no Asaas link and no pending change', async () => {
-      await deliverConfirmed(prisma, upgradeChargeTo(PLATINUM));
+      await deliverConfirmed(prisma, upgradeChargeTo(DIAMOND));
 
       expect(storedSubscription()).toMatchObject({ tier: FREE, status: ACTIVE, asaasSubscriptionId: null, pendingTier: null });
     });
 
     it('should keep the students at the FREE cap', async () => {
-      await deliverConfirmed(prisma, upgradeChargeTo(PLATINUM));
+      await deliverConfirmed(prisma, upgradeChargeTo(DIAMOND));
 
       expect(activeStudentIds(world, trainerId)).toHaveLength(PLAN_LIMITS.FREE.studentCap);
     });
 
     it('should still record the payment as confirmed and not throw', async () => {
-      await expect(deliverConfirmed(prisma, upgradeChargeTo(PLATINUM))).resolves.toBe(true);
+      await expect(deliverConfirmed(prisma, upgradeChargeTo(DIAMOND))).resolves.toBe(true);
 
       expect(storedPayment(UPGRADE_PAYMENT_ID)).toMatchObject({ status: ASAAS_PAYMENT_STATUSES.CONFIRMED });
     });
@@ -261,7 +261,7 @@ describe('PAYMENT_CONFIRMED racing the billing job (review round 2)', () => {
         priceAmount: LIST_PRICES.PRO.monthly,
         currentPeriodStart: daysAgo(10),
         currentPeriodEnd: new Date(NOW.getTime() + 20 * DAY_MS),
-        pendingTier: PLATINUM,
+        pendingTier: DIAMOND,
         pendingUpgradePaymentId,
       });
     };
@@ -269,11 +269,11 @@ describe('PAYMENT_CONFIRMED racing the billing job (review round 2)', () => {
     it('should keep the tier, the price and the pending change when the confirmed charge has another id', async () => {
       seedPaidProWithPendingUpgrade(UPGRADE_PAYMENT_ID);
 
-      await deliverConfirmed(world.prisma, upgradeChargeTo(PLATINUM, OTHER_UPGRADE_PAYMENT_ID));
+      await deliverConfirmed(world.prisma, upgradeChargeTo(DIAMOND, OTHER_UPGRADE_PAYMENT_ID));
 
       expect(storedSubscription()).toMatchObject({
         tier: PRO,
-        pendingTier: PLATINUM,
+        pendingTier: DIAMOND,
         pendingUpgradePaymentId: UPGRADE_PAYMENT_ID,
       });
       expect(Number(storedSubscription().priceAmount)).toBeCloseTo(LIST_PRICES.PRO.monthly, 2);
@@ -283,7 +283,7 @@ describe('PAYMENT_CONFIRMED racing the billing job (review round 2)', () => {
       seedPaidProWithPendingUpgrade(UPGRADE_PAYMENT_ID);
       seedStudent(world, trainerId, BLOCKED_STUDENT_ID, { activeOnPlan: false });
 
-      await deliverConfirmed(world.prisma, upgradeChargeTo(PLATINUM, OTHER_UPGRADE_PAYMENT_ID));
+      await deliverConfirmed(world.prisma, upgradeChargeTo(DIAMOND, OTHER_UPGRADE_PAYMENT_ID));
 
       expect(activeStudentIds(world, trainerId)).not.toContain(BLOCKED_STUDENT_ID);
     });
@@ -291,17 +291,17 @@ describe('PAYMENT_CONFIRMED racing the billing job (review round 2)', () => {
     it('should keep the tier when the pending change stores no charge id', async () => {
       seedPaidProWithPendingUpgrade(null);
 
-      await deliverConfirmed(world.prisma, upgradeChargeTo(PLATINUM));
+      await deliverConfirmed(world.prisma, upgradeChargeTo(DIAMOND));
 
-      expect(storedSubscription()).toMatchObject({ tier: PRO, pendingTier: PLATINUM });
+      expect(storedSubscription()).toMatchObject({ tier: PRO, pendingTier: DIAMOND });
     });
 
     it('should still apply the upgrade when the confirmed charge is the stored one', async () => {
       seedPaidProWithPendingUpgrade(UPGRADE_PAYMENT_ID);
 
-      await deliverConfirmed(world.prisma, upgradeChargeTo(PLATINUM));
+      await deliverConfirmed(world.prisma, upgradeChargeTo(DIAMOND));
 
-      expect(storedSubscription()).toMatchObject({ tier: PLATINUM, pendingTier: null, pendingUpgradePaymentId: null });
+      expect(storedSubscription()).toMatchObject({ tier: DIAMOND, pendingTier: null, pendingUpgradePaymentId: null });
     });
   });
 });

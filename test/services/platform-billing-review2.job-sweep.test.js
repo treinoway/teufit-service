@@ -33,7 +33,7 @@ import {
   setBillingConfig,
 } from '../helpers/platform-billing-fixtures.js';
 
-const { FREE, STARTER, PRO, PLATINUM, DIAMOND } = PLATFORM_PLAN_TIERS;
+const { FREE, STARTER, PRO, DIAMOND } = PLATFORM_PLAN_TIERS;
 const { ACTIVE, TRIALING } = PLATFORM_SUBSCRIPTION_STATUSES;
 const { MONTHLY, YEARLY } = ASAAS_CYCLES;
 const NOW = new Date('2027-01-10T15:00:00.000Z');
@@ -53,11 +53,11 @@ const ROWS_LEFT_WITHOUT_BILLING = [
     { tier: STARTER, billingCycle: YEARLY, priceAmount: LIST_PRICES.STARTER.yearly, asaasCustomerId: ASAAS_CUSTOMER_ID },
   ],
   [
-    'a PLATINUM plan written by a payment confirmed after the downgrade (price and period, no cycle, no link)',
+    'a DIAMOND plan written by a payment confirmed after the downgrade (price and period, no cycle, no link)',
     {
-      tier: PLATINUM,
+      tier: DIAMOND,
       billingCycle: null,
-      priceAmount: LIST_PRICES.PLATINUM.monthly,
+      priceAmount: LIST_PRICES.DIAMOND.monthly,
       asaasCustomerId: ASAAS_CUSTOMER_ID,
       currentPeriodStart: NOW,
       currentPeriodEnd: PERIOD_STILL_RUNNING,
@@ -81,7 +81,7 @@ const ROWS_THE_SWEEP_LEAVES_ALONE = [
       asaasSubscriptionId: ASAAS_SUBSCRIPTION_ID,
       checkoutPendingSince: new Date(NOW.getTime() - HOUR_MS),
       billingCycle: MONTHLY,
-      priceAmount: LIST_PRICES.PLATINUM.monthly,
+      priceAmount: LIST_PRICES.DIAMOND.monthly,
     },
   ],
   [

@@ -15,7 +15,7 @@ const {
 
 const TRAINER_ID = 'trainer-uuid-1';
 const BETA_TIER = 'BETA';
-const { FREE, PRO, PLATINUM, DIAMOND } = PLATFORM_PLAN_TIERS;
+const { FREE, PRO, DIAMOND } = PLATFORM_PLAN_TIERS;
 
 const mockPrisma = {
   platformSubscription: { findUnique: vi.fn(), update: vi.fn() },
@@ -50,8 +50,8 @@ describe('BETA tier constants', () => {
     expect(PLAN_PRICES).not.toHaveProperty(BETA_TIER);
   });
 
-  it('should export PURCHASABLE_TIERS as STARTER, PRO, PLATINUM and DIAMOND only', () => {
-    expect(PURCHASABLE_TIERS).toEqual([PLATFORM_PLAN_TIERS.STARTER, PRO, PLATINUM, DIAMOND]);
+  it('should export PURCHASABLE_TIERS as STARTER, PRO and DIAMOND only', () => {
+    expect(PURCHASABLE_TIERS).toEqual([PLATFORM_PLAN_TIERS.STARTER, PRO, DIAMOND]);
   });
 
   it('should exclude FREE and BETA from PURCHASABLE_TIERS', () => {

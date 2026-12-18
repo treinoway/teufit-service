@@ -9,8 +9,10 @@ import {
   PLATFORM_PLAN_TIERS,
   PLATFORM_SUBSCRIPTION_STATUSES,
   TIER_CHANGE_KINDS,
-  isPurchasableTier,
+  isPaidTier,
+  isSameTier,
   isTierUpgrade,
+  normalizeTier,
 } from '../constants/platform-plan.js';
 import * as asaasClient from '../billing/asaas-client.js';
 import {
@@ -57,10 +59,10 @@ function buildUpgradeReference(tier, trainerId) {
   return `upgrade:${tier}:trainer:${trainerId}`;
 }
 
-// Reads the target tier and the trainer out of an upgrade charge reference, or null for any other reference.
+// Reads the target tier (a retired PLATINUM reads as PRO) and the trainer out of an upgrade charge reference, or null for any other reference.
 export function parseUpgradeReference(externalReference) {
   const match = UPGRADE_REFERENCE_PATTERN.exec(externalReference ?? '');
-  return match ? { tier: match[1], trainerId: match[2] } : null;
+  return match ? { tier: normalizeTier(match[1]), trainerId: match[2] } : null;
 }
 
 // Whether the row is a BETA plan that keeps a bought tier waiting for the paid period to start.
@@ -68,10 +70,10 @@ function isBetaWithBoughtTier(subscription) {
   return subscription.tier === PLATFORM_PLAN_TIERS.BETA && Boolean(subscription.pendingTier);
 }
 
-// Whether the row holds an Asaas subscription that was already paid: for a purchasable tier, or by a BETA trainer ahead of the paid period.
+// Whether the row holds an Asaas subscription that was already paid: for a paid tier, or by a BETA trainer ahead of the paid period.
 function hasPaidSubscription(subscription) {
   if (!subscription.asaasSubscriptionId || subscription.checkoutPendingSince) return false;
-  return isPurchasableTier(subscription.tier) || isBetaWithBoughtTier(subscription);
+  return isPaidTier(subscription.tier) || isBetaWithBoughtTier(subscription);
 }
 
 // Returns the subscription row of the trainer, creating the FREE one a trainer without a row starts from.
@@ -602,14 +604,14 @@ function assertChangeAllowed(subscription, newTier) {
   if (subscription.cancelAtPeriodEnd) {
     throw planError(PLATFORM_PLAN_ERRORS.CHANGE_NOT_ALLOWED, 'This plan is cancelled at the end of the period and cannot be changed.');
   }
-  if (subscription.pendingTier && newTier !== subscription.tier) {
+  if (subscription.pendingTier && !isSameTier(newTier, subscription.tier)) {
     throw planError(PLATFORM_PLAN_ERRORS.CHANGE_NOT_ALLOWED, 'Another plan change is pending. Cancel it before asking for a new one.');
   }
 }
 
-// Throws 409 unless the current tier is a purchasable one (a FREE or BETA row has no price to change from).
+// Throws 409 unless the current tier is a paid one (a FREE or BETA row has no price to change from).
 function assertBilledTier(subscription) {
-  if (isPurchasableTier(subscription.tier)) return;
+  if (isPaidTier(subscription.tier)) return;
   throw planError(PLATFORM_PLAN_ERRORS.NO_PAID_SUBSCRIPTION, 'This plan is not billed through a paid subscription.');
 }
 
@@ -620,7 +622,7 @@ async function readChangeablePlan(prisma, trainerId, newTier) {
   assertHasPaidSubscription(subscription);
   assertBilledTier(subscription);
   assertChangeAllowed(subscription, newTier);
-  if (subscription.tier === newTier && !subscription.pendingTier) throwAlreadyOnTier();
+  if (isSameTier(subscription.tier, newTier) && !subscription.pendingTier) throwAlreadyOnTier();
   return subscription;
 }
 
@@ -634,7 +636,7 @@ function buildTierChange(subscription, newTier, now) {
 // Tier change with platform billing on: an upgrade is paid pro rata first, a downgrade waits for the next renewal.
 export async function changeBillingTier(prisma, asaasConfig, httpClient, trainerId, newTier) {
   const subscription = await readChangeablePlan(prisma, trainerId, newTier);
-  if (subscription.tier === newTier) return cancelPendingChange(prisma, asaasConfig, httpClient, subscription);
+  if (isSameTier(subscription.tier, newTier)) return cancelPendingChange(prisma, asaasConfig, httpClient, subscription);
   const change = buildTierChange(subscription, newTier, new Date());
   if (isTierUpgrade(subscription.tier, newTier)) return scheduleUpgrade(prisma, asaasConfig, httpClient, change);
   return scheduleDowngrade(prisma, asaasConfig, httpClient, change);
@@ -652,7 +654,7 @@ export async function changeBillingTier(prisma, asaasConfig, httpClient, trainer
 export async function previewBillingTierChange(prisma, trainerId, newTier, now = new Date()) {
   const subscription = await readChangeablePlan(prisma, trainerId, newTier);
   // why: asking for the current tier undoes the pending change; there is no upgrade or downgrade to preview, so it answers as POST /change does without one.
-  if (subscription.tier === newTier) throwAlreadyOnTier();
+  if (isSameTier(subscription.tier, newTier)) throwAlreadyOnTier();
   const change = buildTierChange(subscription, newTier, now);
   if (!isTierUpgrade(subscription.tier, newTier)) {
     return { tier: newTier, kind: TIER_CHANGE_KINDS.DOWNGRADE, amount: null, effectiveAt: formatDateOnly(subscription.currentPeriodEnd) };

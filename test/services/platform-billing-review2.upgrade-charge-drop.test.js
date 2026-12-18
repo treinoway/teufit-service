@@ -33,7 +33,7 @@ import {
   seedTrainer,
 } from '../helpers/platform-billing-fixtures.js';
 
-const { FREE, PRO, PLATINUM, DIAMOND } = PLATFORM_PLAN_TIERS;
+const { FREE, PRO, DIAMOND } = PLATFORM_PLAN_TIERS;
 const { ACTIVE, TRIALING, PAST_DUE } = PLATFORM_SUBSCRIPTION_STATUSES;
 const { MONTHLY } = ASAAS_CYCLES;
 const NOW = new Date('2027-01-10T15:00:00.000Z');
@@ -63,7 +63,7 @@ function chargeNotFoundAtAsaas() {
   });
 }
 
-const PENDING_UPGRADE = Object.freeze({ pendingTier: PLATINUM, pendingUpgradePaymentId: UPGRADE_PAYMENT_ID });
+const PENDING_UPGRADE = Object.freeze({ pendingTier: DIAMOND, pendingUpgradePaymentId: UPGRADE_PAYMENT_ID });
 
 const PAID_PRO = Object.freeze({
   tier: PRO,
@@ -210,7 +210,7 @@ describe('pending upgrade dropped without payment (review round 2)', () => {
   });
 
   describe('webhook: a renewal that already carries the tier of the unpaid upgrade', () => {
-    const confirmRenewalOnPlatinum = () => {
+    const confirmRenewalOnDiamond = () => {
       vi.setSystemTime(PERIOD_END);
       return deliver({
         event: ASAAS_WEBHOOK_EVENTS.PAYMENT_CONFIRMED,
@@ -218,10 +218,10 @@ describe('pending upgrade dropped without payment (review round 2)', () => {
           id: RENEWAL_PAYMENT_ID,
           subscription: ASAAS_SUBSCRIPTION_ID,
           customer: ASAAS_CUSTOMER_ID,
-          value: LIST_PRICES.PLATINUM.monthly,
+          value: LIST_PRICES.DIAMOND.monthly,
           dueDate: '2027-02-01',
           billingType: ASAAS_BILLING_TYPES.PIX,
-          externalReference: `tier:${PLATINUM}:trainer:${trainerId}`,
+          externalReference: `tier:${DIAMOND}:trainer:${trainerId}`,
         },
       });
     };
@@ -231,24 +231,24 @@ describe('pending upgrade dropped without payment (review round 2)', () => {
     });
 
     it('should delete the superseded upgrade charge at Asaas once', async () => {
-      await confirmRenewalOnPlatinum();
+      await confirmRenewalOnDiamond();
 
       expect(asaasClient.deletePayment).toHaveBeenCalledOnce();
       expect(asaasClient.deletePayment).toHaveBeenCalledWith(httpClient, ASAAS_CONFIG, UPGRADE_PAYMENT_ID);
     });
 
     it('should apply the new tier and clear the stored charge id', async () => {
-      await confirmRenewalOnPlatinum();
+      await confirmRenewalOnDiamond();
 
-      expect(storedSubscription()).toMatchObject({ tier: PLATINUM, status: ACTIVE, pendingTier: null, pendingUpgradePaymentId: null });
+      expect(storedSubscription()).toMatchObject({ tier: DIAMOND, status: ACTIVE, pendingTier: null, pendingUpgradePaymentId: null });
     });
 
     it('should still apply the new tier when Asaas no longer knows the charge', async () => {
       asaasClient.deletePayment.mockRejectedValue(chargeNotFoundAtAsaas());
 
-      await expect(confirmRenewalOnPlatinum()).resolves.toBe(true);
+      await expect(confirmRenewalOnDiamond()).resolves.toBe(true);
 
-      expect(storedSubscription()).toMatchObject({ tier: PLATINUM, pendingTier: null, pendingUpgradePaymentId: null });
+      expect(storedSubscription()).toMatchObject({ tier: DIAMOND, pendingTier: null, pendingUpgradePaymentId: null });
     });
 
     it('should delete no charge for a renewal of a plan with no pending upgrade', async () => {

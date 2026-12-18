@@ -73,6 +73,8 @@ import { studentFeedbackRoutes } from './routes/student-feedback-route.js';
 import { trainerCollaboratorRoutes } from './routes/trainer-collaborator-route.js';
 import { myCollaborationRoutes } from './routes/my-collaboration-route.js';
 import { collaboratorInviteRoutes } from './routes/collaborator-invite-route.js';
+import { importPrimeCoachingRoutes } from './routes/import-primecoaching-route.js';
+import { importedStudentRoutes } from './routes/imported-student-route.js';
 import { createAdminPrisma } from '../src/db-admin.js';
 import { getLlmProvider } from '../src/llm/index.js';
 import { createAiTracer } from '../src/observability/ai-tracer.js';
@@ -478,6 +480,8 @@ export async function buildServer(options = {}) {
     await fastify.register(studentFeedbackRoutes);
     await fastify.register(trainerCollaboratorRoutes);
     await fastify.register(myCollaborationRoutes);
+    await fastify.register(importPrimeCoachingRoutes);
+    await fastify.register(importedStudentRoutes);
     await fastify.register(adminAiUsageRoutes);
     await fastify.register(adminDebugRoutes);
   });

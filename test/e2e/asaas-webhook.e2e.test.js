@@ -149,7 +149,7 @@ e2eDescribe('e2e: asaas webhook route', () => {
         payment: {
           id: 'pay_exploit_attempt_001',
           subscription: 'sub_webhook_test',
-          value: 49.90,
+          value: 79.90,
           dueDate: '2026-05-16',
           billingType: 'PIX',
           externalReference: `tier:DIAMOND:trainer:${trainerId}`,
@@ -204,7 +204,7 @@ e2eDescribe('e2e: asaas webhook route', () => {
         payment: {
           id: 'pay_confirmed_001',
           subscription: 'sub_webhook_test',
-          value: 49.90,
+          value: 79.90,
           dueDate: '2026-05-16',
           billingType: 'PIX',
           externalReference: `tier:PRO:trainer:${trainerId}`,
@@ -235,7 +235,7 @@ e2eDescribe('e2e: asaas webhook route', () => {
         payment: {
           id: 'pay_idem_001',
           subscription: 'sub_webhook_test',
-          value: 49.90,
+          value: 79.90,
           dueDate: '2026-05-16',
           billingType: 'PIX',
           externalReference: `tier:PRO:trainer:${trainerId}`,
@@ -265,7 +265,7 @@ e2eDescribe('e2e: asaas webhook route', () => {
         payment: {
           id: 'pay_overdue_001',
           subscription: 'sub_webhook_test',
-          value: 49.90,
+          value: 79.90,
           dueDate: '2026-05-01',
           billingType: 'PIX',
         },
@@ -286,7 +286,7 @@ e2eDescribe('e2e: asaas webhook route', () => {
         payment: {
           id: 'pay_overdue_002',
           subscription: 'sub_webhook_test',
-          value: 49.90,
+          value: 79.90,
           dueDate: '2026-05-01',
           billingType: 'PIX',
         },
@@ -302,7 +302,7 @@ e2eDescribe('e2e: asaas webhook route', () => {
 
   describe('SUBSCRIPTION_DELETED', () => {
     it('downgrades to FREE and sets status=CANCELED', async () => {
-      const { trainerId } = await createTrainerWithSubscription('PLATINUM');
+      const { trainerId } = await createTrainerWithSubscription('DIAMOND');
 
       const res = await sendWebhook({
         event: 'SUBSCRIPTION_DELETED',
@@ -343,7 +343,7 @@ e2eDescribe('e2e: asaas webhook route', () => {
         payment: {
           id: 'pay_orphan_001',
           subscription: 'sub_not_in_db',
-          value: 49.90,
+          value: 79.90,
           dueDate: '2026-05-16',
           billingType: 'PIX',
         },

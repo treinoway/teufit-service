@@ -175,6 +175,7 @@ model Trainer {
   studentFeedbackRequests      StudentFeedbackRequest[]
   studentFeedbackTemplates     StudentFeedbackTemplate[]
   collaborations               TrainerCollaboration[]
+  importedStudents             ImportedStudent[]
 
   user User @relation(fields: [userId], references: [id], onDelete: Restrict)
 
@@ -2368,4 +2369,35 @@ model CollaboratorActivity {
 
   @@index([collaborationId, createdAt(sort: Desc)])
   @@map("collaborator_activities")
+}
+
+// Student brought in from another system's export (e.g. PrimeCoaching) by an admin trainer; no account, no invite until the trainer sends one
+model ImportedStudent {
+  id             String    @id @default(uuid()) @db.Uuid
+  trainerId      String    @map("trainer_id") @db.Uuid
+  email          String    @db.Text // normalized lowercase
+  fullName       String?   @map("full_name") @db.Text
+  firstName      String?   @map("first_name") @db.Text
+  lastName       String?   @map("last_name") @db.Text
+  plan           String?   @db.Text
+  // Status as the source system reported it (free text)
+  externalStatus String?   @map("external_status") @db.Text
+  expirationDate DateTime? @map("expiration_date") @db.Date
+  // primecoaching
+  source         String    @db.Text
+  // not_invited | invited | failed
+  status         String    @default("not_invited") @db.Text
+  inviteId       String?   @map("invite_id") @db.Uuid
+  // messageCode of the last refused invite
+  inviteError    String?   @map("invite_error") @db.Text
+  invitedAt      DateTime? @map("invited_at") @db.Timestamptz(6)
+
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime? @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  trainer Trainer @relation(fields: [trainerId], references: [id], onDelete: Cascade)
+
+  @@unique([trainerId, email])
+  @@index([trainerId, createdAt])
+  @@map("imported_students")
 }

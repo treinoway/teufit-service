@@ -51,7 +51,7 @@ import {
   seedStudentsByRecency,
 } from '../helpers/platform-billing-early-paid-beta.js';
 
-const { FREE, PRO, PLATINUM, DIAMOND, BETA } = PLATFORM_PLAN_TIERS;
+const { FREE, PRO, DIAMOND, BETA } = PLATFORM_PLAN_TIERS;
 const { ACTIVE } = PLATFORM_SUBSCRIPTION_STATUSES;
 const { MONTHLY } = ASAAS_CYCLES;
 const SUMMARY_KEY = 'betaPlansStarted';
@@ -185,13 +185,13 @@ describe('runPlatformBillingJob: BETA rows whose first charge was paid early', (
 
     it('should start every BETA row whose paid period has begun', async () => {
       const first = seedPlan(betaRowPaidEarly(), 'first');
-      const second = seedPlan(betaRowPaidEarly({ asaasSubscriptionId: OTHER_ASAAS_SUBSCRIPTION_ID, pendingTier: PLATINUM }), 'second');
+      const second = seedPlan(betaRowPaidEarly({ asaasSubscriptionId: OTHER_ASAAS_SUBSCRIPTION_ID, pendingTier: DIAMOND }), 'second');
 
       const summary = await runJobAt(PAID_PERIOD_START);
 
       expect(summary[SUMMARY_KEY]).toBe(2);
       expect(storedSubscription(first)).toMatchObject({ tier: PRO, pendingTier: null });
-      expect(storedSubscription(second)).toMatchObject({ tier: PLATINUM, pendingTier: null });
+      expect(storedSubscription(second)).toMatchObject({ tier: DIAMOND, pendingTier: null });
     });
 
     it('should start the plan only once across two runs', async () => {
@@ -308,12 +308,12 @@ describe('runPlatformBillingJob: BETA rows whose first charge was paid early', (
 
   describe('regression guards: rows the new step must not touch', () => {
     it('should leave a paid plan with a scheduled downgrade on its tier', async () => {
-      seedPlan(betaRowPaidEarly({ tier: PLATINUM, priceAmount: FOUNDER_PRICES.PLATINUM.monthly }));
+      seedPlan(betaRowPaidEarly({ tier: DIAMOND, priceAmount: FOUNDER_PRICES.DIAMOND.monthly }));
       seedStudentsByRecency(world, trainerId, FOUNDER_STUDENT_COUNT);
 
       await runJobAt(DAY_AFTER_PERIOD_START);
 
-      expect(storedSubscription()).toMatchObject({ tier: PLATINUM, pendingTier: PRO });
+      expect(storedSubscription()).toMatchObject({ tier: DIAMOND, pendingTier: PRO });
       expect(activeStudentIds(world, trainerId)).toHaveLength(FOUNDER_STUDENT_COUNT);
     });
 

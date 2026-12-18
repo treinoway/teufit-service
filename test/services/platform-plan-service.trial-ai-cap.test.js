@@ -32,7 +32,7 @@ const { AI_ACTIONS_EXCEEDED } = PLATFORM_PLAN_ERRORS;
 const TRIAL_PER_STUDENT_CAP = 3;
 const TRIAL_TRAINER_CAP = 20;
 const DIAMOND_TRAINER_CAP = 1000;
-const PRO_PER_STUDENT_CAP = 3;
+const PRO_PER_STUDENT_CAP = 5;
 const TRIAL_EFFECTIVE_LIMITS = Object.freeze({
   studentCap: Infinity,
   aiActionsPerStudent: TRIAL_PER_STUDENT_CAP,
