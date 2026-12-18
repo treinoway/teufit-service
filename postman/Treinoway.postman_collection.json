@@ -29150,6 +29150,133 @@
           ]
         }
       ]
+    },
+    {
+      "name": "Student Import - Admin Trainer",
+      "item": [
+        {
+          "name": "Preview PrimeCoaching Import",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": ""
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/trainer/import/primecoaching/preview",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trainer",
+                "import",
+                "primecoaching",
+                "preview"
+              ]
+            },
+            "description": "Admin trainers only. Upload the PrimeCoaching active-customers .xlsx (field `file`, max 5 MB). Returns { students, summary }; each student has `existing`: linked | invited | imported | null. Nothing is saved. 400 import.primecoaching.formatChanged when the columns do not match; 400 validation.failed without a file."
+          }
+        },
+        {
+          "name": "Import Students",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source\": \"primecoaching\",\n  \"students\": [\n    {\n      \"email\": \"nicolle@example.com\",\n      \"fullName\": \"Nicolle Costa\",\n      \"firstName\": \"Nicolle\",\n      \"lastName\": \"Costa\",\n      \"plan\": \"Semestral\",\n      \"status\": \"Entregue\",\n      \"expirationDate\": \"01/10/2026\"\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/trainer/imported-students",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trainer",
+                "imported-students"
+              ]
+            },
+            "description": "Admin trainers only. 1-500 students. New emails become imported students (status not_invited); no invite or email is sent. Emails already linked, invited (pending) or imported come back in `skipped` with the reason. 201 { imported, skipped }."
+          }
+        },
+        {
+          "name": "List Imported Students",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/trainer/imported-students",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trainer",
+                "imported-students"
+              ]
+            },
+            "description": "Admin trainers only. { items: ImportedStudent[] }, newest first."
+          }
+        },
+        {
+          "name": "Invite Imported Students",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ids\": [\n    \"{{importedStudentId}}\"\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/trainer/imported-students/invite",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trainer",
+                "imported-students",
+                "invite"
+              ]
+            },
+            "description": "Admin trainers only. 1-100 ids. Each goes through the student invite flow with the same limits; { results: [{ id, outcome: invited|failed, messageCode? }] }. Refused rows become failed with the messageCode in inviteError."
+          }
+        },
+        {
+          "name": "Remove Imported Student",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/trainer/imported-students/{{importedStudentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trainer",
+                "imported-students",
+                "{{importedStudentId}}"
+              ]
+            },
+            "description": "Admin trainers only. 204; 404 resource.notFound when not the trainer's."
+          }
+        }
+      ]
     }
   ]
 }

@@ -291,6 +291,11 @@ export default {
     feedback: {
       create: { max: 10, timeWindow: '1 hour' },
     },
+    import: {
+      primecoachingPreview: { max: 3, timeWindow: '1 minute' },
+      importStudents: { max: 10, timeWindow: '1 minute' },
+      inviteImported: { max: 5, timeWindow: '1 minute' },
+    },
     adminManager: { max: 60, timeWindow: '1 minute' },
     nutritionist: {
       invitePatient: {
