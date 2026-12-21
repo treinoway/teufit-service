@@ -48,7 +48,7 @@ export const aiChatSchema = {
     400: badRequestErrorResponseSchema,
     401: errorResponseSchema,
     403: {
-      description: 'Plan does not allow the AI assistant, or email not confirmed (emailVerification.required; checked after the plan, before any model call)',
+      description: 'Plan does not allow the AI assistant (platformPlan.aiNotAvailable, platformPlan.aiActionsExceeded, or platformPlan.aiTrialDailyLimit after 30 messages in one day of the free trial), or email not confirmed (emailVerification.required; checked after the plan, before any model call)',
       ...errorResponseSchema,
     },
     404: errorResponseSchema,
@@ -95,7 +95,7 @@ export const aiChatStreamSchema = {
     400: badRequestErrorResponseSchema,
     401: errorResponseSchema,
     403: {
-      description: 'Plan does not allow the AI assistant, or email not confirmed (emailVerification.required); answered as JSON before any SSE event',
+      description: 'Plan does not allow the AI assistant (platformPlan.aiNotAvailable, platformPlan.aiActionsExceeded, or platformPlan.aiTrialDailyLimit after 30 messages in one day of the free trial), or email not confirmed (emailVerification.required); answered as JSON before any SSE event',
       ...errorResponseSchema,
     },
     404: errorResponseSchema,

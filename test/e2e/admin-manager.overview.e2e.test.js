@@ -526,12 +526,13 @@ e2eDescribe('e2e: admin manager overview', () => {
       await provisionTrainerPlan(otherPro.trainerId, PRO);
       await provisionTrainerPlan(beta.trainerId, BETA);
       await provisionTrainerPlan(deletedTrainer.trainerId, DIAMOND);
-      await provisionTrainerPlan(deletedUser.trainerId, PLATINUM);
+      await provisionTrainerPlan(deletedUser.trainerId, PLATFORM_PLAN_TIERS.STARTER);
 
       const body = await fetchOverview(app, admin.accessToken);
 
       expect(body.plans).toEqual([
         { tier: FREE, count: 1 },
+        { tier: PLATFORM_PLAN_TIERS.STARTER, count: 0 },
         { tier: PRO, count: 2 },
         { tier: PLATINUM, count: 0 },
         { tier: DIAMOND, count: 0 },

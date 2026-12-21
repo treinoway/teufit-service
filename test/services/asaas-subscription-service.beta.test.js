@@ -34,7 +34,7 @@ const BETA_TIER = 'BETA';
 const NO_PAID_SUBSCRIPTION_ERROR = 'PLATFORM_PLAN_NO_PAID_SUBSCRIPTION';
 const CONFLICT_MESSAGE_CODE = 'resource.conflict';
 const CONFLICT_STATUS = 409;
-const { FREE, PRO, PLATINUM, DIAMOND } = PLATFORM_PLAN_TIERS;
+const { FREE, PRO, DIAMOND } = PLATFORM_PLAN_TIERS;
 
 const mockAsaasConfig = { apiKey: 'test-api-key', env: 'sandbox' };
 const mockHttpClient = vi.fn();
@@ -179,9 +179,9 @@ describe('changeTier with BETA and unpaid rows', () => {
     asaasClient.updateSubscription.mockResolvedValue({});
     mockPrisma.platformSubscription.update.mockResolvedValue({});
 
-    const result = await changeTier(mockPrisma, mockAsaasConfig, mockHttpClient, TRAINER_ID, PLATINUM);
+    const result = await changeTier(mockPrisma, mockAsaasConfig, mockHttpClient, TRAINER_ID, DIAMOND);
 
-    expect(result).toEqual({ tier: PLATINUM });
+    expect(result).toEqual({ tier: DIAMOND });
     expect(asaasClient.updateSubscription).toHaveBeenCalledOnce();
   });
 

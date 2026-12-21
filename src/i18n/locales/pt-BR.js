@@ -300,6 +300,9 @@ export default {
     'anamnesis.conditionReferencesRemovedOption': 'Não é possível remover uma opção referenciada por uma pergunta condicional.',
     'anamnesis.conditionalDepthExceeded': 'Perguntas condicionais não podem encadear (apenas um nível).',
 
+    // Import
+    'import.primecoaching.formatChanged': 'O arquivo não corresponde ao formato esperado do PrimeCoaching. Verifique se você exportou a planilha correta.',
+
     // AI assistant
     'ai.trainerNotFound': 'Perfil de treinador não encontrado.',
     'ai.conversationNotFound': 'Conversa não encontrada.',
@@ -458,6 +461,11 @@ export default {
     'platformPlan.paymentOverdue': 'Há um pagamento em atraso. Regularize para manter o plano ativo.',
     'platformPlan.invalidTier': 'Plano inválido.',
     'platformPlan.alreadyOnTier': 'Você já está neste plano.',
+    'platformPlan.checkoutAlreadyActive': 'Você já tem uma assinatura ativa. Altere ou cancele o plano atual em vez de assinar de novo.',
+    'platformPlan.invalidTaxId': 'Informe um CPF ou CNPJ válido para continuar.',
+    'platformPlan.activeStudentsOverCap': 'Você escolheu mais alunos do que o limite do seu plano permite manter ativos.',
+    'platformPlan.aiTrialDailyLimit': 'Você atingiu o limite de 30 mensagens por dia do iArnold no período de teste. Volte amanhã ou assine um plano.',
+    'platformPlan.refundFailed': 'Não foi possível solicitar o reembolso agora. Tente novamente em instantes.',
 
     // Asaas webhook (machine-to-machine — message rarely surfaced to a human, but
     // must not read as a user auth error when someone is debugging the integration)

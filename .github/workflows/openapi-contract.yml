@@ -51,4 +51,5 @@ jobs:
         if: steps.base.outputs.found == 'true'
         run: |
           docker run --rm -v "$PWD/openapi:/spec" tufin/oasdiff:latest \
-            breaking /spec/base.json /spec/generated.json --fail-on ERR
+            breaking /spec/base.json /spec/generated.json --fail-on ERR \
+            --err-ignore /spec/breaking-ignore.txt --warn-ignore /spec/breaking-ignore.txt

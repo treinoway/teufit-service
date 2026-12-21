@@ -86,6 +86,54 @@ function patientInviteSubject(nutritionistName) {
         : '[Teufit] Você foi convidado por um nutricionista';
 }
 
+const SUBSCRIPTION_PAGE_PATH = '/assinatura';
+
+// Renders the button of a platform billing email; it takes the trainer to the subscription page of the web app unless another link is given.
+function renderSubscriptionButton(label, link = `${config.web.baseUrl}${SUBSCRIPTION_PAGE_PATH}`) {
+    const url = escapeHtml(link);
+    return `                            <p style="margin: 28px 0 8px; text-align: center;"><a href="${url}" style="display: inline-block; padding: 14px 28px; background-color: #1054B2; color: #ffffff; font-size: 16px; font-weight: 700; text-decoration: none; border-radius: 10px;">${escapeHtml(label)}</a></p>`;
+}
+
+// Renders a platform billing email: greeting heading, paragraphs and the button to the subscription page (or to `buttonUrl`).
+function renderPlatformBillingEmail({ title, firstName, headline, paragraphs, buttonLabel, buttonUrl }) {
+    const greetingName = sanitizeSubjectText(firstName);
+    const heading = greetingName ? `${escapeHtml(greetingName)}, ${escapeHtml(headline)}` : escapeHtml(headline.charAt(0).toUpperCase() + headline.slice(1));
+    return renderTransactionalEmail({
+        title,
+        heading,
+        bodyHtml: [...paragraphs.map(renderParagraph), renderSubscriptionButton(buttonLabel, buttonUrl || undefined)].join('\n'),
+    });
+}
+
+const BRL_FORMAT = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+
+// An amount in reais with the pt-BR separators: "R$ 1.499,00".
+function formatBrl(amount) {
+    return escapeHtml(BRL_FORMAT.format(Number(amount)));
+}
+
+// A YYYY-MM-DD day as the dd/mm/aaaa Brazilians read.
+function formatDayPtBr(day) {
+    const [year, month, date] = String(day ?? '').split('-');
+    return escapeHtml(`${date}/${month}/${year}`);
+}
+
+// Renders a Pix reminder of a platform charge: the amount, the due day and the button to the invoice of the charge.
+function renderPixReminderEmail({ title, firstName, headline, lead, amount, dueDate, invoiceUrl }) {
+    return renderPlatformBillingEmail({
+        title,
+        firstName,
+        headline,
+        paragraphs: [
+            lead,
+            `Valor: <strong>${formatBrl(amount)}</strong><br>Vencimento: <strong>${formatDayPtBr(dueDate)}</strong>`,
+            'Abra a fatura para pagar com o QR Code ou o Pix copia e cola. Se você já pagou, desconsidere este e-mail.',
+        ],
+        buttonLabel: 'Pagar com Pix',
+        buttonUrl: invoiceUrl,
+    });
+}
+
 // Sends through Resend; a no-op without a configured client (test mode).
 function sendTransactional(handler, { to, subject, html }) {
     if (!handler.resendClient) return Promise.resolve();
@@ -1303,6 +1351,109 @@ ${renderStoreButtonsBlock()}
             ],
         });
         return sendTransactional(this, { to, subject: '[Teufit] Lembrete: seu feedback está pendente', html });
+    }
+
+    /**
+     * Warns a trainer that the free trial ends in `daysLeft` days and the plan will then fall to the free one.
+     */
+    sendPlatformTrialEndingEmail({to, firstName, daysLeft}) {
+        const html = renderPlatformBillingEmail({
+            title: 'Seu teste grátis está acabando',
+            firstName,
+            headline: `seu teste grátis termina em ${formatDayCount(daysLeft)}`,
+            paragraphs: [
+                `Faltam <strong>${formatDayCount(daysLeft)}</strong> para o fim do seu período de teste no Teufit.`,
+                'Depois disso, sua conta passa para o plano gratuito, com até 3 alunos ativos e sem o iArnold. Nada é apagado: os alunos acima do limite ficam pausados até você assinar.',
+                'Escolha um plano para continuar com tudo liberado.',
+            ],
+            buttonLabel: 'Ver planos',
+        });
+        return sendTransactional(this, { to, subject: `[Teufit] Seu teste grátis termina em ${formatDayCount(daysLeft)}`, html });
+    }
+
+    /**
+     * Warns a BETA trainer that the beta ends in `daysLeft` days and reminds them of the founder price.
+     */
+    sendPlatformBetaEndingEmail({to, firstName, daysLeft}) {
+        const discount = escapeHtml(config.platformBilling.founderDiscountPercent);
+        const html = renderPlatformBillingEmail({
+            title: 'O período beta do Teufit está acabando',
+            firstName,
+            headline: `o beta do Teufit termina em ${formatDayCount(daysLeft)}`,
+            paragraphs: [
+                `Faltam <strong>${formatDayCount(daysLeft)}</strong> para o fim do período beta, em que você usou o Teufit sem custo.`,
+                `Por ter feito parte do beta, você tem o <strong>preço de fundador: ${discount}% de desconto</strong> nos planos Pro, Platinum e Diamond enquanto mantiver a assinatura.`,
+                'Quem assina antes do fim do beta só tem a primeira cobrança 30 dias depois. Sem assinatura, sua conta passa para o plano gratuito e os alunos acima do limite ficam pausados (nada é apagado).',
+            ],
+            buttonLabel: 'Garantir preço de fundador',
+        });
+        return sendTransactional(this, { to, subject: `[Teufit] O beta termina em ${formatDayCount(daysLeft)}: garanta seu preço de fundador`, html });
+    }
+
+    /**
+     * Tells a trainer that the charge of the plan was not paid and the plan will be downgraded after the grace period.
+     */
+    sendPlatformPaymentFailedEmail({to, firstName}) {
+        const html = renderPlatformBillingEmail({
+            title: 'Não conseguimos confirmar seu pagamento',
+            firstName,
+            headline: 'não conseguimos confirmar seu pagamento',
+            paragraphs: [
+                'A cobrança do seu plano no Teufit está em atraso.',
+                'Seu plano continua ativo por <strong>7 dias</strong>. Se o pagamento não for regularizado nesse prazo, sua conta passa para o plano gratuito e os alunos acima do limite ficam pausados.',
+            ],
+            buttonLabel: 'Regularizar pagamento',
+        });
+        return sendTransactional(this, { to, subject: '[Teufit] Pagamento do seu plano em atraso', html });
+    }
+
+    /**
+     * Tells a trainer that the Pix charge of the plan is available to pay, with its amount, due day and invoice link.
+     */
+    sendPlatformPixChargeAvailableEmail({to, firstName, name, amount, dueDate, invoiceUrl}) {
+        const html = renderPixReminderEmail({
+            title: 'A cobrança Pix do seu plano está disponível',
+            firstName: firstName ?? name,
+            headline: 'a cobrança Pix do seu plano está disponível',
+            lead: 'A próxima cobrança do seu plano no Teufit já pode ser paga com Pix.',
+            amount,
+            dueDate,
+            invoiceUrl,
+        });
+        return sendTransactional(this, { to, subject: '[Teufit] A cobrança Pix do seu plano está disponível', html });
+    }
+
+    /**
+     * Reminds a trainer that the Pix charge of the plan is due tomorrow or today, with its amount, due day and invoice link.
+     */
+    sendPlatformPixChargeDueSoonEmail({to, firstName, name, amount, dueDate, invoiceUrl}) {
+        const html = renderPixReminderEmail({
+            title: 'A cobrança Pix do seu plano vence em breve',
+            firstName: firstName ?? name,
+            headline: 'a cobrança Pix do seu plano vence em breve',
+            lead: 'Pague o Pix até o vencimento para manter seu plano no Teufit sem interrupção.',
+            amount,
+            dueDate,
+            invoiceUrl,
+        });
+        return sendTransactional(this, { to, subject: '[Teufit] Lembrete: o Pix do seu plano vence em breve', html });
+    }
+
+    /**
+     * Tells a trainer that the account was moved to the free plan and students over its limit were paused.
+     */
+    sendPlatformPlanDowngradedEmail({to, firstName}) {
+        const html = renderPlatformBillingEmail({
+            title: 'Sua conta passou para o plano gratuito',
+            firstName,
+            headline: 'sua conta passou para o plano gratuito',
+            paragraphs: [
+                'Seu plano no Teufit terminou e sua conta agora está no plano gratuito, com até 3 alunos ativos.',
+                'Nada foi apagado. Os alunos acima do limite ficaram pausados, e você pode escolher quais continuam ativos ou assinar um plano para reativar todos.',
+            ],
+            buttonLabel: 'Ver planos',
+        });
+        return sendTransactional(this, { to, subject: '[Teufit] Sua conta passou para o plano gratuito', html });
     }
 }
 

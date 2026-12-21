@@ -33,7 +33,7 @@ vi.mock('../../src/billing/asaas-client.js', () => ({
 const hasDatabaseUrl = !!process.env.DATABASE_URL;
 const e2eDescribe = hasDatabaseUrl ? describe : describe.skip;
 
-const { FREE, PRO, PLATINUM, DIAMOND } = PLATFORM_PLAN_TIERS;
+const { FREE, PRO, DIAMOND } = PLATFORM_PLAN_TIERS;
 const UNKNOWN_TRAINER_ID = '00000000-0000-4000-8000-000000000000';
 const FORBIDDEN_STATUS = 403;
 const UNAUTHORIZED_STATUS = 401;
@@ -292,11 +292,23 @@ e2eDescribe('e2e: admin trainer plan management', () => {
       expect(row).toMatchObject({ tier: PRO, status: PLATFORM_SUBSCRIPTION_STATUSES.ACTIVE });
     });
 
+    it('accepts the retired PLATINUM tier and stores PRO instead', async () => {
+      const { accessToken: adminToken } = await createAdminWithToken(app);
+      const { trainerId } = await createTrainerWithToken(app);
+
+      const response = await patchPlan(adminToken, trainerId, { tier: PLATFORM_PLAN_TIERS.PLATINUM });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toMatchObject({ trainerId, previousTier: FREE, tier: PRO, changed: true, studentCap: PLAN_LIMITS.PRO.studentCap });
+      const row = await prisma.platformSubscription.findUnique({ where: { trainerId } });
+      expect(row).toMatchObject({ tier: PRO, status: PLATFORM_SUBSCRIPTION_STATUSES.ACTIVE });
+    });
+
     it('does not call Asaas when changing the plan', async () => {
       const { accessToken: adminToken } = await createAdminWithToken(app);
       const { trainerId } = await createTrainerWithToken(app);
 
-      await patchPlan(adminToken, trainerId, { tier: PLATINUM });
+      await patchPlan(adminToken, trainerId, { tier: DIAMOND });
 
       expectNoAsaasCalls();
     });
@@ -334,7 +346,7 @@ e2eDescribe('e2e: admin trainer plan management', () => {
       expect(row.tier).toBe(FREE);
     });
 
-    it('blocks the oldest students over the new cap on a downgrade', async () => {
+    it('blocks the least recently active students over the new cap on a downgrade', async () => {
       const { accessToken: adminToken } = await createAdminWithToken(app);
       const { trainerId } = await createTrainerWithToken(app);
       await provisionTrainerPlan(trainerId, PRO);
@@ -342,6 +354,13 @@ e2eDescribe('e2e: admin trainer plan management', () => {
       const studentIds = await linkStudents(app, trainerId, {
         count: PLAN_LIMITS.FREE.studentCap + extraStudents,
       });
+      const lastWorkoutBase = Date.UTC(2026, 5, 1);
+      for (const [index, studentId] of studentIds.entries()) {
+        await prisma.trainerStudent.update({
+          where: { trainerId_studentId: { trainerId, studentId } },
+          data: { lastWorkoutAt: new Date(lastWorkoutBase - index * 86_400_000) },
+        });
+      }
 
       const response = await patchPlan(adminToken, trainerId, { tier: FREE });
 
@@ -352,7 +371,7 @@ e2eDescribe('e2e: admin trainer plan management', () => {
         select: { studentId: true },
       });
       expect(blocked.map((link) => link.studentId).sort()).toEqual(
-        studentIds.slice(0, extraStudents).sort()
+        studentIds.slice(-extraStudents).sort()
       );
     });
 

@@ -138,3 +138,44 @@ export async function listPaymentsBySubscription(httpClient, config, subscriptio
   if (options.offset) params.set('offset', String(options.offset));
   return request(httpClient, config, 'GET', `/payments?${params.toString()}`);
 }
+
+// Updates fields of an existing customer (used to add the CPF/CNPJ Asaas requires before charging).
+export async function updateCustomer(httpClient, config, asaasCustomerId, updates) {
+  return request(httpClient, config, 'PUT', `/customers/${asaasCustomerId}`, updates);
+}
+
+// Lists the charges Asaas generated for a subscription; the first one carries the invoice link of a new checkout.
+export async function listSubscriptionPayments(httpClient, config, subscriptionId) {
+  return request(httpClient, config, 'GET', `/subscriptions/${subscriptionId}/payments`);
+}
+
+// Fetches the Pix QR code (`encodedImage`) and copy-and-paste code (`payload`) of a charge.
+export async function getPaymentPixQrCode(httpClient, config, paymentId) {
+  return request(httpClient, config, 'GET', `/payments/${paymentId}/pixQrCode`);
+}
+
+// Creates a one-off charge outside any subscription (the prorated difference of an upgrade).
+export async function createPayment(
+  httpClient,
+  config,
+  { customer, billingType, value, dueDate, description, externalReference },
+) {
+  return request(httpClient, config, 'POST', '/payments', {
+    customer,
+    billingType,
+    value,
+    dueDate,
+    description,
+    externalReference,
+  });
+}
+
+// Deletes a charge that was not paid yet (the prorated charge of an upgrade the trainer gave up).
+export async function deletePayment(httpClient, config, paymentId) {
+  return request(httpClient, config, 'DELETE', `/payments/${paymentId}`);
+}
+
+// Asks Asaas to refund a paid charge in full (no `value` means the whole amount).
+export async function refundPayment(httpClient, config, paymentId) {
+  return request(httpClient, config, 'POST', `/payments/${paymentId}/refund`);
+}

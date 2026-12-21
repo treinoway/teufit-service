@@ -1,330 +1,157 @@
 /**
- * Food seed script — TBCA (primary) + TACO (fallback)
+ * Food seed: public food groups and foods from the versioned TACO (and, on request, TBCA) datasets.
  *
  * Usage:
- *   node prisma/seeds/food-seed.js
+ *   node prisma/seeds/food-seed.js                     # TACO only (prod/staging preDeploy)
+ *   node prisma/seeds/food-seed.js --sources=taco,tbca # also TBCA (dev only: not licensed for commercial use)
  *
- * External data files (optional, not included in this repo):
- *   prisma/seeds/data/tbca.json  — TBCA dataset (USP/FoRC)
- *   prisma/seeds/data/taco.json  — TACO dataset (NEPA/Unicamp)
- *
- * If the data files are absent, the script falls back to the hardcoded
- * minimal sample data below (useful for local development and CI).
+ * Idempotent: exits early when every requested source is fully stored; otherwise inserts only the
+ * missing rows (createMany with skipDuplicates on FoodGroup.code / Food.tacoId / Food.tbcaId).
  */
 
-import { createRequire } from 'module';
-import { fileURLToPath } from 'url';
-import path from 'path';
 import 'dotenv/config';
+import { readFileSync, realpathSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import prismaClient from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import pg from 'pg';
+import { FoodSource } from '../../src/constants/nutrition.js';
 
-const require = createRequire(import.meta.url);
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DATASET_URLS = Object.freeze({
+  [FoodSource.TACO]: new URL('./data/taco.json', import.meta.url),
+  [FoodSource.TBCA]: new URL('./data/tbca.json', import.meta.url),
+});
+const DEFAULT_SOURCES = Object.freeze([FoodSource.TACO]);
+const CREATE_MANY_CHUNK_SIZE = 500;
+const SOURCES_FLAG_PREFIX = '--sources=';
 
-const { PrismaClient } = prismaClient;
-const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
-const adapter = new PrismaPg(pool);
-const prisma = new PrismaClient({ adapter });
+// Reads the JSON dataset ({ groups, foods }) of a food source.
+function loadDataset(source) {
+  const datasetUrl = DATASET_URLS[source];
+  if (!datasetUrl) throw new Error(`Unknown food source "${source}"`);
+  return JSON.parse(readFileSync(datasetUrl, 'utf8'));
+}
 
-// ── Hardcoded sample data for CI / dev environments ──────────────────────────
+// Splits a list into chunks of at most `size` items.
+function chunk(items, size) {
+  const chunks = [];
+  for (let start = 0; start < items.length; start += size) chunks.push(items.slice(start, start + size));
+  return chunks;
+}
 
-const SAMPLE_GROUPS = [
-  { name: 'Cereais e derivados', code: 'cereais' },
-  { name: 'Carnes e derivados', code: 'carnes' },
-  { name: 'Frutas e derivados', code: 'frutas' },
-];
+// Inserts rows in chunks with createMany, skipping the ones that clash with a unique key.
+async function createManyInChunks(model, rows) {
+  let created = 0;
+  for (const rowsChunk of chunk(rows, CREATE_MANY_CHUNK_SIZE)) {
+    const { count } = await model.createMany({ data: rowsChunk, skipDuplicates: true });
+    created += count;
+  }
+  return created;
+}
 
-const SAMPLE_FOODS = [
-  {
-    groupCode: 'cereais',
-    name: 'Arroz branco, cozido',
-    source: 'taco',
-    tacoId: 'TACO-001',
-    energyKcal: 128,
-    proteinG: 2.5,
-    carbohydratesG: 28.1,
-    totalFatG: 0.2,
-    fiberG: 1.6,
-  },
-  {
-    groupCode: 'cereais',
-    name: 'Feijão preto, cozido',
-    source: 'taco',
-    tacoId: 'TACO-002',
-    energyKcal: 77,
-    proteinG: 4.5,
-    carbohydratesG: 14.0,
-    totalFatG: 0.5,
-    fiberG: 8.4,
-  },
-  {
-    groupCode: 'cereais',
-    name: 'Pão de forma integral',
-    source: 'taco',
-    tacoId: 'TACO-003',
-    energyKcal: 253,
-    proteinG: 8.8,
-    carbohydratesG: 44.4,
-    totalFatG: 4.6,
-    fiberG: 6.9,
-  },
-  {
-    groupCode: 'carnes',
-    name: 'Frango, peito, assado',
-    source: 'taco',
-    tacoId: 'TACO-004',
-    energyKcal: 159,
-    proteinG: 32.0,
-    carbohydratesG: 0,
-    totalFatG: 3.2,
-    fiberG: 0,
-  },
-  {
-    groupCode: 'carnes',
-    name: 'Carne bovina, patinho, moído, cozido',
-    source: 'taco',
-    tacoId: 'TACO-005',
-    energyKcal: 219,
-    proteinG: 30.6,
-    carbohydratesG: 0,
-    totalFatG: 10.4,
-    fiberG: 0,
-  },
-  {
-    groupCode: 'carnes',
-    name: 'Ovo de galinha, inteiro, frito',
-    source: 'taco',
-    tacoId: 'TACO-006',
-    energyKcal: 209,
-    proteinG: 14.1,
-    carbohydratesG: 0,
-    totalFatG: 16.8,
-    fiberG: 0,
-  },
-  {
-    groupCode: 'frutas',
-    name: 'Banana, nanica',
-    source: 'taco',
-    tacoId: 'TACO-007',
-    energyKcal: 92,
-    proteinG: 1.4,
-    carbohydratesG: 23.8,
-    totalFatG: 0.1,
-    fiberG: 1.9,
-  },
-  {
-    groupCode: 'frutas',
-    name: 'Maçã, com casca',
-    source: 'taco',
-    tacoId: 'TACO-008',
-    energyKcal: 56,
-    proteinG: 0.3,
-    carbohydratesG: 15.2,
-    totalFatG: 0.1,
-    fiberG: 1.3,
-  },
-  {
-    groupCode: 'frutas',
-    name: 'Laranja, pêra',
-    source: 'taco',
-    tacoId: 'TACO-009',
-    energyKcal: 37,
-    proteinG: 0.9,
-    carbohydratesG: 8.9,
-    totalFatG: 0.1,
-    fiberG: 0.8,
-  },
-  {
-    groupCode: 'frutas',
-    name: 'Abacate',
-    source: 'taco',
-    tacoId: 'TACO-010',
-    energyKcal: 96,
-    proteinG: 1.2,
-    carbohydratesG: 6.0,
-    totalFatG: 8.4,
-    fiberG: 6.3,
-  },
-];
+// Tells whether every food of each dataset is already stored under its source.
+async function isFullySeeded(prisma, datasets) {
+  for (const [source, dataset] of datasets) {
+    const stored = await prisma.food.count({ where: { source } });
+    if (stored !== dataset.foods.length) return false;
+  }
+  return true;
+}
 
-// ── JSON file loader (graceful on missing files) ──────────────────────────────
+// Unique groups (by code) across the datasets, first occurrence wins.
+function collectGroups(datasets) {
+  const groupsByCode = new Map();
+  for (const [, dataset] of datasets) {
+    dataset.groups.forEach(({ name, code }) => {
+      if (!groupsByCode.has(code)) groupsByCode.set(code, { name, code });
+    });
+  }
+  return [...groupsByCode.values()];
+}
 
-function loadJsonFile(filePath) {
+// Creates the missing groups and returns a map of group code to group id.
+async function seedGroups(prisma, groups) {
+  await createManyInChunks(prisma.foodGroup, groups);
+  const storedGroups = await prisma.foodGroup.findMany({
+    where: { code: { in: groups.map((group) => group.code) } },
+  });
+  return new Map(storedGroups.map((group) => [group.code, group.id]));
+}
+
+// Builds Food rows of a dataset, linked to their group id and tagged with the source.
+function toFoodRows(source, dataset, groupIdByCode) {
+  return dataset.foods.flatMap(({ groupCode, ...columns }) => {
+    const foodGroupId = groupIdByCode.get(groupCode);
+    if (!foodGroupId) {
+      console.warn(`Unknown group code "${groupCode}" for food "${columns.name}". Skipping.`);
+      return [];
+    }
+    return [{ ...columns, source, foodGroupId }];
+  });
+}
+
+/**
+ * Seeds the public food groups and foods of the requested sources.
+ * @param {object} prisma - Prisma client (or transaction client).
+ * @param {{ sources?: string[] }} [options] - Sources to seed; TACO only by default.
+ * @returns {Promise<{ skipped: boolean, groups?: number, foods?: Record<string, number> }>}
+ */
+export async function seedFoods(prisma, { sources = DEFAULT_SOURCES } = {}) {
+  const datasets = sources.map((source) => [source, loadDataset(source)]);
+
+  if (await isFullySeeded(prisma, datasets)) {
+    console.log(`Food seed skipped: ${sources.join(', ')} already seeded.`);
+    return { skipped: true };
+  }
+
+  const groups = collectGroups(datasets);
+  const groupIdByCode = await seedGroups(prisma, groups);
+
+  const foods = {};
+  for (const [source, dataset] of datasets) {
+    await createManyInChunks(prisma.food, toFoodRows(source, dataset, groupIdByCode));
+    foods[source] = await prisma.food.count({ where: { source } });
+  }
+
+  console.log(`Food seed complete: ${groupIdByCode.size} groups, foods ${JSON.stringify(foods)}.`);
+  return { skipped: false, groups: groupIdByCode.size, foods };
+}
+
+// Reads `--sources=taco,tbca` from the command line arguments (TACO only when absent or empty).
+function parseSourcesFlag(argv) {
+  const flag = argv.find((argument) => argument.startsWith(SOURCES_FLAG_PREFIX));
+  if (!flag) return DEFAULT_SOURCES;
+  const sources = flag.slice(SOURCES_FLAG_PREFIX.length).split(',').map((source) => source.trim()).filter(Boolean);
+  return sources.length > 0 ? sources : DEFAULT_SOURCES;
+}
+
+// Runs the seed against DATABASE_URL and closes the connection and its pool.
+async function runFromCommandLine() {
+  const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+  const { PrismaClient } = prismaClient;
+  const prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
   try {
-    return require(filePath);
+    await seedFoods(prisma, { sources: parseSourcesFlag(process.argv.slice(2)) });
+  } finally {
+    await prisma.$disconnect();
+    await pool.end();
+  }
+}
+
+// Tells whether this module is the entry script (paths with spaces, accents or symlinks included).
+function isEntryScript(moduleUrl, entryPath) {
+  if (!entryPath) return false;
+  try {
+    return realpathSync(fileURLToPath(moduleUrl)) === realpathSync(path.resolve(entryPath));
   } catch {
-    return null;
+    return false;
   }
 }
 
-// ── Upsert helpers ────────────────────────────────────────────────────────────
-
-async function upsertFoodGroup(name, code) {
-  return prisma.foodGroup.upsert({
-    where: { code },
-    create: { name, code },
-    update: { name },
-  });
-}
-
-async function upsertFood(food, groupId) {
-  const baseData = {
-    foodGroupId: groupId,
-    name: food.name,
-    source: food.source || 'taco',
-    energyKcal: food.energyKcal != null ? food.energyKcal : null,
-    energyKj: food.energyKj != null ? food.energyKj : null,
-    proteinG: food.proteinG != null ? food.proteinG : null,
-    totalFatG: food.totalFatG != null ? food.totalFatG : null,
-    carbohydratesG: food.carbohydratesG != null ? food.carbohydratesG : null,
-    fiberG: food.fiberG != null ? food.fiberG : null,
-    ashG: food.ashG != null ? food.ashG : null,
-    saturatedFatG: food.saturatedFatG != null ? food.saturatedFatG : null,
-    monounsaturatedFatG: food.monounsaturatedFatG != null ? food.monounsaturatedFatG : null,
-    polyunsaturatedFatG: food.polyunsaturatedFatG != null ? food.polyunsaturatedFatG : null,
-    transFatG: food.transFatG != null ? food.transFatG : null,
-    cholesterolMg: food.cholesterolMg != null ? food.cholesterolMg : null,
-    calciumMg: food.calciumMg != null ? food.calciumMg : null,
-    phosphorusMg: food.phosphorusMg != null ? food.phosphorusMg : null,
-    ironMg: food.ironMg != null ? food.ironMg : null,
-    sodiumMg: food.sodiumMg != null ? food.sodiumMg : null,
-    potassiumMg: food.potassiumMg != null ? food.potassiumMg : null,
-    copperMg: food.copperMg != null ? food.copperMg : null,
-    magnesiumMg: food.magnesiumMg != null ? food.magnesiumMg : null,
-    manganeseMg: food.manganeseMg != null ? food.manganeseMg : null,
-    zincMg: food.zincMg != null ? food.zincMg : null,
-    seleniumUg: food.seleniumUg != null ? food.seleniumUg : null,
-    vitaminAUgRae: food.vitaminAUgRae != null ? food.vitaminAUgRae : null,
-    vitaminDUg: food.vitaminDUg != null ? food.vitaminDUg : null,
-    vitaminEMg: food.vitaminEMg != null ? food.vitaminEMg : null,
-    vitaminKUg: food.vitaminKUg != null ? food.vitaminKUg : null,
-    thiamineMg: food.thiamineMg != null ? food.thiamineMg : null,
-    riboflavinMg: food.riboflavinMg != null ? food.riboflavinMg : null,
-    niacinMg: food.niacinMg != null ? food.niacinMg : null,
-    vitaminB6Mg: food.vitaminB6Mg != null ? food.vitaminB6Mg : null,
-    folateUg: food.folateUg != null ? food.folateUg : null,
-    vitaminB12Ug: food.vitaminB12Ug != null ? food.vitaminB12Ug : null,
-    vitaminCMg: food.vitaminCMg != null ? food.vitaminCMg : null,
-    servingSizeG: food.servingSizeG != null ? food.servingSizeG : null,
-    servingSizeDescription: food.servingSizeDescription || null,
-    ediblePortionPercent: food.ediblePortionPercent != null ? food.ediblePortionPercent : null,
-  };
-
-  if (food.tbcaId) {
-    return prisma.food.upsert({
-      where: { tbcaId: food.tbcaId },
-      create: { ...baseData, tbcaId: food.tbcaId },
-      update: baseData,
-    });
-  }
-
-  if (food.tacoId) {
-    return prisma.food.upsert({
-      where: { tacoId: food.tacoId },
-      create: { ...baseData, tacoId: food.tacoId },
-      update: baseData,
-    });
-  }
-
-  // No external ID — create only if not exists by name+group
-  const existing = await prisma.food.findFirst({
-    where: { name: food.name, foodGroupId: groupId },
-  });
-
-  if (existing) return existing;
-
-  return prisma.food.create({ data: baseData });
-}
-
-// ── Main seed function ────────────────────────────────────────────────────────
-
-async function seedFoods() {
-  console.log('Starting food seed...');
-
-  const tbcaPath = path.join(__dirname, 'data', 'tbca.json');
-  const tacoPath = path.join(__dirname, 'data', 'taco.json');
-
-  const tbcaData = loadJsonFile(tbcaPath);
-  const tacoData = loadJsonFile(tacoPath);
-
-  if (!tbcaData && !tacoData) {
-    console.log('No TBCA or TACO JSON files found. Seeding with sample data only.');
-  } else {
-    if (tbcaData) console.log(`TBCA data loaded: ${tbcaData.foods?.length ?? 0} foods`);
-    if (tacoData) console.log(`TACO data loaded: ${tacoData.foods?.length ?? 0} foods`);
-  }
-
-  // ── Seed food groups ────────────────────────────────────────────────────────
-  const groupMap = new Map();
-
-  // Collect groups from external data first
-  const allGroups = [];
-  if (tbcaData?.groups) allGroups.push(...tbcaData.groups.map((g) => ({ ...g, source: 'tbca' })));
-  if (tacoData?.groups) allGroups.push(...tacoData.groups.map((g) => ({ ...g, source: 'taco' })));
-
-  for (const group of SAMPLE_GROUPS) {
-    if (!allGroups.find((g) => g.code === group.code)) {
-      allGroups.push(group);
-    }
-  }
-
-  for (const group of allGroups) {
-    const created = await upsertFoodGroup(group.name, group.code);
-    groupMap.set(group.code, created.id);
-  }
-
-  console.log(`Upserted ${groupMap.size} food groups.`);
-
-  // ── Seed TBCA foods (primary source) ───────────────────────────────────────
-  let tbcaCount = 0;
-  if (tbcaData?.foods) {
-    for (const food of tbcaData.foods) {
-      const groupId = groupMap.get(food.groupCode);
-      if (!groupId) {
-        console.warn(`Unknown group code "${food.groupCode}" for food "${food.name}". Skipping.`);
-        continue;
-      }
-      await upsertFood({ ...food, source: 'tbca' }, groupId);
-      tbcaCount++;
-    }
-    console.log(`Upserted ${tbcaCount} TBCA foods.`);
-  }
-
-  // ── Seed TACO foods (fallback for foods not in TBCA) ──────────────────────
-  let tacoCount = 0;
-  if (tacoData?.foods) {
-    for (const food of tacoData.foods) {
-      const groupId = groupMap.get(food.groupCode);
-      if (!groupId) {
-        console.warn(`Unknown group code "${food.groupCode}" for food "${food.name}". Skipping.`);
-        continue;
-      }
-      await upsertFood({ ...food, source: 'taco' }, groupId);
-      tacoCount++;
-    }
-    console.log(`Upserted ${tacoCount} TACO foods.`);
-  }
-
-  // ── Seed sample foods for dev/CI environments ──────────────────────────────
-  if (!tbcaData && !tacoData) {
-    let sampleCount = 0;
-    for (const food of SAMPLE_FOODS) {
-      const groupId = groupMap.get(food.groupCode);
-      if (!groupId) continue;
-      await upsertFood(food, groupId);
-      sampleCount++;
-    }
-    console.log(`Upserted ${sampleCount} sample foods.`);
-  }
-
-  console.log('Food seed complete.');
-}
-
-seedFoods()
-  .catch((error) => {
+if (isEntryScript(import.meta.url, process.argv[1])) {
+  runFromCommandLine().catch((error) => {
     console.error('Food seed failed:', error);
     process.exit(1);
-  })
-  .finally(() => prisma.$disconnect());
+  });
+}

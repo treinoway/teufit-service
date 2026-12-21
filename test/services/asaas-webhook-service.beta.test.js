@@ -45,7 +45,7 @@ function makePaymentPayload(externalReference) {
   return {
     id: ASAAS_PAY_ID,
     subscription: ASAAS_SUB_ID,
-    value: 49.9,
+    value: 79.9,
     dueDate: '2026-05-16',
     billingType: 'PIX',
     externalReference,
