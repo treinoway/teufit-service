@@ -1,6 +1,6 @@
 import { i18nField } from '../../src/i18n/schema-helpers.js';
 import { StudentInviteOutcome } from '../../src/constants/student-invite.js';
-import { Sex, patientInviteStatusValues } from '../../src/constants/nutrition.js';
+import { Sex, patientInviteStatusValues, patientStatusValues } from '../../src/constants/nutrition.js';
 import {
   badRequestErrorResponseSchema,
   errorResponseSchema,
@@ -128,6 +128,26 @@ export const unlinkPatientSchema = {
   security,
   params: uuidParam('patientId'),
   response: { 204: { type: 'null' }, ...standardErrors, 404: errorResponseSchema },
+};
+
+export const getPatientStatusSchema = {
+  tags,
+  summary: 'Relation of a user to the nutritionist: linked, invited, declined or none',
+  description:
+    'Read-only: never creates a plan (unlike GET .../plan). `linked` carries the plan summary (null when no plan yet); `invited`/`declined` carry the latest invite of this nutritionist to the user email; an expired, revoked or accepted-then-unlinked invite, an unknown user or no relation answers `none`. Never exposes the user data.',
+  security,
+  params: uuidParam('patientId'),
+  response: {
+    200: {
+      type: 'object',
+      properties: {
+        status: { type: 'string', enum: patientStatusValues },
+        invite: { ...inviteSchema, nullable: true },
+        plan: patientRowSchema.properties.plan,
+      },
+    },
+    ...standardErrors,
+  },
 };
 
 export const getSheetSchema = {

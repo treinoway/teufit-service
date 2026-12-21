@@ -96,6 +96,11 @@ function toFreeMeal({ freeMealsPerWeek, freeMealText }) {
   return { perWeek: freeMealsPerWeek, text: freeMealText ?? null };
 }
 
+// Meals the patient registered for the day: eaten as planned or eaten differently.
+function countMealsLogged(meals) {
+  return meals.filter((meal) => meal.status === MealStatus.DONE || meal.status === MealStatus.DIFFERENT).length;
+}
+
 // Builds the patient's "today" view from the published snapshot and the day logs.
 export function buildToday({ date, snapshot, mealLogs, swapLogs, waterMl }) {
   if (!snapshot) return { date, plan: null };
@@ -119,6 +124,7 @@ export function buildToday({ date, snapshot, mealLogs, swapLogs, waterMl }) {
       supplements: snapshot.guidance.supplements ?? [],
       meals,
       mealsDone: meals.filter((meal) => meal.status === MealStatus.DONE).length,
+      mealsLogged: countMealsLogged(meals),
       mealsTotal: meals.length,
       nextMealId: nextMeal ? nextMeal.id : null,
     },

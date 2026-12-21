@@ -3,7 +3,7 @@ import { prisma } from '../../src/db.js';
 import config from '../../config/index.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
 import { attachNutritionist } from '../middleware/nutritionist.js';
-import { listPatients, unlinkPatient } from '../../src/services/nutritionist-patient-service.js';
+import { getPatientStatus, listPatients, unlinkPatient } from '../../src/services/nutritionist-patient-service.js';
 import {
   invitePatient,
   listPatientInvites,
@@ -92,6 +92,18 @@ export async function nutritionistPatientRoutes(fastify) {
         userId: request.user.id,
       });
       return reply.status(204).send();
+    },
+  );
+
+  fastify.get(
+    '/nutritionist/patients/:patientId/status',
+    { preHandler: nutritionistOnly, schema: schema.getPatientStatusSchema },
+    async (request) => {
+      const patientStatus = await getPatientStatus(prisma, {
+        nutritionistId: request.nutritionistId,
+        patientId: request.params.patientId,
+      });
+      return { ...patientStatus, invite: patientStatus.invite ? serializeInvite(patientStatus.invite) : null };
     },
   );
 

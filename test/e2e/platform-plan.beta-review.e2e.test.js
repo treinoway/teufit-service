@@ -76,7 +76,7 @@ e2eDescribe('e2e: BETA plan review fixes', () => {
       payment: {
         id: 'pay_review_001',
         subscription: ASAAS_SUBSCRIPTION_ID,
-        value: 49.9,
+        value: 79.9,
         dueDate: '2026-05-16',
         billingType: 'PIX',
         externalReference: `tier:${tier}:trainer:${trainerId}`,
@@ -131,7 +131,7 @@ e2eDescribe('e2e: BETA plan review fixes', () => {
 
       await sendWebhook({
         event: 'PAYMENT_OVERDUE',
-        payment: { id: 'pay_review_002', subscription: ASAAS_SUBSCRIPTION_ID, value: 49.9, dueDate: '2026-05-16' },
+        payment: { id: 'pay_review_002', subscription: ASAAS_SUBSCRIPTION_ID, value: 79.9, dueDate: '2026-05-16' },
       });
 
       const subscription = await prisma.platformSubscription.findUnique({ where: { trainerId } });

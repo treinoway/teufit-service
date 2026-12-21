@@ -296,6 +296,9 @@ export default {
     'anamnesis.conditionReferencesRemovedOption': 'Cannot remove an option referenced by a conditional question.',
     'anamnesis.conditionalDepthExceeded': 'Conditional questions cannot be chained — only one level of depth is allowed.',
 
+    // Import
+    'import.primecoaching.formatChanged': 'The file does not match the expected PrimeCoaching format. Please verify you exported the correct spreadsheet.',
+
     // AI assistant
     'ai.trainerNotFound': 'Trainer profile not found.',
     'ai.conversationNotFound': 'Conversation not found.',
@@ -458,6 +461,11 @@ export default {
     'platformPlan.paymentOverdue': 'There is an overdue payment. Please settle it to keep your plan active.',
     'platformPlan.invalidTier': 'Invalid plan.',
     'platformPlan.alreadyOnTier': 'You are already on this plan.',
+    'platformPlan.checkoutAlreadyActive': 'You already have an active subscription. Change or cancel your current plan instead of subscribing again.',
+    'platformPlan.invalidTaxId': 'Enter a valid CPF or CNPJ to continue.',
+    'platformPlan.activeStudentsOverCap': 'You chose more students than your plan allows to keep active.',
+    'platformPlan.aiTrialDailyLimit': 'You have reached the limit of 30 iArnold messages per day during the free trial. Come back tomorrow or subscribe to a plan.',
+    'platformPlan.refundFailed': 'We could not request the refund right now. Please try again shortly.',
 
     // Asaas webhook (machine-to-machine — message rarely surfaced to a human, but
     // must not read as a user auth error when someone is debugging the integration)
