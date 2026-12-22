@@ -133,15 +133,6 @@ async function highlightedWeek(prisma, studentId, link, highlighted, timeZone, n
   return studentWeek(prisma, studentId, link, championshipScoring(highlighted), timeZone, now);
 }
 
-// Active trainer links of the student, newest first
-function activeLinksOf(prisma, studentId) {
-  return prisma.trainerStudent.findMany({
-    where: { studentId, activeOnPlan: true },
-    select: { trainerId: true, createdAt: true },
-    orderBy: { createdAt: 'desc' },
-  });
-}
-
 // Highlight order: ends first, then started first, then by name (Assumptions)
 function byHighlightOrder(a, b) {
   return a.endDate.getTime() - b.endDate.getTime()
@@ -201,6 +192,40 @@ async function isMinorStudent(prisma, studentId, timeZone, now) {
 }
 
 /**
+ * What the home card is about: the running championships in highlight order, the highlighted one, and the trainer link and config of the home week.
+ *
+ * @param {object} prisma
+ * @param {string} studentId
+ * @param {Array<{ trainerId: string, createdAt: Date }>} links - active trainer links, newest first (at least one)
+ * @param {Date} now
+ * @returns {Promise<{ running: object[], highlighted: object|null, link: { trainerId: string, createdAt: Date }, config: object }>}
+ */
+export async function homeContextOf(prisma, studentId, links, now) {
+  const trainerIds = [...new Set(links.map((link) => link.trainerId))];
+  const configs = await configsOf(prisma, trainerIds, now);
+  const timeZones = new Map([...configs].map(([trainerId, config]) => [trainerId, config.timeZone]));
+  const running = await runningChampionships(prisma, studentId, trainerIds, timeZones, now);
+  const highlighted = running[0] ?? null;
+  const link = highlighted ? links.find((row) => row.trainerId === highlighted.trainerId) : links[0];
+  return { running, highlighted, link, config: configs.get(link.trainerId) };
+}
+
+/**
+ * Active trainer links of the student, newest first.
+ *
+ * @param {object} prisma
+ * @param {string} studentId
+ * @returns {Promise<Array<{ trainerId: string, createdAt: Date }>>}
+ */
+export function activeLinksOf(prisma, studentId) {
+  return prisma.trainerStudent.findMany({
+    where: { studentId, activeOnPlan: true },
+    select: { trainerId: true, createdAt: true },
+    orderBy: { createdAt: 'desc' },
+  });
+}
+
+/**
  * Student overview for the home card and the Ranking tab: live week, highlighted championship, "+N" and the privacy choice.
  *
  * @param {object} prisma
@@ -212,17 +237,12 @@ export async function getStudentOverview(prisma, studentId, now = new Date()) {
   const [links, privacy] = await Promise.all([activeLinksOf(prisma, studentId), getPrivacy(prisma, studentId)]);
   if (links.length === 0) return { state: StudentOverviewState.NO_TRAINER, week: null, highlight: null, othersCount: 0, privacy };
 
-  const trainerIds = [...new Set(links.map((link) => link.trainerId))];
-  const configs = await configsOf(prisma, trainerIds, now);
-  const timeZones = new Map([...configs].map(([trainerId, config]) => [trainerId, config.timeZone]));
-  const running = await runningChampionships(prisma, studentId, trainerIds, timeZones, now);
-  const highlighted = running[0] ?? null;
-  const link = highlighted ? links.find((row) => row.trainerId === highlighted.trainerId) : links[0];
-  const timeZone = timeZones.get(link.trainerId);
+  const { running, highlighted, link, config } = await homeContextOf(prisma, studentId, links, now);
+  const { timeZone } = config;
   const [week, minor, streak] = await Promise.all([
     highlighted ? highlightedWeek(prisma, studentId, link, highlighted, timeZone, now) : studentWeek(prisma, studentId, link, null, timeZone, now),
     isMinorStudent(prisma, studentId, timeZone, now),
-    streakBlockOf(prisma, studentId, configs.get(link.trainerId), now),
+    streakBlockOf(prisma, studentId, config, now),
   ]);
   const highlight = highlighted ? await highlightOf(prisma, studentId, highlighted, minor, now) : null;
   return { state: StudentOverviewState.OK, week, highlight, othersCount: Math.max(running.length - 1, 0), privacy, streak };
