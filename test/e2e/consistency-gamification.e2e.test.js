@@ -3,9 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanDatabase } from '../helpers/db-cleanup.js';
 import { prisma } from '../../src/db.js';
 import { closeDueWeeks } from '../../src/services/consistency-close-service.js';
+import { closeDueChallenges } from '../../src/services/challenge-close-service.js';
 import { historyOf } from '../../src/services/consistency-student-history-service.js';
 import { jokerState, streakOf } from '../../src/helpers/consistency-streak.js';
 import { BadgeType, Pillar, StreakThreshold, WeekStatus } from '../../src/constants/consistency-ranking.js';
+import { ChallengeFormat, ChallengeParticipantMode } from '../../src/constants/challenge.js';
 import { TrainingCategory, TrainingStatus, WeekDays, WorkoutSessionStatus } from '../../src/constants/training.js';
 
 const hasDatabaseUrl = !!process.env.DATABASE_URL;
@@ -111,6 +113,76 @@ function seedWeeksAt100(trainerId, studentId, count) {
   return prisma.consistencyWeeklyResult.createMany({ data });
 }
 
+// Championship of 4 weeks from WEEK_1 scoring workouts and cardio at 50 each; its last week (Monday 2030-01-28) closes on 2030-02-04 00:00Z
+const CHAMPIONSHIP_WEEKS = 4;
+const CHAMPIONSHIP_LAST_MONDAY = new Date(Date.UTC(2030, 0, 28));
+const AFTER_CHAMPIONSHIP_CLOSE = new Date('2030-02-04T01:00:00.000Z');
+const LINKED_LONG_AGO = new Date('2029-11-01T12:00:00.000Z');
+const CHAMPIONSHIP_SCORING = Object.freeze({
+  weights: { [Pillar.WORKOUTS]: 50, [Pillar.DIET]: 0, [Pillar.CARDIO]: 50, [Pillar.FEEDBACK]: 0, [Pillar.HYDRATION]: 0 },
+  activePillars: [Pillar.WORKOUTS, Pillar.CARDIO],
+});
+// Stored counts and general-ranking score (workouts 30, cardio 15) of a week; the championship weights give 100, 88 and 72
+const WEEK_AT_100 = Object.freeze({ pillars: { workouts: { expected: 2, done: 2 }, cardio: { expected: 2, done: 2 } }, score: 100 });
+const WEEK_AT_88 = Object.freeze({ pillars: { workouts: { expected: 2, done: 2 }, cardio: { expected: 25, done: 19 } }, score: 92 });
+const WEEK_AT_72 = Object.freeze({ pillars: { workouts: { expected: 2, done: 2 }, cardio: { expected: 25, done: 11 } }, score: 81.3333 });
+
+// Student linked to the trainer long before the championship
+async function createStudentOf(trainerId, firstName) {
+  const user = await createUser('gam-champ-student', { firstName });
+  await prisma.trainerStudent.create({ data: { trainerId, studentId: user.id, createdAt: LINKED_LONG_AGO } });
+  return user;
+}
+
+// Stores a closed week of the student with the trainer, `offset` weeks from WEEK_1 (negative before the championship)
+function storeWeek(trainerId, studentId, offset, week) {
+  const weekStart = new Date(WEEK_1.getTime() + offset * MS_PER_WEEK);
+  return prisma.consistencyWeeklyResult.create({
+    data: {
+      trainerId,
+      studentId,
+      weekStart,
+      status: WeekStatus.VALID,
+      score: week.score,
+      pillars: week.pillars,
+      weights: {},
+      closedAt: new Date(weekStart.getTime() + MS_PER_WEEK),
+    },
+  });
+}
+
+// Ana at 100 in the 4 championship weeks without weeks before; Bia at 88 in them and at 72 in the 4 weeks before; last week closed
+async function seedClosedChampionship({ cancelledAt = null } = {}) {
+  const trainer = await createTrainer();
+  const ana = await createStudentOf(trainer.id, 'Ana');
+  const bia = await createStudentOf(trainer.id, 'Bia');
+  for (let offset = 0; offset < CHAMPIONSHIP_WEEKS; offset += 1) {
+    await storeWeek(trainer.id, ana.id, offset, WEEK_AT_100);
+    await storeWeek(trainer.id, bia.id, offset, WEEK_AT_88);
+    await storeWeek(trainer.id, bia.id, offset - CHAMPIONSHIP_WEEKS, WEEK_AT_72);
+  }
+  await prisma.consistencyWeekClose.create({
+    data: { trainerId: trainer.id, weekStart: CHAMPIONSHIP_LAST_MONDAY, closedAt: AFTER_CLOSE_1, studentsCount: 2 },
+  });
+  const challenge = await prisma.challenge.create({
+    data: {
+      trainerId: trainer.id,
+      name: 'Verão 2030',
+      format: ChallengeFormat.WEEKS,
+      weeks: CHAMPIONSHIP_WEEKS,
+      minPodiumWeeks: 2,
+      startDate: WEEK_1,
+      endDate: new Date(CHAMPIONSHIP_LAST_MONDAY.getTime() + 6 * 86400000),
+      participantMode: ChallengeParticipantMode.EXPLICIT,
+      createdAt: LINKED_LONG_AGO,
+      cancelledAt,
+      ...CHAMPIONSHIP_SCORING,
+      participants: { create: [ana.id, bia.id].map((studentId) => ({ studentId, createdAt: LINKED_LONG_AGO })) },
+    },
+  });
+  return { ana, bia, challenge };
+}
+
 // Logger double
 function createLogger() {
   return { info: vi.fn(), error: vi.fn() };
@@ -169,5 +241,40 @@ e2eDescribe('consistency gamification', () => {
       [BadgeType.STREAK, 4, null],
     ]);
     expect(badges.every((badge) => badge.weekStart.getTime() === WEEK_1.getTime())).toBe(true);
+  });
+  it('GAM-08 awards the championship seals when the championship closes', async () => {
+    const { ana, bia, challenge } = await seedClosedChampionship();
+
+    await closeDueChallenges(prisma, createLogger(), AFTER_CHAMPIONSHIP_CLOSE);
+    await closeDueChallenges(prisma, createLogger(), AFTER_CHAMPIONSHIP_CLOSE);
+
+    const badges = await prisma.consistencyBadge.findMany({ where: { challengeId: challenge.id } });
+    const sealsOf = (studentId) =>
+      badges
+        .filter((badge) => badge.studentId === studentId)
+        .map((badge) => [badge.type, badge.detail])
+        .sort(([a], [b]) => a.localeCompare(b));
+    expect(badges).toHaveLength(4);
+    expect(sealsOf(ana.id)).toEqual([
+      [BadgeType.CHAMPIONSHIP_100, null],
+      [BadgeType.PODIUM, { position: 1 }],
+    ]);
+    expect(sealsOf(bia.id)).toEqual([
+      [BadgeType.BIGGEST_EVOLUTION, { before: 72, after: 88, rise: 16 }],
+      [BadgeType.PODIUM, { position: 2 }],
+    ]);
+    const closed = await prisma.challenge.findUnique({ where: { id: challenge.id } });
+    expect(closed.closedAt).not.toBeNull();
+  });
+
+  it('GAM-50 gives no seal to a cancelled championship', async () => {
+    const { challenge } = await seedClosedChampionship({ cancelledAt: AFTER_CLOSE_1 });
+
+    await closeDueChallenges(prisma, createLogger(), AFTER_CHAMPIONSHIP_CLOSE);
+
+    expect(await prisma.consistencyBadge.count({ where: { challengeId: challenge.id } })).toBe(0);
+    expect(await prisma.challengeConsistencyStanding.count({ where: { challengeId: challenge.id } })).toBe(0);
+    const stored = await prisma.challenge.findUnique({ where: { id: challenge.id } });
+    expect(stored.closedAt).toBeNull();
   });
 });
