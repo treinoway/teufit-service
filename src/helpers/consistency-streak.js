@@ -27,18 +27,20 @@ function isBetterRow(a, b) {
   return new Decimal(a.score).gt(b.score);
 }
 
-// Week of the student built from the best row of one calendar week
+// Week of the student built from the best row of one calendar week; a joker counts only while that week stays below its threshold
 function toWeek(key, best, jokerUsed) {
+  const score = best.status === WeekStatus.VALID ? new Decimal(best.score) : null;
+  const threshold = best.streakThreshold ?? StreakThreshold.FULL;
   return {
     weekStart: key,
     status: best.status,
-    score: best.status === WeekStatus.VALID ? new Decimal(best.score) : null,
-    threshold: best.streakThreshold ?? StreakThreshold.FULL,
-    jokerUsed,
+    score,
+    threshold,
+    jokerUsed: jokerUsed && score !== null && score.lt(threshold),
   };
 }
 
-// One week per calendar week, most recent first: the highest score wins and a joker used by any row counts (AD-074)
+// One week per calendar week, most recent first: the highest score wins and a joker used by any row counts unless the week reached its threshold (AD-074, GAM-04)
 export function studentWeeks(results) {
   const groups = new Map();
   for (const [index, row] of results.entries()) {

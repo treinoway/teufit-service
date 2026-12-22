@@ -20,6 +20,15 @@ async function lockStudents(tx, studentIds) {
   }
 }
 
+// Calendar week of the closing row merged with the same week the student already closed with other trainers (GAM-03, GAM-04)
+function mergedWeek(weeks, row) {
+  const [closing] = studentWeeks([row]);
+  const sameWeek = weeks.find((week) => week.weekStart === closing.weekStart);
+  if (!sameWeek) return closing;
+  const [merged] = studentWeeks([{ ...sameWeek, streakThreshold: sameWeek.threshold }, row]);
+  return merged;
+}
+
 // Student ids whose closing row uses the held joker, read from the history with every trainer under the student lock
 async function studentsUsingJoker(tx, candidates) {
   const studentIds = candidates.map((row) => row.studentId);
@@ -27,8 +36,8 @@ async function studentsUsingJoker(tx, candidates) {
   const history = await historyOf(tx, studentIds, { upTo: candidates[0].weekStart });
   const using = new Set();
   for (const row of candidates) {
-    const [week] = studentWeeks([row]);
-    if (shouldUseJoker(history.get(row.studentId) ?? [], week, { jokerEnabled: true })) using.add(row.studentId);
+    const weeks = history.get(row.studentId) ?? [];
+    if (shouldUseJoker(weeks, mergedWeek(weeks, row), { jokerEnabled: true })) using.add(row.studentId);
   }
   return using;
 }

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { Prisma } from '@prisma/client';
 import { decideJokers } from '../../src/services/consistency-joker-service.js';
+import { jokerState, studentWeeks } from '../../src/helpers/consistency-streak.js';
 import { StreakThreshold, WeekStatus } from '../../src/constants/consistency-ranking.js';
 
 const { Decimal } = Prisma;
@@ -61,6 +62,13 @@ function historyWithOneJoker() {
   ];
 }
 
+// Joker flag and held jokers the student sees after the closing week, from every stored row
+function shownAfterClose(storedRows) {
+  const weeks = studentWeeks(storedRows.filter((row) => row.studentId === STUDENT_WITH_JOKER));
+  const closing = weeks.find((week) => week.weekStart === '2026-11-09');
+  return { jokerUsed: closing.jokerUsed, held: jokerState(weeks).held };
+}
+
 // Joker decision of each student, keyed by student id
 function jokersOf(rows) {
   return Object.fromEntries(rows.map((row) => [row.studentId, row.jokerUsed]));
@@ -114,6 +122,32 @@ describe('decideJokers', () => {
       jokerEnabled: true,
     });
     expect(second[0].jokerUsed).toBe(false);
+  });
+
+  it('GAM-04 spends no joker on a week another trainer already closed at the threshold', async () => {
+    const otherTrainerAt100 = { ...storedRow(STUDENT_WITH_JOKER, '2026-11-09', 100, OTHER_TRAINER_ID) };
+    const stored = [...historyWithOneJoker(), otherTrainerAt100];
+
+    const [decided] = await decideJokers(txWith(stored), [closingRow(STUDENT_WITH_JOKER, WeekStatus.VALID, 70)], {
+      streakThreshold: StreakThreshold.FULL,
+      jokerEnabled: true,
+    });
+
+    expect(decided.jokerUsed).toBe(false);
+    expect(shownAfterClose([...stored, decided])).toEqual({ jokerUsed: false, held: 1 });
+  });
+
+  it('GAM-04 gives the joker back when another trainer closes the same week at the threshold later', async () => {
+    const config = { streakThreshold: StreakThreshold.FULL, jokerEnabled: true };
+    const [first] = await decideJokers(txWith(historyWithOneJoker()), [closingRow(STUDENT_WITH_JOKER, WeekStatus.VALID, 70)], config);
+    expect(first.jokerUsed).toBe(true);
+
+    const stored = [...historyWithOneJoker(), first];
+    const later = { ...closingRow(STUDENT_WITH_JOKER, WeekStatus.VALID, 100), trainerId: OTHER_TRAINER_ID };
+    const [second] = await decideJokers(txWith(stored), [later], config);
+
+    expect(second.jokerUsed).toBe(false);
+    expect(shownAfterClose([...stored, second])).toEqual({ jokerUsed: false, held: 1 });
   });
 
   it('GAM-05 leaves the score untouched', async () => {
