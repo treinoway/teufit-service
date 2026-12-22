@@ -38,6 +38,7 @@ const platformPlanShape = {
         aiActionsTrainerCap: { type: ['integer', 'null'], description: 'null means unlimited' },
         branding: { type: 'boolean' },
         championships: { type: 'boolean' },
+        collaboratorCap: { type: 'integer', minimum: 0, description: 'How many collaborators (pending + active) the plan allows; 0 when the plan has none' },
       },
     },
     usage: {

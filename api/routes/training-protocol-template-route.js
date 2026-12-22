@@ -3,6 +3,17 @@ import { authenticate, requireRole } from '../middleware/auth.js';
 import * as service from '../../src/services/training-protocol-template-service.js';
 import * as schema from '../schemas/training-protocol-template-route.schema.js';
 import { AppError } from '../../src/errors/app-error.js';
+import { CollaboratorActivityVerb, CollaboratorArea, CollaboratorLevel } from '../../src/constants/collaborator.js';
+
+// Collaborators acting in the owner's account reach these routes through this area.
+const COLLABORATOR_CONFIG = Object.freeze({ collaboratorArea: CollaboratorArea.LIBRARY });
+// Batch delete is sent as POST but deletes: logged with the delete verb.
+const COLLABORATOR_BATCH_DELETE_CONFIG = Object.freeze({ ...COLLABORATOR_CONFIG, collaboratorVerb: CollaboratorActivityVerb.DELETE });
+// Library reads also open to students:edit, for the routine builder pickers.
+const COLLABORATOR_PICKER_CONFIG = Object.freeze({
+  ...COLLABORATOR_CONFIG,
+  alsoAllowedBy: [{ area: CollaboratorArea.STUDENTS, level: CollaboratorLevel.EDIT }],
+});
 
 export async function trainingProtocolTemplateRoutes(fastify) {
   // Rate limit: 20 req/min
@@ -10,6 +21,7 @@ export async function trainingProtocolTemplateRoutes(fastify) {
   fastify.post(
     '/trainer/protocol-templates',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.createProtocolTemplateSchema,
     },
@@ -38,6 +50,7 @@ export async function trainingProtocolTemplateRoutes(fastify) {
   fastify.get(
     '/trainer/protocol-templates',
     {
+      config: COLLABORATOR_PICKER_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.getProtocolTemplatesSchema,
     },
@@ -59,6 +72,7 @@ export async function trainingProtocolTemplateRoutes(fastify) {
   fastify.post(
     '/trainer/protocol-templates/batch-delete',
     {
+      config: COLLABORATOR_BATCH_DELETE_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.batchDeleteProtocolTemplatesSchema,
     },
@@ -79,6 +93,7 @@ export async function trainingProtocolTemplateRoutes(fastify) {
   fastify.get(
     '/trainer/protocol-templates/:id',
     {
+      config: COLLABORATOR_PICKER_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.getProtocolTemplateByIdSchema,
     },
@@ -104,6 +119,7 @@ export async function trainingProtocolTemplateRoutes(fastify) {
   fastify.patch(
     '/trainer/protocol-templates/:id',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.updateProtocolTemplateSchema,
     },
@@ -132,6 +148,7 @@ export async function trainingProtocolTemplateRoutes(fastify) {
   fastify.delete(
     '/trainer/protocol-templates/:id',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.deleteProtocolTemplateSchema,
     },

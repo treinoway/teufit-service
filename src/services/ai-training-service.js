@@ -1293,7 +1293,22 @@ function toHistoryEntry(msg) {
   return { role: msg.role, content };
 }
 
-async function loadConversationHistory(conversationId, userId, provider) {
+/**
+ * Conversations belong to the person who chats (userId) and, while a collaborator acts for an owner, to that collaboration.
+ * @param {string} userId
+ * @param {string|null} [collaborationId]
+ * @returns {{ userId: string, collaborationId: string|null }}
+ */
+function conversationScopeOf(userId, collaborationId = null) {
+  return { userId, collaborationId };
+}
+
+// Whether a conversation belongs to the scope (same person, same acting context or none).
+function isInConversationScope(conversation, scope) {
+  return conversation.userId === scope.userId && (conversation.collaborationId ?? null) === scope.collaborationId;
+}
+
+async function loadConversationHistory(conversationId, scope, provider) {
   const windowSize = AI_LIMITS.MAX_HISTORY_ITEMS * 2;
 
   const conversation = await prisma.aiConversation.findUnique({
@@ -1306,7 +1321,7 @@ async function loadConversationHistory(conversationId, userId, provider) {
     },
   });
 
-  if (!conversation || conversation.userId !== userId) {
+  if (!conversation || !isInConversationScope(conversation, scope)) {
     throw new AppError({
       httpStatus: 404,
       error: AI_ERRORS.CONVERSATION_NOT_FOUND,
@@ -1369,9 +1384,9 @@ async function loadConversationHistory(conversationId, userId, provider) {
   return { conversation, history };
 }
 
-async function createConversation(userId) {
+async function createConversation(scope) {
   return prisma.aiConversation.create({
-    data: { userId },
+    data: { userId: scope.userId, collaborationId: scope.collaborationId },
   });
 }
 
@@ -1432,7 +1447,7 @@ function isUnansweredRetry(conversation, message) {
 }
 
 // Loads or creates the conversation, builds the trainer context and saves the user message (once on retries).
-async function setupConversation(userId, { message, conversationId }, knownTrainerId, provider) {
+async function setupConversation(userId, { message, conversationId }, knownTrainerId, provider, scope = conversationScopeOf(userId)) {
   let conversation;
   let conversationHistory = [];
   let isNewConversation = false;
@@ -1440,7 +1455,7 @@ async function setupConversation(userId, { message, conversationId }, knownTrain
   let isRetryOfUnanswered = false;
 
   if (conversationId) {
-    const loaded = await loadConversationHistory(conversationId, userId, provider);
+    const loaded = await loadConversationHistory(conversationId, scope, provider);
     conversation = loaded.conversation;
     conversationHistory = loaded.history;
     isRetryOfUnanswered = isUnansweredRetry(conversation, message);
@@ -1451,7 +1466,7 @@ async function setupConversation(userId, { message, conversationId }, knownTrain
   const context = await buildTrainerContext(userId, knownTrainerId);
 
   if (!conversation) {
-    conversation = await createConversation(userId);
+    conversation = await createConversation(scope);
     conversationId = conversation.id;
     isNewConversation = true;
     needsTitle = true;
@@ -1941,7 +1956,7 @@ async function* runToolCall(turn, { userId, provider, params, response, callOpti
  * against the trial's daily cap), then conversation setup, so a refused turn writes at most that message event, and none when
  * refused before the trial cap. Yields status / text_delta events and a final done event.
  */
-async function* runTurn(userId, { message, conversationId, studentId = null }, { signal, meter, streaming, language, trace = NOOP_TRACE, provider }) {
+async function* runTurn(userId, { message, conversationId, studentId = null }, { signal, meter, streaming, language, trace = NOOP_TRACE, provider, conversationScope }) {
   assertAiAvailable();
   const trainerId = await resolveTrainerId(userId);
   if (studentId) await assertStudentOwned(trainerId, studentId);
@@ -1949,7 +1964,7 @@ async function* runTurn(userId, { message, conversationId, studentId = null }, {
   const studentFocus = studentId ? await loadStudentFocus(userId, trainerId, studentId) : null;
 
   const turnProvider = provider ?? getLlmProvider();
-  const setup = await setupConversation(userId, { message, conversationId }, trainerId, turnProvider);
+  const setup = await setupConversation(userId, { message, conversationId }, trainerId, turnProvider, conversationScope ?? conversationScopeOf(userId));
   const turn = {
     trainerId,
     studentId,
@@ -2044,15 +2059,15 @@ function settleTurnTrace(trace, { signal, output, failure, streaming }) {
   return trace.end({ output: "" });
 }
 
-// Runs one non-streaming chat turn and records its summed token usage, even when it fails.
-export async function processAiChat(userId, args, { signal, language, tracer, requestId, provider } = {}) {
+// Runs one non-streaming chat turn (on userId's trainer; the conversation in conversationScope) and records its token usage, even when it fails.
+export async function processAiChat(userId, args, { signal, language, tracer, requestId, provider, conversationScope } = {}) {
   const meter = createTurnUsageMeter();
   const trace = startTurnTrace(tracer, AI_TRACE.KIND_CHAT, requestId, args.message);
   let output = null;
   let failure = null;
   try {
     let result = null;
-    for await (const event of runTurn(userId, args, { signal, meter, streaming: false, language, trace, provider })) {
+    for await (const event of runTurn(userId, args, { signal, meter, streaming: false, language, trace, provider, conversationScope })) {
       if (event.event === "done") result = event.data;
     }
     output = result?.message ?? null;
@@ -2066,14 +2081,14 @@ export async function processAiChat(userId, args, { signal, language, tracer, re
   }
 }
 
-// Runs one streaming turn and records its summed token usage, even when the client aborts.
-export async function* processAiChatStream(userId, args, { signal, language, tracer, requestId, provider } = {}) {
+// Runs one streaming turn (on userId's trainer; the conversation in conversationScope) and records its token usage, even when the client aborts.
+export async function* processAiChatStream(userId, args, { signal, language, tracer, requestId, provider, conversationScope } = {}) {
   const meter = createTurnUsageMeter();
   const trace = startTurnTrace(tracer, AI_TRACE.KIND_STREAM, requestId, args.message);
   let output = null;
   let failure = null;
   try {
-    for await (const event of runTurn(userId, args, { signal, meter, streaming: true, language, trace, provider })) {
+    for await (const event of runTurn(userId, args, { signal, meter, streaming: true, language, trace, provider, conversationScope })) {
       if (event.event === "done") output = event.data.message;
       yield event;
     }
@@ -2088,7 +2103,8 @@ export async function* processAiChatStream(userId, args, { signal, language, tra
 
 // --- Conversation management ---
 
-export async function listConversations(userId) {
+// Lists the conversations of the scope (default: userId's own) once userId has a trainer profile.
+export async function listConversations(userId, { conversationScope = conversationScopeOf(userId) } = {}) {
   const trainer = await prisma.trainer.findUnique({
     where: { userId },
     select: { id: true },
@@ -2104,18 +2120,20 @@ export async function listConversations(userId) {
   }
 
   return prisma.aiConversation.findMany({
-    where: { userId },
+    where: { userId: conversationScope.userId, collaborationId: conversationScope.collaborationId },
     orderBy: { updatedAt: "desc" },
     select: { id: true, title: true, createdAt: true, updatedAt: true },
   });
 }
 
-export async function getConversation(userId, conversationId) {
+// Loads a conversation with its messages; 404 outside the user's scope (collaborationId null = their own profile).
+export async function getConversation(userId, conversationId, collaborationId = null) {
   const conversation = await prisma.aiConversation.findUnique({
     where: { id: conversationId },
     select: {
       id: true,
       userId: true,
+      collaborationId: true,
       title: true,
       createdAt: true,
       updatedAt: true,
@@ -2134,7 +2152,7 @@ export async function getConversation(userId, conversationId) {
     },
   });
 
-  if (!conversation || conversation.userId !== userId) {
+  if (!conversation || !isInConversationScope(conversation, conversationScopeOf(userId, collaborationId))) {
     throw new AppError({
       httpStatus: 404,
       error: AI_ERRORS.CONVERSATION_NOT_FOUND,
@@ -2146,13 +2164,14 @@ export async function getConversation(userId, conversationId) {
   return conversation;
 }
 
-export async function deleteConversation(userId, conversationId) {
+// Deletes a conversation and its messages; 404 outside the user's scope (collaborationId null = their own profile).
+export async function deleteConversation(userId, conversationId, collaborationId = null) {
   const conversation = await prisma.aiConversation.findUnique({
     where: { id: conversationId },
-    select: { userId: true },
+    select: { userId: true, collaborationId: true },
   });
 
-  if (!conversation || conversation.userId !== userId) {
+  if (!conversation || !isInConversationScope(conversation, conversationScopeOf(userId, collaborationId))) {
     throw new AppError({
       httpStatus: 404,
       error: AI_ERRORS.CONVERSATION_NOT_FOUND,

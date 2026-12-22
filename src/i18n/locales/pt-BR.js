@@ -11,6 +11,15 @@
 
 export default {
   categorical: {
+    collaboratorArea: {
+      students: 'Alunos',
+      library: 'Biblioteca',
+      anamneses: 'Anamneses',
+      feedbacks: 'Feedbacks',
+      challenges: 'Desafios',
+      ai: 'iArnold',
+      finance: 'Financeiro',
+    },
     trainingCategory: {
       strength: 'Força',
       cardio: 'Cardio',
@@ -554,6 +563,49 @@ export default {
     'legacy.INVALID_POSTAL_CODE_FORMAT': 'CEP inválido. O CEP deve ter 8 dígitos.',
     'legacy.POSTAL_CODE_NOT_FOUND': 'CEP não encontrado.',
     'legacy.POSTAL_CODE_API_ERROR': 'Não foi possível consultar o CEP agora. Tente novamente em instantes.',
+
+    // Collaborators
+    'collaborator.planRequired': 'Colaboradores estão disponíveis no plano Diamond.',
+    'collaborator.limitReached': 'Você atingiu o limite de 5 colaboradores.',
+    'collaborator.notFound': 'Colaborador não encontrado.',
+    'collaborator.accessDenied': 'Você não tem mais acesso a esta conta.',
+    'collaborator.ownerPlanInactive': 'O plano do dono desta conta não permite mais colaboradores.',
+    'collaborator.permissionDenied': 'Você não tem permissão para fazer isso nesta conta.',
+    'collaborator.routeNotAllowed': 'Esta ação não está disponível para colaboradores.',
+    'collaborator.invite.selfInvite': 'Você não pode convidar a si mesmo.',
+    'collaborator.invite.alreadyExists': 'Este e-mail já tem um convite pendente ou já colabora com você.',
+    'collaborator.invite.notFound': 'Convite não encontrado.',
+    'collaborator.invite.expired': 'Este convite expirou. Peça um novo convite.',
+    'collaborator.invite.emailMismatch': 'Este convite foi enviado para outro e-mail. Entre com a conta do e-mail convidado.',
+    'collaborator.invite.emailNotVerified': 'Confirme seu e-mail para responder a este convite.',
+    'collaborator.invite.notPending': 'Este convite não está mais pendente.',
+    'collaborator.invite.resendCooldown': 'Aguarde um pouco antes de reenviar este convite.',
+    'collaborator.invite.maxSends': 'Você atingiu o limite de reenvios deste convite.',
+    'collaborator.invite.dailyLimit': 'Você atingiu o limite diário de convites. Tente novamente mais tarde.',
+    'collaborator.invite.emailSendFailed': 'Não foi possível enviar o e-mail do convite. Tente novamente em instantes.',
+  },
+
+  // Labels of the activity log of a collaborator (GET /trainer/collaborators/:id/activity)
+  collaboratorActivity: {
+    verb: {
+      create: 'Criou',
+      update: 'Alterou',
+      delete: 'Excluiu',
+    },
+    deniedVerb: {
+      create: 'Tentou criar sem permissão',
+      update: 'Tentou alterar sem permissão',
+      delete: 'Tentou excluir sem permissão',
+    },
+    event: {
+      invited: 'Convite enviado',
+      accepted: 'Aceitou o convite',
+      declined: 'Recusou o convite',
+      permissionsChanged: 'Acesso alterado',
+      removed: 'Removido da equipe',
+      left: 'Saiu da equipe',
+      revoked: 'Convite cancelado',
+    },
   },
 
   // iArnold progress texts streamed to the client (SSE `status` events)

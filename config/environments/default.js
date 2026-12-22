@@ -287,6 +287,25 @@ export default {
         max: 10,
         timeWindow: '1 minute',
       },
+      inviteCollaborator: {
+        max: 10,
+        timeWindow: '1 minute',
+      },
+      resendCollaboratorInvite: {
+        max: 10,
+        timeWindow: '1 minute',
+      },
+    },
+    // Public collaborator invite preview: IP-keyed like invite.preview; accept/decline are authenticated.
+    collaboratorInvite: {
+      preview: {
+        max: 10,
+        timeWindow: '1 minute',
+      },
+      answer: {
+        max: 20,
+        timeWindow: '1 minute',
+      },
     },
     feedback: {
       create: { max: 10, timeWindow: '1 hour' },

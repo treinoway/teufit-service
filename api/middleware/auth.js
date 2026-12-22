@@ -7,6 +7,9 @@ import { InviteMessageCode } from '../../src/constants/trainer-invite.js';
 
 // Middleware to check if user is authenticated
 export async function authenticate(request, reply) {
+  // why: the collaborator acting hook already ran as the owner; re-reading the token here would undo that switch.
+  if (request.actor) return;
+
   // 1) Prefer server-side session (web)
   const sessionUser = request.session?.get?.('user');
   if (sessionUser) {

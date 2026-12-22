@@ -32,12 +32,18 @@ export function normalizeRateLimitIp(ip) {
   return `${prefix.join(':')}::/64`;
 }
 
-// Builds a key generator that keys by user id (falling back to the normalized IP) under a per-route namespace.
-export function userRateLimitKey(namespace) {
-  return (request) => `${namespace}:${request.user?.id ?? normalizeRateLimitIp(request.ip)}`;
+// Id of the person behind a request: the collaborator acting for an owner (request.actor), else the authenticated user.
+export function rateLimitUserId(request) {
+  return request.actor?.id ?? request.user?.id;
 }
 
-// Default key for every route: the authenticated user, otherwise the normalized IP.
+// Builds a key generator that keys by user id (falling back to the normalized IP) under a per-route namespace.
+export function userRateLimitKey(namespace) {
+  return (request) => `${namespace}:${rateLimitUserId(request) ?? normalizeRateLimitIp(request.ip)}`;
+}
+
+// Default key for every route: the authenticated user (the actor while acting), otherwise the normalized IP.
 export function globalRateLimitKey(request) {
-  return request.user?.id ? `user:${request.user.id}` : `ip:${normalizeRateLimitIp(request.ip)}`;
+  const userId = rateLimitUserId(request);
+  return userId ? `user:${userId}` : `ip:${normalizeRateLimitIp(request.ip)}`;
 }

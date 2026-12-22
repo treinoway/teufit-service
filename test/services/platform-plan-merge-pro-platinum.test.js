@@ -27,6 +27,7 @@ import {
   isPurchasableTier,
   isTierUpgrade,
 } from '../../src/constants/platform-plan.js';
+import { COLLABORATOR_CAP } from '../../src/constants/collaborator.js';
 import { createBillingWorld } from '../helpers/platform-billing-world.js';
 import {
   ASAAS_CONFIG,
@@ -53,6 +54,7 @@ const PRO_LIMITS = Object.freeze({
   aiActionsTrainerCap: null,
   branding: true,
   championships: true,
+  collaboratorCap: 0,
 });
 const PRO_CATALOG_LIMITS = Object.freeze({ studentCap: 50, aiActionsPerStudent: 5, aiActionsTrainerCap: null });
 const STARTER_LIST_PRICES = Object.freeze({ monthly: 19.9, yearly: 199 });
@@ -123,14 +125,15 @@ describe('Pro and Platinum merge into Pro: constants', () => {
   });
 
   it('should keep the FREE, STARTER and DIAMOND limits', () => {
-    expect(PLAN_LIMITS.FREE).toEqual({ studentCap: 3, aiActionsPerStudent: 0, aiActionsTrainerCap: 0, branding: false, championships: false });
-    expect(PLAN_LIMITS.STARTER).toEqual({ studentCap: 10, aiActionsPerStudent: 3, aiActionsTrainerCap: 20, branding: false, championships: false });
+    expect(PLAN_LIMITS.FREE).toEqual({ studentCap: 3, aiActionsPerStudent: 0, aiActionsTrainerCap: 0, branding: false, championships: false, collaboratorCap: 0 });
+    expect(PLAN_LIMITS.STARTER).toEqual({ studentCap: 10, aiActionsPerStudent: 3, aiActionsTrainerCap: 20, branding: false, championships: false, collaboratorCap: 0 });
     expect(PLAN_LIMITS.DIAMOND).toEqual({
       studentCap: Infinity,
       aiActionsPerStudent: Infinity,
       aiActionsTrainerCap: 1000,
       branding: true,
       championships: true,
+      collaboratorCap: COLLABORATOR_CAP,
     });
   });
 });
