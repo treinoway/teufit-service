@@ -118,7 +118,7 @@ function countedWeeks(participant, weekStarts, startScheduledAt) {
 }
 
 // Scoring rule stored on the championship, or null for one created without it
-function scoringOf(challenge) {
+export function scoringOf(challenge) {
   if (!challenge.weights || !Array.isArray(challenge.activePillars) || challenge.activePillars.length === 0) return null;
   return { weights: challenge.weights, activePillars: challenge.activePillars };
 }
