@@ -70,6 +70,10 @@ export const ConsistencyErrorCode = Object.freeze({
   TARGET_NOT_EDITABLE: 'CONSISTENCY_TARGET_NOT_EDITABLE',
   TRAINER_PROFILE_MISSING: 'CONSISTENCY_TRAINER_PROFILE_MISSING',
   PRIVACY_INVALID: 'CONSISTENCY_PRIVACY_INVALID',
+  SUMMARY_NOT_AVAILABLE: 'CONSISTENCY_SUMMARY_NOT_AVAILABLE',
+  CONGRATULATION_INVALID: 'CONSISTENCY_CONGRATULATION_INVALID',
+  PUSH_UNAVAILABLE: 'CONSISTENCY_PUSH_UNAVAILABLE',
+  MOMENT_INVALID: 'CONSISTENCY_MOMENT_INVALID',
 });
 
 export const ConsistencyMessageCode = Object.freeze({
@@ -79,6 +83,10 @@ export const ConsistencyMessageCode = Object.freeze({
   TARGET_NOT_EDITABLE: 'consistencyRanking.target.notEditable',
   TRAINER_PROFILE_MISSING: 'trainer.notFound',
   PRIVACY_INVALID: 'consistencyRanking.privacy.invalid',
+  SUMMARY_NOT_AVAILABLE: 'consistencyRanking.summary.notAvailable',
+  CONGRATULATION_INVALID: 'consistencyRanking.congratulation.invalid',
+  PUSH_UNAVAILABLE: 'consistencyRanking.push.unavailable',
+  MOMENT_INVALID: 'consistencyRanking.moment.invalid',
 });
 
 // Season band shown next to a student's average (AD-011)
@@ -185,3 +193,118 @@ export const PILLAR_MISSING_NOUNS = Object.freeze({
 
 // Sentence of a week with nothing missing in the active pillars (APP-04)
 export const WEEK_COMPLETE_SENTENCE = 'Tudo feito: tua semana tá completa.';
+
+// Streak thresholds the trainer can choose; 100 is the default (GAM-01)
+export const StreakThreshold = Object.freeze({
+  FULL: 100,
+  HIGH: 85,
+});
+
+export const streakThresholdValues = Object.freeze(Object.values(StreakThreshold));
+
+// A student earns one joker every 4 valid closed weeks, with any trainer (AD-036)
+export const JOKER_EVERY_WEEKS = 4;
+
+// Most jokers a student can hold at once (AD-036)
+export const MAX_JOKERS_HELD = 1;
+
+// Defaults of the student features the trainer can turn off (F4)
+export const STUDENT_FEATURES_DEFAULTS = Object.freeze({
+  streakThreshold: StreakThreshold.FULL,
+  jokerEnabled: true,
+  badgesEnabled: true,
+  remindersEnabled: true,
+});
+
+// Seal types: championship seals live on the championship, streak and milestone seals on the student (GAM-13)
+export const BadgeType = Object.freeze({
+  CHAMPIONSHIP_100: 'championship_100',
+  PODIUM: 'podium',
+  BIGGEST_EVOLUTION: 'biggest_evolution',
+  STREAK: 'streak',
+  MILESTONE: 'milestone',
+});
+
+export const badgeTypeValues = Object.freeze(Object.values(BadgeType));
+
+// Streak lengths that grant a Sequência seal (GAM-11)
+export const STREAK_BADGE_LEVELS = Object.freeze([4, 12, 24]);
+
+// Total weeks at 100% that grant a Marco seal, never reset (GAM-12)
+export const MILESTONE_BADGE_LEVELS = Object.freeze([10, 25, 50, 100]);
+
+// Positions that grant the Pódio seal, ties included (GAM-09)
+export const PODIUM_BADGE_MAX_POSITION = 3;
+
+// Minimum rise in points for the Maior evolução seal (GAM-10)
+export const BIGGEST_EVOLUTION_MIN_RISE = 10;
+
+// Placeholder for the missing parts of a seal unique key (type:level:challengeId)
+export const BADGE_KEY_EMPTY = '-';
+
+// Kinds of notification sent to a student (GAM-37 to GAM-39, GAM-31)
+export const NotificationKind = Object.freeze({
+  WEEK_REMINDER: 'week_reminder',
+  WEEK_RESULT: 'week_result',
+  CHAMPIONSHIP_RESULT: 'championship_result',
+  CONGRATS: 'congrats',
+});
+
+// Life cycle of a notification log row (GAM-42, GAM-45, GAM-46)
+export const NotificationStatus = Object.freeze({
+  PENDING: 'pending',
+  SENT: 'sent',
+  FAILED: 'failed',
+  SKIPPED: 'skipped',
+});
+
+// Why a notification was skipped (GAM-36, GAM-45)
+export const NotificationSkipReason = Object.freeze({
+  NO_TOKEN: 'no_token',
+  INVALID_TOKEN: 'invalid_token',
+  WEEKLY_LIMIT: 'weekly_limit',
+  PUSH_DISABLED: 'push_disabled',
+});
+
+// Most system notifications a student receives per week (GAM-40)
+export const MAX_SYSTEM_NOTIFICATIONS_PER_WEEK = 2;
+
+// Sending window in the trainer's time zone: from 8h until 21h (GAM-40)
+export const NOTIFICATION_WINDOW = Object.freeze({ startHour: 8, endHour: 21 });
+
+// Hours before the trainer's weekly close when the Sunday reminder goes out (GAM-37)
+export const REMINDER_HOURS_BEFORE_CLOSE = 3;
+
+// Monday hour, in the trainer's time zone, of the week result (GAM-38)
+export const WEEK_RESULT_HOUR = 9;
+
+// Device platforms of a push token (GAM-34)
+export const PushPlatform = Object.freeze({
+  IOS: 'ios',
+  ANDROID: 'android',
+});
+
+export const pushPlatformValues = Object.freeze(Object.values(PushPlatform));
+
+// Student moments shown once in the app (GAM-15, GAM-18)
+export const MomentKind = Object.freeze({
+  WEEK_CLOSED: 'week_closed',
+  CHAMPIONSHIP_CLOSED: 'championship_closed',
+});
+
+export const momentKindValues = Object.freeze(Object.values(MomentKind));
+
+// Who receives reminders, week results and championship messages; "all" in every environment (AD-078)
+export const ConsistencyRemindersScope = Object.freeze({
+  ALL: 'all',
+  ADMINS: 'admins',
+});
+
+export const DEFAULT_REMINDERS_SCOPE = ConsistencyRemindersScope.ALL;
+
+// App routes a notification opens when tapped (GAM-43, AD-076)
+export const NotificationRoute = Object.freeze({
+  HOME: '/home',
+  WEEK_CLOSED: '/ranking/moments/week',
+  CHAMPIONSHIP_CLOSED: '/ranking/moments/championship',
+});

@@ -1,6 +1,7 @@
 import { parseBool } from '../../src/helpers/env.js';
 import { LANGFUSE_CONTENT_MODES, LANGFUSE_DEFAULTS } from '../../src/constants/ai-tracing.js';
 import { PLATFORM_BILLING_MODES } from '../../src/constants/platform-plan.js';
+import { ConsistencyRemindersScope, DEFAULT_REMINDERS_SCOPE } from '../../src/constants/consistency-ranking.js';
 
 const DEFAULT_EMAIL_VERIFICATION_ENFORCED_FROM = '2026-11-18T00:00:00.000Z';
 
@@ -42,6 +43,12 @@ function hasLangfuseKeys() {
 function parseEnforcedFrom(raw) {
   const candidate = typeof raw === 'string' ? raw.trim() : '';
   return candidate && !Number.isNaN(new Date(candidate).getTime()) ? candidate : DEFAULT_EMAIL_VERIFICATION_ENFORCED_FROM;
+}
+
+// Resolves CONSISTENCY_REMINDERS_SCOPE: `admins` (trimmed, any case) reaches only the students of admin trainers; anything else is "all" (AD-078).
+function parseRemindersScope(raw) {
+  const normalized = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  return normalized === ConsistencyRemindersScope.ADMINS ? ConsistencyRemindersScope.ADMINS : DEFAULT_REMINDERS_SCOPE;
 }
 
 // Resolves BETA_END_DATE to an ISO instant, or null when unset or unparseable (the beta then never ends).
@@ -128,6 +135,19 @@ export default {
     founderDiscountPercent: parsePositiveInt(process.env.FOUNDER_DISCOUNT_PERCENT, 40),
     // Days a former founder keeps the offer without a subscription, and days after the beta end of the first charge.
     founderGraceDays: parsePositiveInt(process.env.FOUNDER_GRACE_DAYS, 30),
+  },
+  // Push to the student app through FCM HTTP v1 (F4, AD-023). Read at tick time by the consistency close job.
+  push: {
+    // Master switch, off by default: with it off (or without the service account) no push is sent.
+    enabled: parseBool(process.env.ENABLE_PUSH, false),
+    projectId: process.env.FIREBASE_PROJECT_ID?.trim() || null,
+    clientEmail: process.env.FCM_CLIENT_EMAIL?.trim() || null,
+    // PEM of the service account; "\\n" escapes are turned into line breaks by the FCM client.
+    privateKey: process.env.FCM_PRIVATE_KEY?.trim() || null,
+  },
+  consistencyReminders: {
+    // Who receives the Sunday reminder, the Monday result and the championship end message: all (default) or admins.
+    scope: parseRemindersScope(process.env.CONSISTENCY_REMINDERS_SCOPE),
   },
   web: {
     // Web app origin: trainer-invite magic link (`${baseUrl}/invite?code=...`), dashboard link and email image assets (`${baseUrl}/img/...`).

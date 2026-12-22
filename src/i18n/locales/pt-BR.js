@@ -327,6 +327,10 @@ export default {
     'consistencyRanking.season.notFound': 'Temporada não encontrada.',
     'consistencyRanking.target.notEditable': 'A meta só pode ser reduzida na semana em andamento, de zero até a meta original.',
     'consistencyRanking.privacy.invalid': 'Escolha de privacidade inválida. Escolha aparecer com teu nome ou como Aluno do time, na versão atual do termo.',
+    'consistencyRanking.summary.notAvailable': 'O resumo só existe para campeonato em semanas encerrado.',
+    'consistencyRanking.congratulation.invalid': 'Só é possível parabenizar alunos com selo neste campeonato.',
+    'consistencyRanking.push.unavailable': 'O envio de notificações está indisponível no momento. Tente de novo mais tarde.',
+    'consistencyRanking.moment.invalid': 'Momento inválido.',
 
     // Student feedback
     'studentFeedback.notFound': 'Feedback não encontrado.',
