@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { WeekStatus } from '../constants/consistency-ranking.js';
+import { streakOf, studentWeeks } from './consistency-streak.js';
 
 const { Decimal } = Prisma;
 
@@ -53,15 +54,9 @@ export function isEligible({ validWeeks, elapsedWeeks, minPodiumWeeks }) {
   return validWeeks >= Math.min(minPodiumWeeks, elapsedWeeks);
 }
 
-// Consecutive closed weeks at 100, most recent first, skipping neutral and paused weeks
+// Streak of the student from stored results with any trainer: stored threshold and joker, one week per calendar week (AD-021)
 export function currentStreak(results) {
-  let streak = 0;
-  for (const result of results) {
-    if (result.status !== WeekStatus.VALID) continue;
-    if (quantize(result.score).lt(FULL_SCORE)) break;
-    streak += 1;
-  }
-  return streak;
+  return streakOf(studentWeeks(results));
 }
 
 // Season figures of one student from stored results (most recent first): valid scores, valid weeks, weeks at 100 and streak

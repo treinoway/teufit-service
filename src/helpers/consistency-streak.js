@@ -13,8 +13,9 @@ const { Decimal } = Prisma;
 
 const STATUS_PRIORITY = Object.freeze({ [WeekStatus.VALID]: 2, [WeekStatus.PAUSED]: 1, [WeekStatus.NEUTRAL]: 0 });
 
-// Calendar week key (YYYY-MM-DD of the Monday) of a stored result
-function weekKeyOf(row) {
+// Calendar week key (YYYY-MM-DD of the Monday) of a stored result; a row without a week is a week of its own
+function weekKeyOf(row, index) {
+  if (!row.weekStart) return `#${index}`;
   return row.weekStart instanceof Date ? row.weekStart.toISOString().slice(0, 10) : String(row.weekStart);
 }
 
@@ -40,8 +41,8 @@ function toWeek(key, best, jokerUsed) {
 // One week per calendar week, most recent first: the highest score wins and a joker used by any row counts (AD-074)
 export function studentWeeks(results) {
   const groups = new Map();
-  for (const row of results) {
-    const key = weekKeyOf(row);
+  for (const [index, row] of results.entries()) {
+    const key = weekKeyOf(row, index);
     const group = groups.get(key);
     if (!group) {
       groups.set(key, { best: row, jokerUsed: Boolean(row.jokerUsed) });
@@ -50,9 +51,10 @@ export function studentWeeks(results) {
     if (isBetterRow(row, group.best)) group.best = row;
     group.jokerUsed = group.jokerUsed || Boolean(row.jokerUsed);
   }
-  return [...groups.entries()]
-    .sort(([a], [b]) => b.localeCompare(a))
-    .map(([key, group]) => toWeek(key, group.best, group.jokerUsed));
+  const entries = [...groups.entries()];
+  // why: rows without a week (F1 callers) already come most recent first and keep their order
+  if (results.every((row) => row.weekStart)) entries.sort(([a], [b]) => b.localeCompare(a));
+  return entries.map(([key, group]) => toWeek(key, group.best, group.jokerUsed));
 }
 
 // Whether a valid week reached the threshold stored on it
