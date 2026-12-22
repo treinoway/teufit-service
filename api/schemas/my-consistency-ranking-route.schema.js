@@ -145,6 +145,7 @@ const weekStripItemSchema = {
     weekStart: { type: 'string', format: 'date' },
     ...enumI18nField('status', 'consistencyWeekStripStatus', Object.values(WeekStripStatus)),
     score: { type: 'number', nullable: true },
+    jokerUsed: { type: 'boolean', description: 'The joker saved this closed week (shield on the strip)' },
   },
 };
 
@@ -154,6 +155,54 @@ const effectiveWeightSchema = {
     ...pillarFields,
     weight: { type: 'integer' },
     percent: { type: 'number', description: 'Share of the active weights, one decimal' },
+  },
+};
+
+const nextBadgeSchema = {
+  type: 'object',
+  nullable: true,
+  description: 'Next Sequência or Marco level; null when every level is reached or the trainer turned seals off',
+  properties: {
+    type: { type: 'string', enum: badgeTypeValues },
+    level: { type: 'integer' },
+    current: { type: 'integer' },
+    target: { type: 'integer' },
+  },
+};
+
+const earnedSealSchema = {
+  type: 'object',
+  properties: {
+    type: { type: 'string', enum: badgeTypeValues },
+    level: { type: 'integer', nullable: true },
+    challengeId: { type: 'string', format: 'uuid', nullable: true, description: 'Championship of a championship seal; null for Sequência and Marco' },
+    challengeName: { type: 'string', nullable: true },
+    earnedAt: { type: 'string', format: 'date-time' },
+  },
+};
+
+const progressSealSchema = {
+  type: 'object',
+  properties: {
+    type: { type: 'string', enum: badgeTypeValues },
+    level: { type: 'integer' },
+    current: { type: 'integer' },
+    target: { type: 'integer' },
+  },
+};
+
+// "Meus selos": every seal of the student (AD-071); null when the trainer turned seals off
+const sealsBlockSchema = {
+  type: 'object',
+  nullable: true,
+  properties: {
+    earned: { type: 'array', items: earnedSealSchema },
+    inProgress: { type: 'array', items: progressSealSchema, description: 'Next Sequência and Marco levels' },
+    locked: {
+      type: 'array',
+      items: { type: 'object', properties: { type: { type: 'string', enum: badgeTypeValues } } },
+      description: 'Championship seal types never earned',
+    },
   },
 };
 
@@ -184,6 +233,13 @@ const meSchema = {
     week: weekBlockSchema,
     weekStrip: { type: 'array', items: weekStripItemSchema },
     effectiveWeights: { type: 'array', items: effectiveWeightSchema },
+    seals: sealsBlockSchema,
+    jokerNote: {
+      type: 'object',
+      nullable: true,
+      description: 'Latest strip week the joker saved ("Teu coringa segurou a sequência"); null without one',
+      properties: { week: { type: 'integer' }, weekStart: { type: 'string', format: 'date' } },
+    },
   },
 };
 
@@ -217,6 +273,16 @@ export const getMyConsistencyOverviewSchema = {
         highlight: highlightSchema,
         othersCount: { type: 'integer', description: 'Other running weekly championships ("+N campeonatos")' },
         privacy: privacySchema,
+        streak: {
+          type: 'object',
+          description: 'Streak card of the home, from the weeks with every trainer; absent without a trainer',
+          properties: {
+            weeks: { type: 'integer' },
+            jokerHeld: { type: 'integer', description: '0 or 1' },
+            jokerUsedLastWeek: { type: 'boolean' },
+            nextBadge: nextBadgeSchema,
+          },
+        },
       },
     },
     401: errorResponseSchema,
@@ -292,17 +358,6 @@ const sealRefSchema = {
   },
 };
 
-const nextBadgeSchema = {
-  type: 'object',
-  nullable: true,
-  description: 'Next Sequência or Marco level; null when every level is reached or the trainer turned seals off',
-  properties: {
-    type: { type: 'string', enum: badgeTypeValues },
-    level: { type: 'integer' },
-    current: { type: 'integer' },
-    target: { type: 'integer' },
-  },
-};
 
 // A colleague on the podium or with the biggest evolution, named as the F3 display name (GAM-55): no id or photo
 const momentPodiumRowSchema = {

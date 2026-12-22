@@ -662,6 +662,7 @@ const challengeConsistencyRowSchema = {
     weeks100: { type: 'integer' },
     weeksAt100: { type: 'integer' },
     streak: { type: 'integer' },
+    jokerUsed: { type: 'boolean', description: 'The student spent a joker in a week counted in the championship ("coringa usado no campeonato"); absent on the final standings of a closed championship' },
     currentWeekScore: { type: 'number', nullable: true, description: 'Partial score of the running week; null once closed' },
     weekStatus: { type: 'string', enum: Object.values(WeekStatus), nullable: true },
     entering: consistencyEnteringSchema,

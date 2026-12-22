@@ -90646,6 +90646,10 @@
                           "streak": {
                             "type": "integer"
                           },
+                          "jokerUsed": {
+                            "type": "boolean",
+                            "description": "The student spent a joker in a week counted in the championship (\"coringa usado no campeonato\"); absent on the final standings of a closed championship"
+                          },
                           "currentWeekScore": {
                             "type": "number",
                             "nullable": true,
@@ -90734,6 +90738,10 @@
                           },
                           "streak": {
                             "type": "integer"
+                          },
+                          "jokerUsed": {
+                            "type": "boolean",
+                            "description": "The student spent a joker in a week counted in the championship (\"coringa usado no campeonato\"); absent on the final standings of a closed championship"
                           },
                           "currentWeekScore": {
                             "type": "number",
@@ -94812,6 +94820,10 @@
                               "score": {
                                 "type": "number",
                                 "nullable": true
+                              },
+                              "jokerUsed": {
+                                "type": "boolean",
+                                "description": "The joker saved this closed week (shield on the strip)"
                               }
                             }
                           }
@@ -94842,6 +94854,109 @@
                                 "type": "number",
                                 "description": "Share of the active weights, one decimal"
                               }
+                            }
+                          }
+                        },
+                        "seals": {
+                          "type": "object",
+                          "nullable": true,
+                          "properties": {
+                            "earned": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "enum": [
+                                      "championship_100",
+                                      "podium",
+                                      "biggest_evolution",
+                                      "streak",
+                                      "milestone"
+                                    ]
+                                  },
+                                  "level": {
+                                    "type": "integer",
+                                    "nullable": true
+                                  },
+                                  "challengeId": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "nullable": true,
+                                    "description": "Championship of a championship seal; null for Sequência and Marco"
+                                  },
+                                  "challengeName": {
+                                    "type": "string",
+                                    "nullable": true
+                                  },
+                                  "earnedAt": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  }
+                                }
+                              }
+                            },
+                            "inProgress": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "enum": [
+                                      "championship_100",
+                                      "podium",
+                                      "biggest_evolution",
+                                      "streak",
+                                      "milestone"
+                                    ]
+                                  },
+                                  "level": {
+                                    "type": "integer"
+                                  },
+                                  "current": {
+                                    "type": "integer"
+                                  },
+                                  "target": {
+                                    "type": "integer"
+                                  }
+                                }
+                              },
+                              "description": "Next Sequência and Marco levels"
+                            },
+                            "locked": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "enum": [
+                                      "championship_100",
+                                      "podium",
+                                      "biggest_evolution",
+                                      "streak",
+                                      "milestone"
+                                    ]
+                                  }
+                                }
+                              },
+                              "description": "Championship seal types never earned"
+                            }
+                          }
+                        },
+                        "jokerNote": {
+                          "type": "object",
+                          "nullable": true,
+                          "description": "Latest strip week the joker saved (\"Teu coringa segurou a sequência\"); null without one",
+                          "properties": {
+                            "week": {
+                              "type": "integer"
+                            },
+                            "weekStart": {
+                              "type": "string",
+                              "format": "date"
                             }
                           }
                         }
@@ -128884,6 +128999,10 @@
                           "streak": {
                             "type": "integer"
                           },
+                          "jokerUsed": {
+                            "type": "boolean",
+                            "description": "The student spent a joker in a week of the season (\"coringa usado na temporada\")"
+                          },
                           "partialScore": {
                             "type": "number",
                             "nullable": true,
@@ -129130,6 +129249,10 @@
                           },
                           "streak": {
                             "type": "integer"
+                          },
+                          "jokerUsed": {
+                            "type": "boolean",
+                            "description": "The student spent a joker in a week of the season (\"coringa usado na temporada\")"
                           },
                           "partialScore": {
                             "type": "number",
@@ -131518,6 +131641,26 @@
                       "minimum": 10,
                       "maximum": 120,
                       "description": "Minutes before the weekly close in which the batch is counted"
+                    },
+                    "streakThreshold": {
+                      "type": "integer",
+                      "enum": [
+                        100,
+                        85
+                      ],
+                      "description": "\"Sequência conta semanas a partir de\": weeks at or above it count in the streak; applies from the next close (default 100)"
+                    },
+                    "jokerEnabled": {
+                      "type": "boolean",
+                      "description": "Coringa automático (default true)"
+                    },
+                    "badgesEnabled": {
+                      "type": "boolean",
+                      "description": "Selos e card para stories shown to the students (default true)"
+                    },
+                    "remindersEnabled": {
+                      "type": "boolean",
+                      "description": "Lembretes para o aluno: Sunday reminder and Monday result (default true)"
                     }
                   }
                 }
@@ -131807,6 +131950,26 @@
                     "minimum": 10,
                     "maximum": 120,
                     "description": "Minutes before the weekly close in which the batch is counted"
+                  },
+                  "streakThreshold": {
+                    "type": "integer",
+                    "enum": [
+                      100,
+                      85
+                    ],
+                    "description": "\"Sequência conta semanas a partir de\": weeks at or above it count in the streak; applies from the next close (default 100)"
+                  },
+                  "jokerEnabled": {
+                    "type": "boolean",
+                    "description": "Coringa automático (default true)"
+                  },
+                  "badgesEnabled": {
+                    "type": "boolean",
+                    "description": "Selos e card para stories shown to the students (default true)"
+                  },
+                  "remindersEnabled": {
+                    "type": "boolean",
+                    "description": "Lembretes para o aluno: Sunday reminder and Monday result (default true)"
                   }
                 },
                 "additionalProperties": false
@@ -131927,6 +132090,26 @@
                       "minimum": 10,
                       "maximum": 120,
                       "description": "Minutes before the weekly close in which the batch is counted"
+                    },
+                    "streakThreshold": {
+                      "type": "integer",
+                      "enum": [
+                        100,
+                        85
+                      ],
+                      "description": "\"Sequência conta semanas a partir de\": weeks at or above it count in the streak; applies from the next close (default 100)"
+                    },
+                    "jokerEnabled": {
+                      "type": "boolean",
+                      "description": "Coringa automático (default true)"
+                    },
+                    "badgesEnabled": {
+                      "type": "boolean",
+                      "description": "Selos e card para stories shown to the students (default true)"
+                    },
+                    "remindersEnabled": {
+                      "type": "boolean",
+                      "description": "Lembretes para o aluno: Sunday reminder and Monday result (default true)"
                     },
                     "effectiveFrom": {
                       "type": "string",
@@ -133438,6 +133621,48 @@
                           "type": "string",
                           "format": "date-time",
                           "nullable": true
+                        }
+                      }
+                    },
+                    "streak": {
+                      "type": "object",
+                      "description": "Streak card of the home, from the weeks with every trainer; absent without a trainer",
+                      "properties": {
+                        "weeks": {
+                          "type": "integer"
+                        },
+                        "jokerHeld": {
+                          "type": "integer",
+                          "description": "0 or 1"
+                        },
+                        "jokerUsedLastWeek": {
+                          "type": "boolean"
+                        },
+                        "nextBadge": {
+                          "type": "object",
+                          "nullable": true,
+                          "description": "Next Sequência or Marco level; null when every level is reached or the trainer turned seals off",
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "enum": [
+                                "championship_100",
+                                "podium",
+                                "biggest_evolution",
+                                "streak",
+                                "milestone"
+                              ]
+                            },
+                            "level": {
+                              "type": "integer"
+                            },
+                            "current": {
+                              "type": "integer"
+                            },
+                            "target": {
+                              "type": "integer"
+                            }
+                          }
                         }
                       }
                     }
@@ -134962,6 +135187,10 @@
                           },
                           "streak": {
                             "type": "integer"
+                          },
+                          "jokerUsed": {
+                            "type": "boolean",
+                            "description": "The student spent a joker in a week of the season (\"coringa usado na temporada\")"
                           },
                           "partialScore": {
                             "type": "number",

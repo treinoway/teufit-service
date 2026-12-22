@@ -1,12 +1,16 @@
 import 'dotenv/config';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanDatabase } from '../helpers/db-cleanup.js';
+import { provisionTrainerPlan } from '../helpers/platform-plan.js';
+import { setupApp } from '../helpers/setup-app.js';
+import { signupVerified } from '../helpers/signup-user.js';
 import { prisma } from '../../src/db.js';
+import { weekStartFor } from '../../src/helpers/consistency-week.js';
 import { closeDueWeeks } from '../../src/services/consistency-close-service.js';
 import { closeDueChallenges } from '../../src/services/challenge-close-service.js';
 import { historyOf } from '../../src/services/consistency-student-history-service.js';
 import { jokerState, streakOf } from '../../src/helpers/consistency-streak.js';
-import { BadgeType, Pillar, StreakThreshold, WeekStatus } from '../../src/constants/consistency-ranking.js';
+import { BadgeType, DEFAULT_CONFIG, Pillar, StreakThreshold, WeekStatus } from '../../src/constants/consistency-ranking.js';
 import { ChallengeFormat, ChallengeParticipantMode } from '../../src/constants/challenge.js';
 import { TrainingCategory, TrainingStatus, WeekDays, WorkoutSessionStatus } from '../../src/constants/training.js';
 
@@ -188,9 +192,171 @@ function createLogger() {
   return { info: vi.fn(), error: vi.fn() };
 }
 
+// Midnight-UTC Date of the Monday `offset` weeks from the current one, in the default trainer time zone
+function mondayAt(offset) {
+  const { year, month, day } = weekStartFor(new Date(), DEFAULT_CONFIG.timeZone);
+  return new Date(Date.UTC(year, month - 1, day) + offset * MS_PER_WEEK);
+}
+
+// "YYYY-MM-DD" of a date-only value
+function dateKey(date) {
+  return date.toISOString().slice(0, 10);
+}
+
+// Trainer signed up through the API, with the bearer headers of the web
+async function createTrainerWithToken(app) {
+  counter += 1;
+  const signup = await signupVerified(app, {
+    method: 'POST',
+    url: '/auth/signup',
+    payload: { email: `trainer+gam-${Date.now()}-${counter}@example.com`, password: 'StrongPassw0rd!' },
+  });
+  const { user: { id: userId }, token: { accessToken } } = signup.json();
+  const become = await app.inject({ method: 'PATCH', url: '/become-trainer', headers: { authorization: `Bearer ${accessToken}` } });
+  const trainer = await prisma.trainer.findUnique({ where: { userId }, select: { id: true } });
+  await provisionTrainerPlan(trainer.id);
+  return { trainerId: trainer.id, headers: { authorization: `Bearer ${become.json().token.accessToken}` } };
+}
+
+// Closed week of the student `offset` weeks from the current Monday, optionally saved by a joker
+function storeLiveWeek(trainerId, studentId, offset, { score, jokerUsed = false, seasonId = null }) {
+  const weekStart = mondayAt(offset);
+  return prisma.consistencyWeeklyResult.create({
+    data: {
+      trainerId,
+      studentId,
+      seasonId,
+      weekStart,
+      status: WeekStatus.VALID,
+      score,
+      pillars: { workouts: { expected: 2, done: 2 }, cardio: { expected: 1, done: 1 } },
+      weights: {},
+      closedAt: mondayAt(offset + 1),
+      streakThreshold: StreakThreshold.FULL,
+      jokerUsed,
+    },
+  });
+}
+
+// Running season and championship from 2 Mondays ago: Ana at 100 in the first week and saved by a joker in the last one (after 4 weeks at 100 before), Bruno at 100 in both
+async function seedRunningJoker(trainerId) {
+  const linkedAt = mondayAt(-10);
+  const ana = await createUser('gam-live-ana', { firstName: 'Ana', lastName: 'Souza' });
+  const bruno = await createUser('gam-live-bruno', { firstName: 'Bruno', lastName: 'Melo' });
+  for (const student of [ana, bruno]) await prisma.trainerStudent.create({ data: { trainerId, studentId: student.id, createdAt: linkedAt } });
+  const season = await prisma.consistencySeason.create({ data: { trainerId, number: 1, startWeek: mondayAt(-2), weeks: 4 } });
+  for (let offset = -6; offset <= -3; offset += 1) await storeLiveWeek(trainerId, ana.id, offset, { score: 100 });
+  await storeLiveWeek(trainerId, ana.id, -2, { score: 100, seasonId: season.id });
+  await storeLiveWeek(trainerId, ana.id, -1, { score: 70, jokerUsed: true, seasonId: season.id });
+  await storeLiveWeek(trainerId, bruno.id, -2, { score: 100, seasonId: season.id });
+  await storeLiveWeek(trainerId, bruno.id, -1, { score: 100, seasonId: season.id });
+  await prisma.consistencyBadge.create({
+    data: { studentId: ana.id, type: BadgeType.STREAK, level: 4, weekStart: mondayAt(-3), uniqueKey: 'streak:4:-', earnedAt: mondayAt(-2) },
+  });
+  const challenge = await prisma.challenge.create({
+    data: {
+      trainerId,
+      name: 'Verão ao vivo',
+      format: ChallengeFormat.WEEKS,
+      weeks: 4,
+      minPodiumWeeks: 1,
+      startDate: mondayAt(-2),
+      endDate: new Date(mondayAt(2).getTime() - 86400000),
+      participantMode: ChallengeParticipantMode.EXPLICIT,
+      createdAt: linkedAt,
+      participants: { create: [ana.id, bruno.id].map((studentId) => ({ studentId, createdAt: linkedAt })) },
+    },
+  });
+  return { ana, bruno, challenge };
+}
+
 e2eDescribe('consistency gamification', () => {
+  let app;
+
+  beforeAll(async () => {
+    app = await setupApp();
+  });
+
+  afterAll(async () => {
+    if (app) await app.close();
+  });
+
   beforeEach(async () => {
     await cleanDatabase();
+  });
+
+  it('GAM-27 saves the streak threshold and the student features through the config route', async () => {
+    const trainer = await createTrainerWithToken(app);
+    const url = '/trainer/consistency-ranking/config';
+
+    const defaults = await app.inject({ method: 'GET', url, headers: trainer.headers });
+    expect(defaults.statusCode).toBe(200);
+    expect(defaults.json()).toMatchObject({ streakThreshold: StreakThreshold.FULL, jokerEnabled: true, badgesEnabled: true, remindersEnabled: true });
+
+    const features = { streakThreshold: StreakThreshold.HIGH, jokerEnabled: false, badgesEnabled: false, remindersEnabled: false };
+    const saved = await app.inject({ method: 'PUT', url, headers: trainer.headers, payload: features });
+    expect(saved.statusCode).toBe(200);
+    expect(saved.json()).toMatchObject(features);
+    const stored = await prisma.consistencyRankingConfig.findUnique({ where: { trainerId: trainer.trainerId } });
+    expect(stored).toMatchObject(features);
+
+    const legacy = await app.inject({ method: 'PUT', url, headers: trainer.headers, payload: { minPodiumWeeks: 2 } });
+    expect(legacy.statusCode).toBe(200);
+    expect(legacy.json()).toMatchObject({ ...features, minPodiumWeeks: 2 });
+    expect((await app.inject({ method: 'GET', url, headers: trainer.headers })).json()).toMatchObject(features);
+
+    const invalid = await app.inject({ method: 'PUT', url, headers: trainer.headers, payload: { streakThreshold: 90 } });
+    expect(invalid.statusCode).toBe(400);
+    expect(invalid.json()).toMatchObject({ error: expect.any(String), messageCode: expect.any(String), message: expect.any(String) });
+    expect((await prisma.consistencyRankingConfig.findUnique({ where: { trainerId: trainer.trainerId } })).streakThreshold).toBe(StreakThreshold.HIGH);
+  });
+
+  it('GAM-26 returns jokerUsed on the team and championship rows', async () => {
+    const trainer = await createTrainerWithToken(app);
+    const { ana, bruno, challenge } = await seedRunningJoker(trainer.trainerId);
+
+    const team = await app.inject({ method: 'GET', url: '/trainer/consistency-ranking/standings', headers: trainer.headers });
+    const championship = await app.inject({ method: 'GET', url: `/trainer/challenges/${challenge.id}/consistency`, headers: trainer.headers });
+
+    expect(team.statusCode).toBe(200);
+    const teamJoker = Object.fromEntries(team.json().rows.map((row) => [row.studentId, row.jokerUsed]));
+    expect(teamJoker).toEqual({ [ana.id]: true, [bruno.id]: false });
+    expect(championship.statusCode).toBe(200);
+    const championshipJoker = Object.fromEntries(championship.json().rows.map((row) => [row.studentId, row.jokerUsed]));
+    expect(championshipJoker).toEqual({ [ana.id]: true, [bruno.id]: false });
+  });
+
+  it('GAM-24 GAM-25 returns the streak, the seals and the joker note on the student routes', async () => {
+    const trainer = await createTrainerWithToken(app);
+    const { ana, challenge } = await seedRunningJoker(trainer.trainerId);
+    const headers = { authorization: `Bearer ${app.jwt.sign({ sub: ana.id, email: ana.email, roles: ana.roles, status: ana.status })}` };
+
+    const overview = await app.inject({ method: 'GET', url: '/my/consistency-ranking', headers });
+    const board = await app.inject({ method: 'GET', url: `/my/challenges/${challenge.id}/consistency`, headers });
+
+    expect(overview.statusCode).toBe(200);
+    expect(overview.json().streak).toEqual({
+      weeks: 5,
+      jokerHeld: 0,
+      jokerUsedLastWeek: true,
+      nextBadge: { type: BadgeType.STREAK, level: 12, current: 5, target: 12 },
+    });
+    expect(board.statusCode).toBe(200);
+    const { me } = board.json();
+    expect(me.jokerNote).toEqual({ week: 2, weekStart: dateKey(mondayAt(-1)) });
+    expect(me.weekStrip.map((week) => week.jokerUsed)).toEqual([false, true, false, false]);
+    expect(me.seals.earned).toEqual([
+      { type: BadgeType.STREAK, level: 4, challengeId: null, challengeName: null, earnedAt: mondayAt(-2).toISOString() },
+    ]);
+    expect(me.seals.inProgress).toEqual([
+      { type: BadgeType.STREAK, level: 12, current: 5, target: 12 },
+      { type: BadgeType.MILESTONE, level: 10, current: 5, target: 10 },
+    ]);
+    expect(me.seals.locked).toEqual([
+      { type: BadgeType.CHAMPIONSHIP_100 },
+      { type: BadgeType.PODIUM },
+      { type: BadgeType.BIGGEST_EVOLUTION },
+    ]);
   });
 
   it('GAM-01 applies the 85% threshold from the next close', async () => {
