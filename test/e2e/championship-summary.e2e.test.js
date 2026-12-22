@@ -212,6 +212,32 @@ e2eDescribe('championship summary', () => {
     expect(empty.statusCode).toBe(400);
   });
 
+  it('GAM-31 congratulates the seal of one line', async () => {
+    const trainer = await createTrainer('Marta');
+    const { ana, challenge } = await seedClosedChampionship(trainer.trainerId);
+    const url = `/trainer/challenges/${challenge.id}/congratulations`;
+    const podium = await prisma.consistencyBadge.findFirst({ where: { studentId: ana.id, type: BadgeType.PODIUM } });
+
+    const response = await app.inject({ method: 'POST', url, headers: trainer.headers, payload: { badgeIds: [podium.id] } });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ congratulatedStudentIds: [ana.id], failedStudentIds: [] });
+    expect(fcm.send.mock.calls.map(([token, message]) => [token, message.body])).toEqual([
+      [`device-${ana.id}`, 'Marta Alves te parabenizou: Pódio no Verão 2030.'],
+    ]);
+    const anaSeals = await prisma.consistencyBadge.findMany({ where: { studentId: ana.id } });
+    expect(Object.fromEntries(anaSeals.map((row) => [row.type, row.congratulatedAt !== null]))).toEqual({
+      [BadgeType.CHAMPIONSHIP_100]: false,
+      [BadgeType.PODIUM]: true,
+    });
+
+    const stranger = await app.inject({ method: 'POST', url, headers: trainer.headers, payload: { badgeIds: ['8b0f2a52-1111-4c1d-9c1e-000000000000'] } });
+    expect(stranger.statusCode).toBe(400);
+    expect(stranger.json().messageCode).toBe(ConsistencyMessageCode.CONGRATULATION_INVALID);
+    const empty = await app.inject({ method: 'POST', url, headers: trainer.headers, payload: { badgeIds: [] } });
+    expect(empty.statusCode).toBe(400);
+  });
+
   it('GAM-32 congratulates all pending students', async () => {
     const trainer = await createTrainer('Marta');
     const { ana, bia, challenge } = await seedClosedChampionship(trainer.trainerId);

@@ -91779,7 +91779,7 @@
     },
     "/trainer/challenges/{id}/congratulations": {
       "post": {
-        "summary": "Parabenizar: push the congratulation to the listed students (or all) not yet congratulated and mark their seals (GAM-31, GAM-32)",
+        "summary": "Parabenizar: push the congratulation to the listed students, the given seal lines or all not yet congratulated, and mark their seals (GAM-31, GAM-32)",
         "tags": [
           "challenges"
         ],
@@ -91799,6 +91799,16 @@
                       "format": "uuid"
                     },
                     "description": "Students to congratulate; each must hold a seal of the summary"
+                  },
+                  "badgeIds": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 500,
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "description": "Seal lines of the summary (badgeId) to congratulate: one push per student naming the seal of the line (the highest, 100% > Pódio > Maior evolução > Sequência > Marco, when a student has several), marking only these lines (GAM-31)"
                   },
                   "all": {
                     "type": "boolean",

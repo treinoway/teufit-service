@@ -372,6 +372,32 @@ describe('congratulate', () => {
     ]);
   });
 
+  it('GAM-31 pushes the seal of the given line and marks only that line', async () => {
+    const prisma = prismaWith({ ...verao(), tokens: { ana: ['ana-phone'], carla: ['carla-phone'] } });
+    const fcm = createFcm();
+
+    const result = await congratulate(prisma, fcm, TRAINER_USER_ID, CHALLENGE_ID, { badgeIds: ['s-ana-podium', 's-carla-streak', 's-carla-podium'] }, NOW);
+
+    expect(result).toEqual({ congratulatedStudentIds: ['ana', 'carla'], failedStudentIds: [] });
+    expect(fcm.send.mock.calls.map(([token, message]) => [token, message.body])).toEqual([
+      ['ana-phone', 'Marta Alves te parabenizou: Pódio no Verão 2027.'],
+      ['carla-phone', 'Marta Alves te parabenizou: Pódio no Verão 2027.'],
+    ]);
+    expect(congratulatedIds(prisma)).toEqual(['s-ana-podium', 's-carla-podium', 's-carla-streak']);
+    expect(prisma.store.logs.map((log) => [log.userId, log.dedupKey])).toEqual([
+      ['ana', 'congrats:s-ana-podium'],
+      ['carla', 'congrats:s-carla-podium'],
+    ]);
+
+    const streakOnly = await congratulate(prisma, fcm, TRAINER_USER_ID, CHALLENGE_ID, { badgeIds: ['s-carla-milestone'] }, NOW);
+    expect(streakOnly).toEqual({ congratulatedStudentIds: ['carla'], failedStudentIds: [] });
+    expect(fcm.send.mock.calls.at(-1)[1].body).toBe('Marta Alves te parabenizou: Marco 10 no Verão 2027.');
+    await expect(congratulate(prisma, fcm, TRAINER_USER_ID, CHALLENGE_ID, { badgeIds: ['s-carla-old-streak'] }, NOW)).rejects.toMatchObject({
+      httpStatus: 400,
+      messageCode: ConsistencyMessageCode.CONGRATULATION_INVALID,
+    });
+  });
+
   it('GAM-31 leaves the student unmarked when FCM fails and refuses a student without a seal', async () => {
     const prisma = prismaWith({ ...verao(), tokens: { ana: ['ana-phone'] } });
     const fcm = createFcm({ 'ana-phone': { transient: true } });

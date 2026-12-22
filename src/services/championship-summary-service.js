@@ -55,14 +55,14 @@ function pushUnavailable() {
   });
 }
 
-// 400 for students without a seal in the championship, or a request naming nobody
-function invalidCongratulation(studentIds) {
+// 400 for students or seal lines outside the summary of the championship, or a request naming nobody
+function invalidCongratulation(details) {
   return new AppError({
     httpStatus: 400,
     error: ConsistencyErrorCode.CONGRATULATION_INVALID,
     messageCode: ConsistencyMessageCode.CONGRATULATION_INVALID,
     message: 'Only students with a seal in this championship can be congratulated',
-    details: { studentIds },
+    details,
   });
 }
 
@@ -233,8 +233,27 @@ function targetsOf(entries, target) {
   const studentIds = [...new Set(target?.studentIds ?? [])];
   const holders = new Set(entries.map((entry) => entry.studentId));
   const invalid = studentIds.filter((studentId) => !holders.has(studentId));
-  if (studentIds.length === 0 || invalid.length > 0) throw invalidCongratulation(invalid);
+  if (studentIds.length === 0 || invalid.length > 0) throw invalidCongratulation({ studentIds: invalid });
   return studentIds;
+}
+
+// Given seal lines grouped by student in summary order, each required to be a line of the summary (GAM-31)
+function givenLinesByStudent(entries, badgeIds) {
+  const given = new Set(badgeIds);
+  const known = new Set(entries.map((entry) => entry.badgeId));
+  const invalid = [...given].filter((badgeId) => !known.has(badgeId));
+  if (given.size === 0 || invalid.length > 0) throw invalidCongratulation({ badgeIds: invalid });
+  const groups = new Map();
+  for (const entry of entries.filter((line) => given.has(line.badgeId))) {
+    groups.set(entry.studentId, [...(groups.get(entry.studentId) ?? []), entry]);
+  }
+  return groups;
+}
+
+// Seal lines to congratulate per student: the given lines, or every line of the targeted students
+function linesByStudent(entries, target) {
+  if (target?.badgeIds && target.all !== true) return givenLinesByStudent(entries, target.badgeIds);
+  return new Map(targetsOf(entries, target).map((studentId) => [studentId, entries.filter((entry) => entry.studentId === studentId)]));
 }
 
 // Sends the message to every device: sent if one took it, failed on a transient error, else skipped (invalid tokens deleted, GAM-36)
@@ -261,7 +280,7 @@ function logCongratulation(prisma, { userId, dedupKey, weekStartDate }, outcome)
   });
 }
 
-// Pushes one student the congratulation for the first pending seal and marks every pending seal on success (GAM-31)
+// Pushes one student the congratulation naming the highest pending seal and marks those pending seals on success (GAM-31)
 async function congratulateStudent(prisma, fcm, pending, context) {
   const [first] = pending;
   const message = congratulationsText(context.trainerName, first, { challengeId: context.challenge.id, name: context.challenge.name });
@@ -284,13 +303,13 @@ async function weekStartDateOf(prisma, trainerId, now) {
 }
 
 /**
- * Parabenizar: pushes "<Treinador> te parabenizou: <selo> no <campeonato>." to each listed student (or all) not yet congratulated, and marks their seals; FCM down leaves them unmarked (GAM-31, GAM-32, AD-022).
+ * Parabenizar: pushes "<Treinador> te parabenizou: <selo> no <campeonato>." to each listed student (or all) not yet congratulated, and marks their seals; with badgeIds, names the seal of the given line (the highest when a student has several) and marks only those lines; FCM down leaves them unmarked (GAM-31, GAM-32, AD-022).
  *
  * @param {object} prisma
  * @param {{ send: Function }|null} fcm - FCM client, null when push is off
  * @param {string} trainerUserId
  * @param {string} challengeId
- * @param {{ studentIds?: string[], all?: boolean }} target
+ * @param {{ studentIds?: string[], badgeIds?: string[], all?: boolean }} target
  * @param {Date} [now]
  * @returns {Promise<{ congratulatedStudentIds: string[], failedStudentIds: string[] }>}
  */
@@ -298,7 +317,7 @@ export async function congratulate(prisma, fcm, trainerUserId, challengeId, targ
   const challenge = await closedWeeklyChallenge(prisma, trainerUserId, challengeId);
   if (!fcm) throw pushUnavailable();
   const { entries } = await sealLinesOf(prisma, challenge);
-  const studentIds = targetsOf(entries, target);
+  const lines = linesByStudent(entries, target);
   const context = {
     challenge,
     now,
@@ -307,8 +326,8 @@ export async function congratulate(prisma, fcm, trainerUserId, challengeId, targ
   };
   const congratulatedStudentIds = [];
   const failedStudentIds = [];
-  for (const studentId of studentIds) {
-    const pending = entries.filter((entry) => entry.studentId === studentId && entry.congratulatedAt === null);
+  for (const [studentId, studentLines] of lines) {
+    const pending = studentLines.filter((entry) => entry.congratulatedAt === null);
     if (pending.length === 0) continue;
     let sent = false;
     await runNonCritical(`[championship-summary] congratulate ${studentId}`, async () => {

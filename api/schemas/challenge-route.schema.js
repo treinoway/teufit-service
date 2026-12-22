@@ -505,6 +505,7 @@ export const closeChallengeSchema = {
 // ─── Trainer: championship summary (F4) ───────────────────────────────────────
 
 const MAX_CONGRATULATED_STUDENTS = 500;
+const MAX_CONGRATULATED_BADGES = 500;
 
 // One seal line of the summary with the student's final position and streak (GAM-30)
 const summarySealSchema = {
@@ -605,7 +606,7 @@ export const markChampionshipSummarySeenSchema = {
 
 export const congratulateChampionshipSchema = {
   tags: ['challenges'],
-  summary: 'Parabenizar: push the congratulation to the listed students (or all) not yet congratulated and mark their seals (GAM-31, GAM-32)',
+  summary: 'Parabenizar: push the congratulation to the listed students, the given seal lines or all not yet congratulated, and mark their seals (GAM-31, GAM-32)',
   security: [{ bearerAuth: [] }],
   headers: authHeaders,
   params: idParams,
@@ -619,6 +620,13 @@ export const congratulateChampionshipSchema = {
         maxItems: MAX_CONGRATULATED_STUDENTS,
         items: { type: 'string', format: 'uuid' },
         description: 'Students to congratulate; each must hold a seal of the summary',
+      },
+      badgeIds: {
+        type: 'array',
+        minItems: 1,
+        maxItems: MAX_CONGRATULATED_BADGES,
+        items: { type: 'string', format: 'uuid' },
+        description: 'Seal lines of the summary (badgeId) to congratulate: one push per student naming the seal of the line (the highest, 100% > Pódio > Maior evolução > Sequência > Marco, when a student has several), marking only these lines (GAM-31)',
       },
       all: { type: 'boolean', description: 'true: every student with a seal not congratulated yet' },
     },
