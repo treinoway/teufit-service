@@ -1,8 +1,10 @@
 import { ChallengeFormat } from '../constants/challenge.js';
-import { SeasonStatus, WeekStatus } from '../constants/consistency-ranking.js';
+import { SeasonStatus, STUDENT_FEATURES_DEFAULTS, WeekStatus } from '../constants/consistency-ranking.js';
 import { isEligible, liveAverage, rankStandings, scoreWeek, seasonFigures } from '../helpers/consistency-math.js';
 import { doneWindow, weekBounds, weekStartFor } from '../helpers/consistency-week.js';
+import { awardStudentBadges } from './consistency-badge-service.js';
 import { getConfig, ruleForWeek } from './consistency-config-service.js';
+import { decideJokers } from './consistency-joker-service.js';
 import { pausesFor } from './consistency-pause-service.js';
 import { countDone } from './consistency-progress-service.js';
 import { ensureCurrentSeasonLocked } from './consistency-season-service.js';
@@ -183,11 +185,22 @@ async function championshipStudentIds(tx, trainerId, mondayDate) {
   return [...new Set(challenges.flatMap((challenge) => challenge.participants.map((row) => row.studentId)))];
 }
 
-// Stores one result per active student in scope for the week
+// Streak threshold and joker switch of the trainer in force at the close, defaults when nothing is stored
+async function studentFeaturesOf(tx, trainerId) {
+  const row = await tx.consistencyRankingConfig.findUnique({
+    where: { trainerId },
+    select: { streakThreshold: true, jokerEnabled: true },
+  });
+  return { ...STUDENT_FEATURES_DEFAULTS, ...row };
+}
+
+// Stores one result per active student in scope for the week, with the threshold and joker decided, then grants the student seals (GAM-01, GAM-48)
 async function storeWeek(tx, scope, weekStart, now) {
   const { links, ctx } = await loadWeekContext(tx, scope, weekStart, now);
-  const rows = links.map((link) => buildResult(link, ctx));
+  const features = await studentFeaturesOf(tx, scope.trainerId);
+  const rows = await decideJokers(tx, links.map((link) => buildResult(link, ctx)), features);
   await tx.consistencyWeeklyResult.createMany({ data: rows, skipDuplicates: true });
+  await awardStudentBadges(tx, rows.map((row) => row.studentId), ctx.weekStartDate, now);
   return { rows, weekStartDate: ctx.weekStartDate };
 }
 
