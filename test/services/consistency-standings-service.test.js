@@ -698,8 +698,8 @@ describe('getPanelStandings', () => {
     const { prisma } = setup();
     prisma.consistencySeason.findFirst.mockResolvedValue(closed);
     prisma.consistencyWeeklyResult.findMany.mockResolvedValue([
-      { studentId: 'ana', seasonId: 's0', status: WeekStatus.VALID, pillars: { workouts: { expected: 3, done: 3 }, cardio: { expected: 2, done: 1 } } },
-      { studentId: 'ana', seasonId: 's0', status: WeekStatus.PAUSED, pillars: {} },
+      { studentId: 'ana', seasonId: 's0', status: WeekStatus.VALID, score: new Decimal(80), pillars: { workouts: { expected: 3, done: 3 }, cardio: { expected: 2, done: 1 } } },
+      { studentId: 'ana', seasonId: 's0', status: WeekStatus.PAUSED, score: null, pillars: {} },
     ]);
     prisma.consistencySeasonStanding.findMany.mockResolvedValue([
       { studentId: 'ana', position: 1, eligible: true, average: new Decimal('97.5'), validWeeks: 4, weeks100: 2, streak: 2, student: { firstName: 'Ana', lastName: 'Lima' } },
@@ -795,6 +795,42 @@ describe('getStandings', () => {
     const flags = (rows) => Object.fromEntries(rows.map((row) => [row.studentId, row.jokerUsed]));
     expect(flags(standings.rows)).toEqual({ ana: true, bia: false });
     expect(flags(panel.rows)).toEqual({ ana: true, bia: false });
+  });
+});
+
+describe('getPanelStandings', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('GAM-26 flags the same season joker live and frozen when it was spent with another trainer', async () => {
+    const results = [
+      trainerWeek(TRAINER_ID, 'ana', 's1', 1, 100),
+      trainerWeek('trainer-2', 'ana', 'other', 2, 60, { jokerUsed: true }),
+      trainerWeek(TRAINER_ID, 'bia', 's1', 1, 100),
+      trainerWeek(TRAINER_ID, 'bia', 's1', 2, 100),
+      trainerWeek('trainer-2', 'bia', 'other', 4, 60, { jokerUsed: true }),
+    ];
+    const { prisma } = setup({ links: [link('ana', 'Ana'), link('bia', 'Bia')] });
+    prisma.consistencyWeeklyResult.findMany.mockImplementation(async ({ where }) => results
+      .filter((row) => (!where.trainerId || row.trainerId === where.trainerId)
+        && (!where.seasonId || row.seasonId === where.seasonId)
+        && (!where.studentId || where.studentId.in.includes(row.studentId))
+        && (!where.weekStart?.lte || row.weekStart <= where.weekStart.lte))
+      .sort((a, b) => b.weekStart - a.weekStart));
+    const flags = ({ rows, entering }) => Object.fromEntries([...rows, ...entering].map((row) => [row.studentId, row.jokerUsed]));
+
+    const live = await getPanelStandings(prisma, TRAINER_ID, { now: NOW });
+
+    prisma.consistencySeason.findFirst.mockResolvedValue({ ...SEASON, status: SeasonStatus.CLOSED });
+    prisma.consistencySeasonStanding.findMany.mockResolvedValue([
+      { studentId: 'ana', position: 1, eligible: true, average: new Decimal(100), validWeeks: 2, weeks100: 2, streak: 2, student: { firstName: 'Ana', lastName: null } },
+      { studentId: 'bia', position: 1, eligible: true, average: new Decimal(100), validWeeks: 2, weeks100: 2, streak: 2, student: { firstName: 'Bia', lastName: null } },
+    ]);
+    const frozen = await getPanelStandings(prisma, TRAINER_ID, { seasonNumber: 1, now: NOW });
+
+    expect(flags(live)).toEqual({ ana: true, bia: false });
+    expect(flags(frozen)).toEqual(flags(live));
   });
 });
 

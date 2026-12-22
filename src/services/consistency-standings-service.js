@@ -63,7 +63,7 @@ function seasonNotFoundError() {
 
 // Season block of the response, with currentWeek as "X" of the season's Y weeks
 function summarizeSeason(season, currentWeek) {
-  const lastMonday = new Date(season.startWeek.getTime() + (season.weeks - 1) * MS_PER_WEEK);
+  const lastMonday = lastMondayOf(season);
   return {
     number: season.number,
     startWeek: dateKey(season.startWeek),
@@ -138,10 +138,16 @@ async function readResultsByStudent(prisma, trainerId, studentIds, mondayDate) {
   return byStudent;
 }
 
-// Whether the student spent a joker on a closed week of the season (GAM-26); history weeks are the student's with every trainer
+// Monday of the last week of the season
+function lastMondayOf(season) {
+  return new Date(season.startWeek.getTime() + (season.weeks - 1) * MS_PER_WEEK);
+}
+
+// Whether the student spent a joker on a closed week inside the season dates (GAM-26); history weeks are the student's with every trainer, live or frozen
 function usedJokerInSeason(weeks, season) {
   const seasonStart = dateKey(season.startWeek);
-  return weeks.some((week) => week.jokerUsed && week.weekStart >= seasonStart);
+  const seasonEnd = dateKey(lastMondayOf(season));
+  return weeks.some((week) => week.jokerUsed && week.weekStart >= seasonStart && week.weekStart <= seasonEnd);
 }
 
 // Season figures of one student from stored closed weeks plus the running week; the streak is the student's with every trainer (AD-021, GAM-07)
@@ -413,14 +419,17 @@ async function livePanelData(prisma, trainerId, data) {
   return { rows, lastClosed: lastClosedWeekResults(results, season, mondayDate), closesAt };
 }
 
-// Season pillars and joker flag (GAM-26) of each student from the stored weeks of a closed season
-async function frozenSeasonPillars(prisma, trainerId, seasonId) {
-  const results = await prisma.consistencyWeeklyResult.findMany({ where: { trainerId, seasonId } });
+// Season pillars of each student from the stored weeks of a closed season, and the joker flag from the history inside the season dates (GAM-26)
+async function frozenSeasonPillars(prisma, trainerId, season, studentIds) {
+  const [results, history] = await Promise.all([
+    prisma.consistencyWeeklyResult.findMany({ where: { trainerId, seasonId: season.id } }),
+    historyOf(prisma, studentIds, { upTo: lastMondayOf(season) }),
+  ]);
   const byStudent = new Map();
   for (const result of results) byStudent.set(result.studentId, [...(byStudent.get(result.studentId) ?? []), result]);
-  return new Map([...byStudent].map(([studentId, closed]) => [
+  return new Map(studentIds.map((studentId) => [
     studentId,
-    { pillars: seasonPillars(closed), jokerUsed: closed.some((row) => Boolean(row.jokerUsed)) },
+    { pillars: seasonPillars(byStudent.get(studentId) ?? []), jokerUsed: usedJokerInSeason(history.get(studentId) ?? [], season) },
   ]));
 }
 
@@ -478,7 +487,7 @@ export async function getPanelStandings(prisma, trainerId, { seasonNumber, filte
   }
   if (season.status === SeasonStatus.CLOSED) {
     const frozen = await frozenData(prisma, trainerId, season, now);
-    const pillars = await frozenSeasonPillars(prisma, trainerId, season.id);
+    const pillars = await frozenSeasonPillars(prisma, trainerId, season, frozen.named.map((row) => row.studentId));
     const rows = frozen.named.filter((row) => row.eligible || row.validWeeks > 0).map((row) => frozenPanelRow(row, frozen.required, pillars));
     return { ...assemblePanel({ ...frozen.season, closesAt: null }, rows, { filter, q }, []), notStarted: null };
   }
