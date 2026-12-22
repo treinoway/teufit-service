@@ -37,6 +37,7 @@ const prisma = {
   challengeParticipant: { findMany: vi.fn() },
   trainerStudent: { findMany: vi.fn() },
   consistencyWeeklyResult: { findMany: vi.fn() },
+  consistencyBadge: { createMany: vi.fn() },
   $queryRaw: vi.fn(),
   $transaction: vi.fn(async (fn) => fn(prisma)),
 };
@@ -92,6 +93,8 @@ beforeEach(() => {
   prisma.challenge.update.mockImplementation(async ({ data }) => ({ ...championship(), ...data }));
   prisma.trainer.findUnique.mockResolvedValue({ id: TRAINER_ID });
   computeChallengeStandings.mockResolvedValue(standings());
+  prisma.consistencyWeeklyResult.findMany.mockResolvedValue([]);
+  prisma.trainerStudent.findMany.mockResolvedValue([]);
 });
 
 describe('closeDueChallenges', () => {

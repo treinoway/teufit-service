@@ -323,6 +323,10 @@ export default {
     'consistencyRanking.season.notFound': 'Season not found.',
     'consistencyRanking.target.notEditable': 'This target can only be lowered during the running week, down to zero and never above the original target.',
     'consistencyRanking.privacy.invalid': 'Invalid privacy choice. Choose to appear by name or as a team student, under the current term version.',
+    'consistencyRanking.summary.notAvailable': 'The summary only exists for a closed weekly championship.',
+    'consistencyRanking.congratulation.invalid': 'You can only congratulate students with a seal in this championship.',
+    'consistencyRanking.push.unavailable': 'Notifications are unavailable right now. Try again later.',
+    'consistencyRanking.moment.invalid': 'Invalid moment.',
 
     // Student feedback
     'studentFeedback.notFound': 'Feedback not found.',

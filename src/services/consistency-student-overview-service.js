@@ -9,14 +9,18 @@ import {
 import { effectiveVisibility, isMinor, visibleFigures } from '../helpers/consistency-anonymize.js';
 import { entryInstantOf, weekCountsFrom } from '../helpers/championship-entry.js';
 import { weeklyStatus } from '../helpers/challenge-weeks.js';
+import { jokerState, nextBadge, streakOf, weeksAt100Total } from '../helpers/consistency-streak.js';
 import { weekBounds, weekStartFor } from '../helpers/consistency-week.js';
-import { civilDateInTimeZone } from '../helpers/date-helpers.js';
+import { civilDateInTimeZone, formatDateOnly } from '../helpers/date-helpers.js';
 import { computeChallengeStandings } from './challenge-consistency-service.js';
+import { visibleSealsOf } from './consistency-badge-service.js';
 import { getConfig, ruleForWeek } from './consistency-config-service.js';
 import { getPrivacy } from './consistency-privacy-service.js';
 import { evaluateRunningWeek } from './consistency-standings-service.js';
+import { historyOf } from './consistency-student-history-service.js';
 
 const NO_FIGURES = Object.freeze({ position: null, total: null, faixa: null, average: null });
+const MS_PER_WEEK = 7 * 86400000;
 
 // Number of a Decimal-like value, or null when absent
 function numberOrNull(value) {
@@ -130,15 +134,6 @@ async function highlightedWeek(prisma, studentId, link, highlighted, timeZone, n
   return studentWeek(prisma, studentId, link, championshipScoring(highlighted), timeZone, now);
 }
 
-// Active trainer links of the student, newest first
-function activeLinksOf(prisma, studentId) {
-  return prisma.trainerStudent.findMany({
-    where: { studentId, activeOnPlan: true },
-    select: { trainerId: true, createdAt: true },
-    orderBy: { createdAt: 'desc' },
-  });
-}
-
 // Highlight order: ends first, then started first, then by name (Assumptions)
 function byHighlightOrder(a, b) {
   return a.endDate.getTime() - b.endDate.getTime()
@@ -146,10 +141,25 @@ function byHighlightOrder(a, b) {
     || a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' });
 }
 
-// Time zone of each trainer, keyed by trainer id
-async function timeZonesOf(prisma, trainerIds, now) {
+// Config of each trainer, keyed by trainer id
+async function configsOf(prisma, trainerIds, now) {
   const configs = await Promise.all(trainerIds.map((trainerId) => getConfig(prisma, trainerId, now)));
-  return new Map(trainerIds.map((trainerId, index) => [trainerId, configs[index].timeZone]));
+  return new Map(trainerIds.map((trainerId, index) => [trainerId, configs[index]]));
+}
+
+// Streak block of the home card from the student's weeks with every trainer; no next seal with seals off (GAM-14, GAM-24)
+async function streakBlockOf(prisma, studentId, config, now) {
+  const history = await historyOf(prisma, [studentId]);
+  const weeks = history.get(studentId) ?? [];
+  const streak = streakOf(weeks);
+  const lastClosedMonday = formatDateOnly(new Date(dbDateOf(weekStartFor(now, config.timeZone)).getTime() - MS_PER_WEEK));
+  const lastWeek = weeks.find((week) => week.weekStart === lastClosedMonday);
+  return {
+    weeks: streak,
+    jokerHeld: jokerState(weeks).held,
+    jokerUsedLastWeek: Boolean(lastWeek?.jokerUsed),
+    nextBadge: config.badgesEnabled ? nextBadge(streak, weeksAt100Total(weeks)) : null,
+  };
 }
 
 // Running weekly championships of the student with the actively linked trainers, in highlight order
@@ -183,27 +193,61 @@ async function isMinorStudent(prisma, studentId, timeZone, now) {
 }
 
 /**
+ * What the home card is about: the running championships in highlight order, the highlighted one, and the trainer link and config of the home week.
+ *
+ * @param {object} prisma
+ * @param {string} studentId
+ * @param {Array<{ trainerId: string, createdAt: Date }>} links - active trainer links, newest first (at least one)
+ * @param {Date} now
+ * @returns {Promise<{ running: object[], highlighted: object|null, link: { trainerId: string, createdAt: Date }, config: object }>}
+ */
+export async function homeContextOf(prisma, studentId, links, now) {
+  const trainerIds = [...new Set(links.map((link) => link.trainerId))];
+  const configs = await configsOf(prisma, trainerIds, now);
+  const timeZones = new Map([...configs].map(([trainerId, config]) => [trainerId, config.timeZone]));
+  const running = await runningChampionships(prisma, studentId, trainerIds, timeZones, now);
+  const highlighted = running[0] ?? null;
+  const link = highlighted ? links.find((row) => row.trainerId === highlighted.trainerId) : links[0];
+  return { running, highlighted, link, config: configs.get(link.trainerId) };
+}
+
+/**
+ * Active trainer links of the student, newest first.
+ *
+ * @param {object} prisma
+ * @param {string} studentId
+ * @returns {Promise<Array<{ trainerId: string, createdAt: Date }>>}
+ */
+export function activeLinksOf(prisma, studentId) {
+  return prisma.trainerStudent.findMany({
+    where: { studentId, activeOnPlan: true },
+    select: { trainerId: true, createdAt: true },
+    orderBy: { createdAt: 'desc' },
+  });
+}
+
+/**
  * Student overview for the home card and the Ranking tab: live week, highlighted championship, "+N" and the privacy choice.
  *
  * @param {object} prisma
  * @param {string} studentId - User.id
  * @param {Date} [now]
- * @returns {Promise<{ state: string, week: object|null, highlight: object|null, othersCount: number, privacy: object }>}
+ * @returns {Promise<{ state: string, week: object|null, highlight: object|null, othersCount: number, privacy: object, streak?: { weeks: number, jokerHeld: number, jokerUsedLastWeek: boolean, nextBadge: object|null }, seals?: object|null }>} streak and seals (null with seals off, GAM-25) only with a trainer
  */
 export async function getStudentOverview(prisma, studentId, now = new Date()) {
   const [links, privacy] = await Promise.all([activeLinksOf(prisma, studentId), getPrivacy(prisma, studentId)]);
   if (links.length === 0) return { state: StudentOverviewState.NO_TRAINER, week: null, highlight: null, othersCount: 0, privacy };
 
-  const trainerIds = [...new Set(links.map((link) => link.trainerId))];
-  const timeZones = await timeZonesOf(prisma, trainerIds, now);
-  const running = await runningChampionships(prisma, studentId, trainerIds, timeZones, now);
-  const highlighted = running[0] ?? null;
-  const link = highlighted ? links.find((row) => row.trainerId === highlighted.trainerId) : links[0];
-  const timeZone = timeZones.get(link.trainerId);
-  const [week, minor] = await Promise.all([
+  const { running, highlighted, link, config } = await homeContextOf(prisma, studentId, links, now);
+  const { timeZone } = config;
+  const [week, minor, streak] = await Promise.all([
     highlighted ? highlightedWeek(prisma, studentId, link, highlighted, timeZone, now) : studentWeek(prisma, studentId, link, null, timeZone, now),
     isMinorStudent(prisma, studentId, timeZone, now),
+    streakBlockOf(prisma, studentId, config, now),
   ]);
-  const highlight = highlighted ? await highlightOf(prisma, studentId, highlighted, minor, now) : null;
-  return { state: StudentOverviewState.OK, week, highlight, othersCount: Math.max(running.length - 1, 0), privacy };
+  const [highlight, seals] = await Promise.all([
+    highlighted ? highlightOf(prisma, studentId, highlighted, minor, now) : null,
+    visibleSealsOf(prisma, studentId, { minor, badgesEnabled: config.badgesEnabled }),
+  ]);
+  return { state: StudentOverviewState.OK, week, highlight, othersCount: Math.max(running.length - 1, 0), privacy, streak, seals };
 }

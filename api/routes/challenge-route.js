@@ -24,6 +24,11 @@ import { getChallengeConsistency } from '../../src/services/challenge-consistenc
 import { getStudentBoard } from '../../src/services/consistency-student-board-service.js';
 import { requestEarlyClose } from '../../src/services/challenge-close-service.js';
 import {
+  congratulate,
+  getChampionshipSummary,
+  markSummarySeen,
+} from '../../src/services/championship-summary-service.js';
+import {
   createChallengeSchema,
   listChallengesSchema,
   getChallengeSchema,
@@ -40,6 +45,9 @@ import {
   getMyChallengeRankingSchema,
   closeChallengeSchema,
   getChallengeConsistencySchema,
+  getChampionshipSummarySchema,
+  markChampionshipSummarySeenSchema,
+  congratulateChampionshipSchema,
 } from '../schemas/challenge-route.schema.js';
 import { getMyChallengeConsistencySchema } from '../schemas/my-consistency-ranking-route.schema.js';
 
@@ -170,6 +178,36 @@ export async function challengeRoutes(fastify) {
     async (request, reply) => {
       const standings = await getChallengeConsistency(prisma, request.user.id, request.params.id);
       return reply.send(standings);
+    },
+  );
+
+  fastify.get(
+    '/trainer/challenges/:id/summary',
+    {
+      preHandler: [authenticate, requireRole(Roles.TRAINER)],
+      schema: getChampionshipSummarySchema,
+    },
+    async (request, reply) => reply.send(await getChampionshipSummary(prisma, request.user.id, request.params.id)),
+  );
+
+  fastify.post(
+    '/trainer/challenges/:id/summary/seen',
+    {
+      preHandler: [authenticate, requireRole(Roles.TRAINER)],
+      schema: markChampionshipSummarySeenSchema,
+    },
+    async (request, reply) => reply.send(await markSummarySeen(prisma, request.user.id, request.params.id)),
+  );
+
+  fastify.post(
+    '/trainer/challenges/:id/congratulations',
+    {
+      preHandler: [authenticate, requireRole(Roles.TRAINER)],
+      schema: congratulateChampionshipSchema,
+    },
+    async (request, reply) => {
+      const result = await congratulate(prisma, fastify.fcm, request.user.id, request.params.id, request.body);
+      return reply.send(result);
     },
   );
 

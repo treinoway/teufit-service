@@ -12,6 +12,8 @@ import {
   WeekStatus,
   WeekStripStatus,
   appearAsChoiceValues,
+  badgeTypeValues,
+  momentKindValues,
   pillarValues,
 } from '../../src/constants/consistency-ranking.js';
 import { i18nField } from '../../src/i18n/schema-helpers.js';
@@ -143,6 +145,7 @@ const weekStripItemSchema = {
     weekStart: { type: 'string', format: 'date' },
     ...enumI18nField('status', 'consistencyWeekStripStatus', Object.values(WeekStripStatus)),
     score: { type: 'number', nullable: true },
+    jokerUsed: { type: 'boolean', description: 'The joker saved this closed week (shield on the strip)' },
   },
 };
 
@@ -152,6 +155,54 @@ const effectiveWeightSchema = {
     ...pillarFields,
     weight: { type: 'integer' },
     percent: { type: 'number', description: 'Share of the active weights, one decimal' },
+  },
+};
+
+const nextBadgeSchema = {
+  type: 'object',
+  nullable: true,
+  description: 'Next Sequência or Marco level; null when every level is reached or the trainer turned seals off',
+  properties: {
+    type: { type: 'string', enum: badgeTypeValues },
+    level: { type: 'integer' },
+    current: { type: 'integer' },
+    target: { type: 'integer' },
+  },
+};
+
+const earnedSealSchema = {
+  type: 'object',
+  properties: {
+    type: { type: 'string', enum: badgeTypeValues },
+    level: { type: 'integer', nullable: true },
+    challengeId: { type: 'string', format: 'uuid', nullable: true, description: 'Championship of a championship seal; null for Sequência and Marco' },
+    challengeName: { type: 'string', nullable: true },
+    earnedAt: { type: 'string', format: 'date-time' },
+  },
+};
+
+const progressSealSchema = {
+  type: 'object',
+  properties: {
+    type: { type: 'string', enum: badgeTypeValues },
+    level: { type: 'integer' },
+    current: { type: 'integer' },
+    target: { type: 'integer' },
+  },
+};
+
+// "Meus selos": every seal of the student (AD-071); null when the trainer turned seals off
+const sealsBlockSchema = {
+  type: 'object',
+  nullable: true,
+  properties: {
+    earned: { type: 'array', items: earnedSealSchema },
+    inProgress: { type: 'array', items: progressSealSchema, description: 'Next Sequência and Marco levels' },
+    locked: {
+      type: 'array',
+      items: { type: 'object', properties: { type: { type: 'string', enum: badgeTypeValues } } },
+      description: 'Championship seal types never earned',
+    },
   },
 };
 
@@ -182,6 +233,13 @@ const meSchema = {
     week: weekBlockSchema,
     weekStrip: { type: 'array', items: weekStripItemSchema },
     effectiveWeights: { type: 'array', items: effectiveWeightSchema },
+    seals: sealsBlockSchema,
+    jokerNote: {
+      type: 'object',
+      nullable: true,
+      description: 'Latest strip week the joker saved ("Teu coringa segurou a sequência"); null without one',
+      properties: { week: { type: 'integer' }, weekStart: { type: 'string', format: 'date' } },
+    },
   },
 };
 
@@ -215,6 +273,20 @@ export const getMyConsistencyOverviewSchema = {
         highlight: highlightSchema,
         othersCount: { type: 'integer', description: 'Other running weekly championships ("+N campeonatos")' },
         privacy: privacySchema,
+        streak: {
+          type: 'object',
+          description: 'Streak card of the home, from the weeks with every trainer; absent without a trainer',
+          properties: {
+            weeks: { type: 'integer' },
+            jokerHeld: { type: 'integer', description: '0 or 1' },
+            jokerUsedLastWeek: { type: 'boolean' },
+            nextBadge: nextBadgeSchema,
+          },
+        },
+        seals: {
+          ...sealsBlockSchema,
+          description: '"Meus selos" of the student, with or without an open championship (GAM-25); null when the trainer turned seals off; absent without a trainer',
+        },
       },
     },
     401: errorResponseSchema,
@@ -275,6 +347,125 @@ export const getMyChallengeConsistencySchema = {
     400: badRequestErrorResponseSchema,
     401: errorResponseSchema,
     404: errorResponseSchema,
+    500: errorResponseSchema,
+  },
+};
+
+const MAX_MOMENT_KEY_LENGTH = 200;
+
+const sealRefSchema = {
+  type: 'object',
+  nullable: true,
+  properties: {
+    type: { type: 'string', enum: badgeTypeValues },
+    level: { type: 'integer', nullable: true },
+  },
+};
+
+
+// A colleague on the podium or with the biggest evolution, named as the F3 display name (GAM-55): no id or photo
+const momentPodiumRowSchema = {
+  type: 'object',
+  properties: {
+    displayName: { type: 'string' },
+    position: { type: 'integer', nullable: true },
+    average: { type: 'number', nullable: true },
+    isMe: { type: 'boolean' },
+  },
+};
+
+// One moment; week_closed and championship_closed share the object and each fills its own fields (AD-075)
+const momentSchema = {
+  type: 'object',
+  properties: {
+    kind: { type: 'string', enum: momentKindValues },
+    key: { type: 'string', description: 'Send it to the ack route after showing the moment' },
+    weekStart: { type: 'string', format: 'date', description: 'week_closed: Monday of the closed week' },
+    weekNumber: { type: 'integer', nullable: true, description: 'week_closed: "Semana N" of the highlighted championship or the season' },
+    closedAt: { type: 'string', format: 'date-time', description: 'week_closed: when the week closed' },
+    ...enumI18nField('status', 'consistencyWeekStatus', Object.values(WeekStatus)),
+    score: { type: 'number', nullable: true, description: 'week_closed: percent, with the highlighted championship weights when it holds the week' },
+    pillars: { type: 'array', items: pillarRowSchema },
+    jokerUsed: { type: 'boolean', description: 'week_closed: the joker held the streak this week' },
+    nextTarget: {
+      type: 'object',
+      nullable: true,
+      description: 'week_closed: expected sessions of the running week',
+      properties: { workouts: { type: 'integer' }, cardio: { type: 'integer' } },
+    },
+    highlight: {
+      type: 'object',
+      nullable: true,
+      description: 'week_closed: highlighted championship holding the week; before and after only when its visibility shows the average',
+      properties: {
+        challengeId: { type: 'string', format: 'uuid' },
+        name: { type: 'string' },
+        visibility: { type: 'string', enum: challengeVisibilityValues },
+        before: { type: 'number', nullable: true },
+        after: { type: 'number', nullable: true },
+      },
+    },
+    challengeId: { type: 'string', format: 'uuid', description: 'championship_closed' },
+    name: { type: 'string', description: 'championship_closed' },
+    period: {
+      type: 'object',
+      properties: { startDate: { type: 'string', format: 'date' }, endDate: { type: 'string', format: 'date' } },
+    },
+    visibility: { type: 'string', enum: challengeVisibilityValues, description: 'championship_closed: effective visibility, "off" for a minor' },
+    position: { type: 'integer', nullable: true },
+    ...faixaFields,
+    average: { type: 'number', nullable: true },
+    weeks100: { type: 'integer' },
+    weeksTotal: { type: 'integer' },
+    streak: { type: 'integer' },
+    jokersUsed: { type: 'integer' },
+    newSeal: sealRefSchema,
+    nextBadge: nextBadgeSchema,
+    podium: { type: 'array', nullable: true, items: momentPodiumRowSchema, description: 'Only with the "full" visibility' },
+    club100: { type: 'integer', nullable: true, description: 'Participants who closed at 100%; only with the "full" visibility' },
+    biggestEvolution: {
+      type: 'object',
+      nullable: true,
+      properties: {
+        displayName: { type: 'string' },
+        before: { type: 'number', nullable: true },
+        after: { type: 'number', nullable: true },
+      },
+    },
+    shareEnabled: { type: 'boolean', description: 'Show "Compartilhar nos stories"' },
+  },
+};
+
+export const getMyConsistencyMomentsSchema = {
+  tags: ['consistency-ranking'],
+  summary: 'Moments the student has not seen: closed championships (name order), then the last closed week, with the visibility applied',
+  security: [{ bearerAuth: [] }],
+  headers: authHeaders,
+  response: {
+    200: {
+      type: 'object',
+      properties: { moments: { type: 'array', items: momentSchema } },
+    },
+    401: errorResponseSchema,
+    500: errorResponseSchema,
+  },
+};
+
+export const postMyConsistencyMomentAckSchema = {
+  tags: ['consistency-ranking'],
+  summary: 'Mark a moment as seen; repeating it changes nothing',
+  security: [{ bearerAuth: [] }],
+  headers: authHeaders,
+  body: {
+    type: 'object',
+    required: ['key'],
+    additionalProperties: false,
+    properties: { key: { type: 'string', minLength: 1, maxLength: MAX_MOMENT_KEY_LENGTH } },
+  },
+  response: {
+    204: { type: 'null', description: 'Done' },
+    400: badRequestErrorResponseSchema,
+    401: errorResponseSchema,
     500: errorResponseSchema,
   },
 };
