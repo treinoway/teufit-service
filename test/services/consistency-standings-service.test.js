@@ -732,6 +732,72 @@ describe('getPanelStandings', () => {
   });
 });
 
+// Closed week of a student with a trainer `weeksBack` weeks before the running one, with the joker flag
+function trainerWeek(trainerId, studentId, seasonId, weeksBack, score, { jokerUsed = false } = {}) {
+  return {
+    trainerId,
+    studentId,
+    seasonId,
+    status: WeekStatus.VALID,
+    score: new Decimal(score),
+    weekStart: new Date(LAST_CLOSED_MONDAY - (weeksBack - 1) * WEEK_MS),
+    streakThreshold: 100,
+    jokerUsed,
+  };
+}
+
+// Stored results answered like Prisma: the trainer filter when given, the student filter always, newest first
+function answerByTrainer(prisma, results) {
+  prisma.consistencyWeeklyResult.findMany.mockImplementation(async ({ where }) => results
+    .filter((row) => (!where.trainerId || row.trainerId === where.trainerId) && where.studentId.in.includes(row.studentId))
+    .sort((a, b) => b.weekStart - a.weekStart));
+}
+
+describe('getStandings', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('GAM-07 breaks ties with the displayed streak', async () => {
+    const results = [
+      trainerWeek(TRAINER_ID, 'zed', 's1', 1, 100),
+      trainerWeek(TRAINER_ID, 'zed', 's1', 2, 100),
+      trainerWeek('trainer-2', 'zed', 'other', 3, 100),
+      trainerWeek('trainer-2', 'zed', 'other', 4, 100),
+      trainerWeek(TRAINER_ID, 'ana', 's1', 1, 100),
+      trainerWeek(TRAINER_ID, 'ana', 's1', 2, 100),
+    ];
+    const { prisma } = setup({ links: [link('ana', 'Ana'), link('zed', 'Zed')] });
+    answerByTrainer(prisma, results);
+
+    const { rows } = await getStandings(prisma, TRAINER_ID, { now: NOW });
+
+    expect(rows.map((row) => [row.name, row.position, row.average.toString(), row.weeksAt100, row.streak])).toEqual([
+      ['Zed', 1, '100', 2, 4],
+      ['Ana', 2, '100', 2, 2],
+    ]);
+  });
+
+  it('GAM-26 flags the rows that used a joker in the season', async () => {
+    const results = [
+      trainerWeek(TRAINER_ID, 'ana', 's1', 1, 100),
+      trainerWeek(TRAINER_ID, 'ana', 's1', 2, 70, { jokerUsed: true }),
+      trainerWeek(TRAINER_ID, 'bia', 's1', 1, 100),
+      trainerWeek(TRAINER_ID, 'bia', 's1', 2, 100),
+      trainerWeek('trainer-2', 'bia', 'other', 3, 60, { jokerUsed: true }),
+    ];
+    const { prisma } = setup({ links: [link('ana', 'Ana'), link('bia', 'Bia')] });
+    answerByTrainer(prisma, results);
+
+    const standings = await getStandings(prisma, TRAINER_ID, { now: NOW });
+    const panel = await getPanelStandings(prisma, TRAINER_ID, { now: NOW });
+
+    const flags = (rows) => Object.fromEntries(rows.map((row) => [row.studentId, row.jokerUsed]));
+    expect(flags(standings.rows)).toEqual({ ana: true, bia: false });
+    expect(flags(panel.rows)).toEqual({ ana: true, bia: false });
+  });
+});
+
 const RUNNING_MONDAY = new Date(Date.UTC(2026, 10, 9));
 const CHAMPIONSHIP_SCORING = {
   weights: { workouts: 100, diet: 0, cardio: 0, feedback: 0, hydration: 0 },
