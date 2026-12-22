@@ -150,18 +150,47 @@ describe('isEligible', () => {
   });
 });
 
-describe('currentStreak', () => {
-  const valid = (score) => ({ status: WeekStatus.VALID, score: new Decimal(score) });
-  const neutral = { status: WeekStatus.NEUTRAL, score: null };
-  const paused = { status: WeekStatus.PAUSED, score: null };
+// Stored result of the student with one trainer, in the week starting at the given Monday
+function result(trainerId, weekStart, status, score, extra = {}) {
+  return {
+    trainerId,
+    weekStart: new Date(`${weekStart}T00:00:00.000Z`),
+    status,
+    score: score === null ? null : new Decimal(score),
+    ...extra,
+  };
+}
 
-  it('RANK-22 skips neutral and paused weeks', () => {
-    expect(currentStreak([valid(100), neutral, paused, valid(100), valid('85.2'), valid(100)])).toBe(2);
-    expect(currentStreak([paused, valid(100), valid(100)])).toBe(2);
-    expect(currentStreak([valid('99.9999'), valid(100)])).toBe(0);
-    expect(currentStreak([neutral, paused])).toBe(0);
+describe('currentStreak', () => {
+  // why: AD-021 replaces the F1 rule of RANK-22 (streak with one trainer only); the streak now sums the student's weeks with any trainer
+  it('GAM-02 follows the student streak rule of AD-021', () => {
+    const acrossTrainers = [
+      result('trainer-b', '2026-10-26', WeekStatus.VALID, 100),
+      result('trainer-b', '2026-10-19', WeekStatus.PAUSED, null),
+      result('trainer-a', '2026-10-12', WeekStatus.NEUTRAL, null),
+      result('trainer-a', '2026-10-05', WeekStatus.VALID, 100),
+      result('trainer-a', '2026-09-28', WeekStatus.VALID, '85.2'),
+      result('trainer-a', '2026-09-21', WeekStatus.VALID, 100),
+    ];
+    expect(currentStreak(acrossTrainers)).toBe(2);
+
+    const sameWeekTwoTrainers = [
+      result('trainer-a', '2026-10-05', WeekStatus.VALID, 40),
+      result('trainer-b', '2026-10-05', WeekStatus.VALID, 100),
+      result('trainer-a', '2026-09-28', WeekStatus.VALID, 100),
+    ];
+    expect(currentStreak(sameWeekTwoTrainers)).toBe(2);
+
+    const storedThresholdAndJoker = [
+      result('trainer-a', '2026-10-12', WeekStatus.VALID, 86, { streakThreshold: 85 }),
+      result('trainer-a', '2026-10-05', WeekStatus.VALID, 60, { jokerUsed: true }),
+      result('trainer-a', '2026-09-28', WeekStatus.VALID, 100),
+      result('trainer-a', '2026-09-21', WeekStatus.VALID, '99.9999'),
+    ];
+    expect(currentStreak(storedThresholdAndJoker)).toBe(2);
+
+    expect(currentStreak([result('trainer-a', '2026-10-05', WeekStatus.VALID, '99.9999')])).toBe(0);
     expect(currentStreak([])).toBe(0);
-    expect(currentStreak([valid(100), valid(100), valid(100)])).toBe(3);
   });
 });
 

@@ -1,11 +1,15 @@
 import { ChallengeFormat } from '../constants/challenge.js';
-import { SeasonStatus, WeekStatus } from '../constants/consistency-ranking.js';
+import { SeasonStatus, STUDENT_FEATURES_DEFAULTS, WeekStatus } from '../constants/consistency-ranking.js';
 import { isEligible, liveAverage, rankStandings, scoreWeek, seasonFigures } from '../helpers/consistency-math.js';
+import { streakOf } from '../helpers/consistency-streak.js';
 import { doneWindow, weekBounds, weekStartFor } from '../helpers/consistency-week.js';
+import { awardStudentBadges } from './consistency-badge-service.js';
 import { getConfig, ruleForWeek } from './consistency-config-service.js';
+import { decideJokers } from './consistency-joker-service.js';
 import { pausesFor } from './consistency-pause-service.js';
 import { countDone } from './consistency-progress-service.js';
 import { ensureCurrentSeasonLocked } from './consistency-season-service.js';
+import { historyOf } from './consistency-student-history-service.js';
 import { materializeTargets } from './consistency-target-service.js';
 
 const LOCK_KEY_PREFIX = 'consistency-close';
@@ -68,8 +72,8 @@ function buildResult(link, ctx) {
   return { ...base, status: score === null ? WeekStatus.NEUTRAL : WeekStatus.VALID, score };
 }
 
-// Standing row of one student from the stored results (most recent first) of the season
-function buildStandingFigures(studentId, user, results, { season, elapsed, minPodiumWeeks }) {
+// Standing row of one student from the stored results (most recent first) of the season; the streak is the student's with every trainer (GAM-07)
+function buildStandingFigures(studentId, user, { results, weeks }, { season, elapsed, minPodiumWeeks }) {
   const figures = seasonFigures(results, season.id);
   return {
     studentId,
@@ -78,7 +82,7 @@ function buildStandingFigures(studentId, user, results, { season, elapsed, minPo
     average: liveAverage(figures.scores, null),
     validWeeks: figures.validWeeks,
     weeksAt100: figures.weeksAt100,
-    streak: figures.streak,
+    streak: streakOf(weeks),
   };
 }
 
@@ -101,15 +105,21 @@ async function freezeStandings(tx, season, weekStartDate, now) {
   });
   const studentIds = [...new Set(seasonRows.map((row) => row.studentId))];
   if (studentIds.length === 0) return;
-  const [config, results, users] = await Promise.all([
+  const [config, results, history, users] = await Promise.all([
     getConfig(tx, season.trainerId, now),
     readResultsUpTo(tx, season.trainerId, studentIds, weekStartDate),
+    historyOf(tx, studentIds, { upTo: weekStartDate }),
     tx.user.findMany({ where: { id: { in: studentIds } }, select: { id: true, firstName: true, lastName: true, username: true } }),
   ]);
   const userById = new Map(users.map((user) => [user.id, user]));
   const elapsed = Math.round((weekStartDate.getTime() - season.startWeek.getTime()) / MS_PER_WEEK) + 1;
   const context = { season, elapsed, minPodiumWeeks: config.minPodiumWeeks };
-  const figures = studentIds.map((id) => buildStandingFigures(id, userById.get(id), results.get(id) ?? [], context));
+  const figures = studentIds.map((id) => buildStandingFigures(
+    id,
+    userById.get(id),
+    { results: results.get(id) ?? [], weeks: history.get(id) ?? [] },
+    context,
+  ));
   const positions = new Map(rankStandings(figures.filter((row) => row.eligible)).map((row) => [row.studentId, row.position]));
   await tx.consistencySeasonStanding.createMany({
     data: figures.map((row) => ({
@@ -183,11 +193,22 @@ async function championshipStudentIds(tx, trainerId, mondayDate) {
   return [...new Set(challenges.flatMap((challenge) => challenge.participants.map((row) => row.studentId)))];
 }
 
-// Stores one result per active student in scope for the week
+// Streak threshold and joker switch of the trainer in force at the close, defaults when nothing is stored
+async function studentFeaturesOf(tx, trainerId) {
+  const row = await tx.consistencyRankingConfig.findUnique({
+    where: { trainerId },
+    select: { streakThreshold: true, jokerEnabled: true },
+  });
+  return { ...STUDENT_FEATURES_DEFAULTS, ...row };
+}
+
+// Stores one result per active student in scope for the week, with the threshold and joker decided, then grants the student seals (GAM-01, GAM-48)
 async function storeWeek(tx, scope, weekStart, now) {
   const { links, ctx } = await loadWeekContext(tx, scope, weekStart, now);
-  const rows = links.map((link) => buildResult(link, ctx));
+  const features = await studentFeaturesOf(tx, scope.trainerId);
+  const rows = await decideJokers(tx, links.map((link) => buildResult(link, ctx)), features);
   await tx.consistencyWeeklyResult.createMany({ data: rows, skipDuplicates: true });
+  await awardStudentBadges(tx, rows.map((row) => row.studentId), ctx.weekStartDate, now);
   return { rows, weekStartDate: ctx.weekStartDate };
 }
 

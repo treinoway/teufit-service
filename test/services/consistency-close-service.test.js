@@ -38,9 +38,12 @@ const prisma = {
   challenge: { findMany: vi.fn() },
   consistencySeason: { findMany: vi.fn(), findFirst: vi.fn() },
   consistencyWeekClose: { findMany: vi.fn(), findUnique: vi.fn(), create: vi.fn() },
-  consistencyWeeklyResult: { createMany: vi.fn() },
+  consistencyWeeklyResult: { createMany: vi.fn(), findMany: vi.fn() },
+  consistencyRankingConfig: { findUnique: vi.fn() },
+  consistencyBadge: { createMany: vi.fn() },
   trainerStudent: { findMany: vi.fn() },
   $queryRaw: vi.fn(),
+  $executeRaw: vi.fn(),
   $transaction: vi.fn(async (fn) => fn(prisma)),
 };
 const logger = { info: vi.fn(), error: vi.fn() };
@@ -68,6 +71,8 @@ beforeEach(() => {
   prisma.consistencyWeekClose.findUnique.mockResolvedValue(null);
   prisma.trainerStudent.findMany.mockImplementation(async (args) => linksFor(args));
   prisma.$queryRaw.mockResolvedValue([{ locked: true }]);
+  prisma.consistencyWeeklyResult.findMany.mockResolvedValue([]);
+  prisma.consistencyRankingConfig.findUnique.mockResolvedValue(null);
   materializeTargets.mockImplementation(async (_tx, _trainerId, _week, ids) => new Map(ids.map((id) => [id, { workouts: 2, cardio: 2 }])));
   countDone.mockImplementation(async (_tx, _trainerId, ids) => new Map(ids.map((id) => [id, { workouts: id === 'ana' ? 2 : 1, cardio: 2 }])));
   pausesFor.mockImplementation(async (_tx, _trainerId, [week]) => {

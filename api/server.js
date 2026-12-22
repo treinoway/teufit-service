@@ -60,6 +60,7 @@ import { subscriptionPaymentRoutes } from './routes/subscription-payment-route.j
 import { trainerBriefingRoutes } from './routes/trainer-briefing-route.js';
 import { consistencyRankingRoutes } from './routes/consistency-ranking-route.js';
 import { myConsistencyRankingRoutes } from './routes/my-consistency-ranking-route.js';
+import { pushTokenRoutes } from './routes/push-token-route.js';
 import { adminConsistencyRankingRoutes } from './routes/admin-consistency-ranking-route.js';
 import { trainerDashboardRoutes } from './routes/trainer-dashboard-route.js';
 import { trainerFinanceRoutes } from './routes/trainer-finance-route.js';
@@ -81,6 +82,7 @@ import { asaasWebhookRoutes } from './routes/asaas-webhook-route.js';
 import { startBriefingCron } from '../src/jobs/briefing-cron.js';
 import { startSubscriptionCycleCron } from '../src/jobs/subscription-cycle-cron.js';
 import { startConsistencyCloseCron } from '../src/jobs/consistency-close-cron.js';
+import { createFcmClient } from '../src/services/push/fcm-client.js';
 import { startStudentFeedbackCron } from '../src/jobs/student-feedback-cron.js';
 import { startPlatformBillingCron } from '../src/jobs/platform-billing-cron.js';
 import { authenticate } from './hooks/auth-hook.js';
@@ -152,6 +154,12 @@ function decorateLlmProvider(fastify, injectedProvider) {
   fastify.decorate('llmProvider', llmProvider);
 }
 
+// Decorates the FCM push client (injected override, else built from config only with ENABLE_PUSH); null answers Parabenizar with 503.
+function decorateFcm(fastify, injectedFcm) {
+  const fcm = injectedFcm !== undefined ? injectedFcm : (config.push.enabled ? createFcmClient(config.push) : null);
+  fastify.decorate('fcm', fcm);
+}
+
 export async function buildServer(options = {}) {
   // Fail fast: once Asaas is actually configured (ASAAS_API_KEY set) in
   // production/staging, boot without a webhook secret must not succeed — otherwise
@@ -185,6 +193,7 @@ export async function buildServer(options = {}) {
   decorateAdminDb(fastify, options.adminDb);
   decorateAiTracer(fastify, options.aiTracer);
   decorateLlmProvider(fastify, options.llmProvider);
+  decorateFcm(fastify, options.fcm);
 
   // 1. Read language header before auth so all handlers see request.language
   fastify.addHook('onRequest', languageOnRequestHook);
@@ -457,6 +466,7 @@ export async function buildServer(options = {}) {
     await fastify.register(trainerBriefingRoutes);
     await fastify.register(consistencyRankingRoutes);
     await fastify.register(myConsistencyRankingRoutes);
+    await fastify.register(pushTokenRoutes);
     await fastify.register(adminConsistencyRankingRoutes);
     await fastify.register(trainerDashboardRoutes);
     await fastify.register(trainerFinanceRoutes);

@@ -11,6 +11,7 @@ const { Decimal } = Prisma;
 const RELATIONS = {
   challengeParticipant: { student: (world, row) => world.tables.user.find((user) => user.id === row.studentId) ?? null },
   challengeConsistencyStanding: { student: (world, row) => world.tables.user.find((user) => user.id === row.studentId) ?? null },
+  consistencyBadge: { challenge: (world, row) => world.tables.challenge.find((challenge) => challenge.id === row.challengeId) ?? null },
 };
 const RELATION_COUNTS = {
   challenge: { participants: (world, row) => world.tables.challengeParticipant.filter((participant) => participant.challengeId === row.id).length },
@@ -110,6 +111,13 @@ function delegate(world, table) {
       return row ? project(world, table, row, args) : null;
     },
     count: async (args = {}) => found(args).length,
+    upsert: async ({ where, create, update }) => {
+      const [row] = found({ where });
+      if (row) return Object.assign(row, update);
+      const created = { id: `${table}-${rows().length + 1}`, ...create };
+      rows().push(created);
+      return created;
+    },
   };
 }
 
@@ -131,6 +139,10 @@ export function createWorld() {
       consistencyRankingConfig: [],
       consistencyScoringRule: [],
       consistencyWeekPause: [],
+      consistencyBadge: [],
+      consistencyWeekClose: [],
+      consistencyMomentAck: [],
+      consistencySeason: [],
     },
     targets: new Map(),
     done: new Map(),

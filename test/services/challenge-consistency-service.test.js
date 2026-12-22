@@ -406,6 +406,7 @@ describe('computeChallengeStandings', () => {
       weeks100: 2,
       weeksAt100: 2,
       streak: 2,
+      jokerUsed: false,
       currentWeekScore: 100,
       weekStatus: WeekStatus.VALID,
       entering: null,
@@ -680,5 +681,74 @@ describe('getChallengeConsistency', () => {
       httpStatus: 404,
       messageCode: ChallengeMessageCode.CHALLENGE_NOT_FOUND,
     });
+  });
+});
+
+// Stored weekly result of a student with a trainer, with the joker flag
+function trainerResult(trainerId, studentId, week, score, { jokerUsed = false } = {}) {
+  return { trainerId, studentId, weekStart: dateOnly(week), status: WeekStatus.VALID, score: new Decimal(score), streakThreshold: 100, jokerUsed };
+}
+
+// Stored results answered like Prisma: the trainer filter when given, the student filter always
+function arrangeResults(rows) {
+  prisma.consistencyWeeklyResult.findMany.mockImplementation(async ({ where }) => rows.filter(
+    (row) => (!where.trainerId || row.trainerId === where.trainerId) && where.studentId.in.includes(row.studentId),
+  ));
+}
+
+describe('computeChallengeStandings', () => {
+  it('GAM-05 keeps average and position with a joker week', async () => {
+    const participants = [participant('ana', 'Ana', 'A'), participant('bia', 'Bia', 'B')];
+    const standingsWith = async (jokerUsed) => {
+      arrange({ participants });
+      arrangeResults([
+        trainerResult(TRAINER_ID, 'ana', '2026-11-09', 70, { jokerUsed }),
+        trainerResult(TRAINER_ID, 'ana', '2026-11-02', 100),
+        trainerResult(TRAINER_ID, 'bia', '2026-11-09', 90),
+        trainerResult(TRAINER_ID, 'bia', '2026-11-02', 90),
+      ]);
+      const standings = await computeChallengeStandings(prisma, championship(), NOW);
+      return standings.rows.map((row) => [row.studentId, row.position, row.average, row.validWeeks]);
+    };
+
+    const withJoker = await standingsWith(true);
+    const withoutJoker = await standingsWith(false);
+
+    expect(withJoker).toEqual([['bia', 1, 90, 2], ['ana', 2, 85, 2]]);
+    expect(withJoker).toEqual(withoutJoker);
+  });
+
+  it('GAM-07 breaks ties with the student streak across trainers', async () => {
+    arrange({ participants: [participant('zelia', 'Zélia', 'Z'), participant('bia', 'Bia', 'B')] });
+    arrangeResults([
+      trainerResult(TRAINER_ID, 'zelia', '2026-11-09', 100),
+      trainerResult(TRAINER_ID, 'zelia', '2026-11-02', 100),
+      trainerResult('trainer-2', 'zelia', '2026-10-26', 100),
+      trainerResult('trainer-2', 'zelia', '2026-10-19', 100),
+      trainerResult(TRAINER_ID, 'bia', '2026-11-09', 100),
+      trainerResult(TRAINER_ID, 'bia', '2026-11-02', 100),
+    ]);
+
+    const standings = await computeChallengeStandings(prisma, championship(), NOW);
+
+    expect(standings.rows.map((row) => [row.studentId, row.position, row.average, row.weeksAt100, row.streak])).toEqual([
+      ['zelia', 1, 100, 2, 4],
+      ['bia', 2, 100, 2, 2],
+    ]);
+  });
+
+  it('GAM-26 flags the rows that used a joker in the championship', async () => {
+    arrange({ participants: [participant('ana', 'Ana', 'A'), participant('bia', 'Bia', 'B')] });
+    arrangeResults([
+      trainerResult(TRAINER_ID, 'ana', '2026-11-09', 70, { jokerUsed: true }),
+      trainerResult(TRAINER_ID, 'ana', '2026-11-02', 100),
+      trainerResult(TRAINER_ID, 'bia', '2026-11-09', 100),
+      trainerResult(TRAINER_ID, 'bia', '2026-11-02', 100),
+      trainerResult('trainer-2', 'bia', '2026-10-26', 60, { jokerUsed: true }),
+    ]);
+
+    const standings = await computeChallengeStandings(prisma, championship(), NOW);
+
+    expect(standings.rows.map((row) => [row.studentId, row.jokerUsed])).toEqual([['bia', false], ['ana', true]]);
   });
 });

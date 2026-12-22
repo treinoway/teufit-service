@@ -90646,6 +90646,10 @@
                           "streak": {
                             "type": "integer"
                           },
+                          "jokerUsed": {
+                            "type": "boolean",
+                            "description": "The student spent a joker in a week counted in the championship (\"coringa usado no campeonato\"); absent on the final standings of a closed championship"
+                          },
                           "currentWeekScore": {
                             "type": "number",
                             "nullable": true,
@@ -90734,6 +90738,10 @@
                           },
                           "streak": {
                             "type": "integer"
+                          },
+                          "jokerUsed": {
+                            "type": "boolean",
+                            "description": "The student spent a joker in a week counted in the championship (\"coringa usado no campeonato\"); absent on the final standings of a closed championship"
                           },
                           "currentWeekScore": {
                             "type": "number",
@@ -90987,6 +90995,1183 @@
             }
           },
           "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/trainer/challenges/{id}/summary": {
+      "get": {
+        "summary": "Summary of a closed weekly championship for its trainer: averages, 100% students and the other seals (GAM-28 to GAM-30)",
+        "tags": [
+          "challenges"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "challengeId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "startDate": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "endDate": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "weeks": {
+                      "type": "integer",
+                      "description": "N: championship weeks, also the weeks before compared"
+                    },
+                    "closedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "seenAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true,
+                      "description": "First time the trainer saw the summary; null opens the modal"
+                    },
+                    "rankedCount": {
+                      "type": "integer",
+                      "description": "Classified participants"
+                    },
+                    "average": {
+                      "type": "number",
+                      "nullable": true,
+                      "description": "Mean of the classified averages, championship weights"
+                    },
+                    "beforeAverage": {
+                      "type": "number",
+                      "nullable": true,
+                      "description": "Mean of their averages in the N weeks before the start, championship weights; null without a valid week before"
+                    },
+                    "fullCount": {
+                      "type": "integer",
+                      "description": "Students with Campeonato 100%"
+                    },
+                    "biggestEvolution": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "rise": {
+                          "type": "number"
+                        },
+                        "students": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "studentId": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "displayName": {
+                                "type": "string"
+                              },
+                              "initials": {
+                                "type": "string"
+                              },
+                              "before": {
+                                "type": "number"
+                              },
+                              "after": {
+                                "type": "number"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "full": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "badgeId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "studentId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "displayName": {
+                            "type": "string",
+                            "description": "First name and initial of the last name"
+                          },
+                          "initials": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "championship_100",
+                              "podium",
+                              "biggest_evolution",
+                              "streak",
+                              "milestone"
+                            ]
+                          },
+                          "level": {
+                            "type": "integer",
+                            "nullable": true,
+                            "description": "Sequência or Marco level"
+                          },
+                          "detail": {
+                            "type": "object",
+                            "nullable": true,
+                            "description": "Pódio: { position }; Maior evolução: { before, after, rise }",
+                            "properties": {
+                              "position": {
+                                "type": "integer"
+                              },
+                              "before": {
+                                "type": "number"
+                              },
+                              "after": {
+                                "type": "number"
+                              },
+                              "rise": {
+                                "type": "number"
+                              }
+                            }
+                          },
+                          "position": {
+                            "type": "integer",
+                            "nullable": true,
+                            "description": "Final position; null outside the ranking"
+                          },
+                          "tied": {
+                            "type": "boolean",
+                            "description": "The final position is shared (\"2º lugar dividido\")"
+                          },
+                          "streak": {
+                            "type": "integer",
+                            "nullable": true,
+                            "description": "Streak frozen at the close"
+                          },
+                          "congratulatedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "nullable": true
+                          }
+                        }
+                      },
+                      "description": "Campeonato 100% seals, by position"
+                    },
+                    "others": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "badgeId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "studentId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "displayName": {
+                            "type": "string",
+                            "description": "First name and initial of the last name"
+                          },
+                          "initials": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "championship_100",
+                              "podium",
+                              "biggest_evolution",
+                              "streak",
+                              "milestone"
+                            ]
+                          },
+                          "level": {
+                            "type": "integer",
+                            "nullable": true,
+                            "description": "Sequência or Marco level"
+                          },
+                          "detail": {
+                            "type": "object",
+                            "nullable": true,
+                            "description": "Pódio: { position }; Maior evolução: { before, after, rise }",
+                            "properties": {
+                              "position": {
+                                "type": "integer"
+                              },
+                              "before": {
+                                "type": "number"
+                              },
+                              "after": {
+                                "type": "number"
+                              },
+                              "rise": {
+                                "type": "number"
+                              }
+                            }
+                          },
+                          "position": {
+                            "type": "integer",
+                            "nullable": true,
+                            "description": "Final position; null outside the ranking"
+                          },
+                          "tied": {
+                            "type": "boolean",
+                            "description": "The final position is shared (\"2º lugar dividido\")"
+                          },
+                          "streak": {
+                            "type": "integer",
+                            "nullable": true,
+                            "description": "Streak frozen at the close"
+                          },
+                          "congratulatedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "nullable": true
+                          }
+                        }
+                      },
+                      "description": "Pódio, Maior evolução, then Sequência and Marco earned in the championship weeks"
+                    },
+                    "pendingCount": {
+                      "type": "integer",
+                      "description": "Students with a seal not congratulated yet (\"Parabenizar os N\")"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/trainer/challenges/{id}/summary/seen": {
+      "post": {
+        "summary": "Store the first time the trainer saw the championship summary",
+        "tags": [
+          "challenges"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "seenAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/trainer/challenges/{id}/congratulations": {
+      "post": {
+        "summary": "Parabenizar: push the congratulation to the listed students, the given seal lines or all not yet congratulated, and mark their seals (GAM-31, GAM-32)",
+        "tags": [
+          "challenges"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "studentIds": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 500,
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "description": "Students to congratulate; each must hold a seal of the summary"
+                  },
+                  "badgeIds": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 500,
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "description": "Seal lines of the summary (badgeId) to congratulate: one push per student naming the seal of the line (the highest, 100% > Pódio > Maior evolução > Sequência > Marco, when a student has several), marking only these lines (GAM-31)"
+                  },
+                  "all": {
+                    "type": "boolean",
+                    "description": "true: every student with a seal not congratulated yet"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "congratulatedStudentIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "description": "Pushed and marked"
+                    },
+                    "failedStudentIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "description": "No device or FCM failure; left unmarked to try again"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "error",
+                        "messageCode",
+                        "message",
+                        "details"
+                      ],
+                      "properties": {
+                        "error": {
+                          "type": "string",
+                          "enum": [
+                            "VALIDATION_ERROR"
+                          ]
+                        },
+                        "messageCode": {
+                          "type": "string",
+                          "enum": [
+                            "validation.failed"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "field": {
+                                "type": "string"
+                              },
+                              "validations": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "messageCode": {
+                                "type": "string"
+                              },
+                              "message": {
+                                "type": "string"
+                              }
+                            },
+                            "additionalProperties": true
+                          }
+                        }
+                      },
+                      "additionalProperties": true
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "error",
+                        "messageCode",
+                        "message"
+                      ],
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "messageCode": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "additionalProperties": true
+                            },
+                            {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": true
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      "additionalProperties": true
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "503": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -93645,6 +94830,10 @@
                               "score": {
                                 "type": "number",
                                 "nullable": true
+                              },
+                              "jokerUsed": {
+                                "type": "boolean",
+                                "description": "The joker saved this closed week (shield on the strip)"
                               }
                             }
                           }
@@ -93675,6 +94864,109 @@
                                 "type": "number",
                                 "description": "Share of the active weights, one decimal"
                               }
+                            }
+                          }
+                        },
+                        "seals": {
+                          "type": "object",
+                          "nullable": true,
+                          "properties": {
+                            "earned": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "enum": [
+                                      "championship_100",
+                                      "podium",
+                                      "biggest_evolution",
+                                      "streak",
+                                      "milestone"
+                                    ]
+                                  },
+                                  "level": {
+                                    "type": "integer",
+                                    "nullable": true
+                                  },
+                                  "challengeId": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "nullable": true,
+                                    "description": "Championship of a championship seal; null for Sequência and Marco"
+                                  },
+                                  "challengeName": {
+                                    "type": "string",
+                                    "nullable": true
+                                  },
+                                  "earnedAt": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  }
+                                }
+                              }
+                            },
+                            "inProgress": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "enum": [
+                                      "championship_100",
+                                      "podium",
+                                      "biggest_evolution",
+                                      "streak",
+                                      "milestone"
+                                    ]
+                                  },
+                                  "level": {
+                                    "type": "integer"
+                                  },
+                                  "current": {
+                                    "type": "integer"
+                                  },
+                                  "target": {
+                                    "type": "integer"
+                                  }
+                                }
+                              },
+                              "description": "Next Sequência and Marco levels"
+                            },
+                            "locked": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "enum": [
+                                      "championship_100",
+                                      "podium",
+                                      "biggest_evolution",
+                                      "streak",
+                                      "milestone"
+                                    ]
+                                  }
+                                }
+                              },
+                              "description": "Championship seal types never earned"
+                            }
+                          }
+                        },
+                        "jokerNote": {
+                          "type": "object",
+                          "nullable": true,
+                          "description": "Latest strip week the joker saved (\"Teu coringa segurou a sequência\"); null without one",
+                          "properties": {
+                            "week": {
+                              "type": "integer"
+                            },
+                            "weekStart": {
+                              "type": "string",
+                              "format": "date"
                             }
                           }
                         }
@@ -127717,6 +129009,10 @@
                           "streak": {
                             "type": "integer"
                           },
+                          "jokerUsed": {
+                            "type": "boolean",
+                            "description": "The student spent a joker in a week of the season (\"coringa usado na temporada\")"
+                          },
                           "partialScore": {
                             "type": "number",
                             "nullable": true,
@@ -127963,6 +129259,10 @@
                           },
                           "streak": {
                             "type": "integer"
+                          },
+                          "jokerUsed": {
+                            "type": "boolean",
+                            "description": "The student spent a joker in a week of the season (\"coringa usado na temporada\")"
                           },
                           "partialScore": {
                             "type": "number",
@@ -130351,6 +131651,26 @@
                       "minimum": 10,
                       "maximum": 120,
                       "description": "Minutes before the weekly close in which the batch is counted"
+                    },
+                    "streakThreshold": {
+                      "type": "integer",
+                      "enum": [
+                        100,
+                        85
+                      ],
+                      "description": "\"Sequência conta semanas a partir de\": weeks at or above it count in the streak; applies from the next close (default 100)"
+                    },
+                    "jokerEnabled": {
+                      "type": "boolean",
+                      "description": "Coringa automático (default true)"
+                    },
+                    "badgesEnabled": {
+                      "type": "boolean",
+                      "description": "Selos e card para stories shown to the students (default true)"
+                    },
+                    "remindersEnabled": {
+                      "type": "boolean",
+                      "description": "Lembretes para o aluno: Sunday reminder and Monday result (default true)"
                     }
                   }
                 }
@@ -130640,6 +131960,26 @@
                     "minimum": 10,
                     "maximum": 120,
                     "description": "Minutes before the weekly close in which the batch is counted"
+                  },
+                  "streakThreshold": {
+                    "type": "integer",
+                    "enum": [
+                      100,
+                      85
+                    ],
+                    "description": "\"Sequência conta semanas a partir de\": weeks at or above it count in the streak; applies from the next close (default 100)"
+                  },
+                  "jokerEnabled": {
+                    "type": "boolean",
+                    "description": "Coringa automático (default true)"
+                  },
+                  "badgesEnabled": {
+                    "type": "boolean",
+                    "description": "Selos e card para stories shown to the students (default true)"
+                  },
+                  "remindersEnabled": {
+                    "type": "boolean",
+                    "description": "Lembretes para o aluno: Sunday reminder and Monday result (default true)"
                   }
                 },
                 "additionalProperties": false
@@ -130760,6 +132100,26 @@
                       "minimum": 10,
                       "maximum": 120,
                       "description": "Minutes before the weekly close in which the batch is counted"
+                    },
+                    "streakThreshold": {
+                      "type": "integer",
+                      "enum": [
+                        100,
+                        85
+                      ],
+                      "description": "\"Sequência conta semanas a partir de\": weeks at or above it count in the streak; applies from the next close (default 100)"
+                    },
+                    "jokerEnabled": {
+                      "type": "boolean",
+                      "description": "Coringa automático (default true)"
+                    },
+                    "badgesEnabled": {
+                      "type": "boolean",
+                      "description": "Selos e card para stories shown to the students (default true)"
+                    },
+                    "remindersEnabled": {
+                      "type": "boolean",
+                      "description": "Lembretes para o aluno: Sunday reminder and Monday result (default true)"
                     },
                     "effectiveFrom": {
                       "type": "string",
@@ -132273,6 +133633,138 @@
                           "nullable": true
                         }
                       }
+                    },
+                    "streak": {
+                      "type": "object",
+                      "description": "Streak card of the home, from the weeks with every trainer; absent without a trainer",
+                      "properties": {
+                        "weeks": {
+                          "type": "integer"
+                        },
+                        "jokerHeld": {
+                          "type": "integer",
+                          "description": "0 or 1"
+                        },
+                        "jokerUsedLastWeek": {
+                          "type": "boolean"
+                        },
+                        "nextBadge": {
+                          "type": "object",
+                          "nullable": true,
+                          "description": "Next Sequência or Marco level; null when every level is reached or the trainer turned seals off",
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "enum": [
+                                "championship_100",
+                                "podium",
+                                "biggest_evolution",
+                                "streak",
+                                "milestone"
+                              ]
+                            },
+                            "level": {
+                              "type": "integer"
+                            },
+                            "current": {
+                              "type": "integer"
+                            },
+                            "target": {
+                              "type": "integer"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "seals": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "earned": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "championship_100",
+                                  "podium",
+                                  "biggest_evolution",
+                                  "streak",
+                                  "milestone"
+                                ]
+                              },
+                              "level": {
+                                "type": "integer",
+                                "nullable": true
+                              },
+                              "challengeId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "nullable": true,
+                                "description": "Championship of a championship seal; null for Sequência and Marco"
+                              },
+                              "challengeName": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "earnedAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            }
+                          }
+                        },
+                        "inProgress": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "championship_100",
+                                  "podium",
+                                  "biggest_evolution",
+                                  "streak",
+                                  "milestone"
+                                ]
+                              },
+                              "level": {
+                                "type": "integer"
+                              },
+                              "current": {
+                                "type": "integer"
+                              },
+                              "target": {
+                                "type": "integer"
+                              }
+                            }
+                          },
+                          "description": "Next Sequência and Marco levels"
+                        },
+                        "locked": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "championship_100",
+                                  "podium",
+                                  "biggest_evolution",
+                                  "streak",
+                                  "milestone"
+                                ]
+                              }
+                            }
+                          },
+                          "description": "Championship seal types never earned"
+                        }
+                      },
+                      "description": "\"Meus selos\" of the student, with or without an open championship (GAM-25); null when the trainer turned seals off; absent without a trainer"
                     }
                   }
                 }
@@ -132621,6 +134113,1075 @@
         }
       }
     },
+    "/my/consistency-ranking/moments": {
+      "get": {
+        "summary": "Moments the student has not seen: closed championships (name order), then the last closed week, with the visibility applied",
+        "tags": [
+          "consistency-ranking"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "moments": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "week_closed",
+                              "championship_closed"
+                            ]
+                          },
+                          "key": {
+                            "type": "string",
+                            "description": "Send it to the ack route after showing the moment"
+                          },
+                          "weekStart": {
+                            "type": "string",
+                            "format": "date",
+                            "description": "week_closed: Monday of the closed week"
+                          },
+                          "weekNumber": {
+                            "type": "integer",
+                            "nullable": true,
+                            "description": "week_closed: \"Semana N\" of the highlighted championship or the season"
+                          },
+                          "closedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "week_closed: when the week closed"
+                          },
+                          "status": {
+                            "type": "string",
+                            "x-i18n": "consistencyWeekStatus",
+                            "enum": [
+                              "valid",
+                              "neutral",
+                              "paused"
+                            ]
+                          },
+                          "statusLabel": {
+                            "type": "string"
+                          },
+                          "score": {
+                            "type": "number",
+                            "nullable": true,
+                            "description": "week_closed: percent, with the highlighted championship weights when it holds the week"
+                          },
+                          "pillars": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "pillar": {
+                                  "type": "string",
+                                  "x-i18n": "consistencyPillar",
+                                  "enum": [
+                                    "workouts",
+                                    "diet",
+                                    "cardio",
+                                    "feedback",
+                                    "hydration"
+                                  ]
+                                },
+                                "pillarLabel": {
+                                  "type": "string"
+                                },
+                                "done": {
+                                  "type": "integer"
+                                },
+                                "expected": {
+                                  "type": "integer"
+                                },
+                                "missing": {
+                                  "type": "integer"
+                                },
+                                "complete": {
+                                  "type": "boolean"
+                                }
+                              }
+                            }
+                          },
+                          "jokerUsed": {
+                            "type": "boolean",
+                            "description": "week_closed: the joker held the streak this week"
+                          },
+                          "nextTarget": {
+                            "type": "object",
+                            "nullable": true,
+                            "description": "week_closed: expected sessions of the running week",
+                            "properties": {
+                              "workouts": {
+                                "type": "integer"
+                              },
+                              "cardio": {
+                                "type": "integer"
+                              }
+                            }
+                          },
+                          "highlight": {
+                            "type": "object",
+                            "nullable": true,
+                            "description": "week_closed: highlighted championship holding the week; before and after only when its visibility shows the average",
+                            "properties": {
+                              "challengeId": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "visibility": {
+                                "type": "string",
+                                "enum": [
+                                  "off",
+                                  "position",
+                                  "full"
+                                ]
+                              },
+                              "before": {
+                                "type": "number",
+                                "nullable": true
+                              },
+                              "after": {
+                                "type": "number",
+                                "nullable": true
+                              }
+                            }
+                          },
+                          "challengeId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "championship_closed"
+                          },
+                          "name": {
+                            "type": "string",
+                            "description": "championship_closed"
+                          },
+                          "period": {
+                            "type": "object",
+                            "properties": {
+                              "startDate": {
+                                "type": "string",
+                                "format": "date"
+                              },
+                              "endDate": {
+                                "type": "string",
+                                "format": "date"
+                              }
+                            }
+                          },
+                          "visibility": {
+                            "type": "string",
+                            "enum": [
+                              "off",
+                              "position",
+                              "full"
+                            ],
+                            "description": "championship_closed: effective visibility, \"off\" for a minor"
+                          },
+                          "position": {
+                            "type": "integer",
+                            "nullable": true
+                          },
+                          "faixa": {
+                            "type": "string",
+                            "enum": [
+                              "full",
+                              "constant",
+                              "steady",
+                              "restarting",
+                              "entering"
+                            ],
+                            "nullable": true
+                          },
+                          "average": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "weeks100": {
+                            "type": "integer"
+                          },
+                          "weeksTotal": {
+                            "type": "integer"
+                          },
+                          "streak": {
+                            "type": "integer"
+                          },
+                          "jokersUsed": {
+                            "type": "integer"
+                          },
+                          "newSeal": {
+                            "type": "object",
+                            "nullable": true,
+                            "properties": {
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "championship_100",
+                                  "podium",
+                                  "biggest_evolution",
+                                  "streak",
+                                  "milestone"
+                                ]
+                              },
+                              "level": {
+                                "type": "integer",
+                                "nullable": true
+                              }
+                            }
+                          },
+                          "nextBadge": {
+                            "type": "object",
+                            "nullable": true,
+                            "description": "Next Sequência or Marco level; null when every level is reached or the trainer turned seals off",
+                            "properties": {
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "championship_100",
+                                  "podium",
+                                  "biggest_evolution",
+                                  "streak",
+                                  "milestone"
+                                ]
+                              },
+                              "level": {
+                                "type": "integer"
+                              },
+                              "current": {
+                                "type": "integer"
+                              },
+                              "target": {
+                                "type": "integer"
+                              }
+                            }
+                          },
+                          "podium": {
+                            "type": "array",
+                            "nullable": true,
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "displayName": {
+                                  "type": "string"
+                                },
+                                "position": {
+                                  "type": "integer",
+                                  "nullable": true
+                                },
+                                "average": {
+                                  "type": "number",
+                                  "nullable": true
+                                },
+                                "isMe": {
+                                  "type": "boolean"
+                                }
+                              }
+                            },
+                            "description": "Only with the \"full\" visibility"
+                          },
+                          "club100": {
+                            "type": "integer",
+                            "nullable": true,
+                            "description": "Participants who closed at 100%; only with the \"full\" visibility"
+                          },
+                          "biggestEvolution": {
+                            "type": "object",
+                            "nullable": true,
+                            "properties": {
+                              "displayName": {
+                                "type": "string"
+                              },
+                              "before": {
+                                "type": "number",
+                                "nullable": true
+                              },
+                              "after": {
+                                "type": "number",
+                                "nullable": true
+                              }
+                            }
+                          },
+                          "shareEnabled": {
+                            "type": "boolean",
+                            "description": "Show \"Compartilhar nos stories\""
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/my/consistency-ranking/moments/ack": {
+      "post": {
+        "summary": "Mark a moment as seen; repeating it changes nothing",
+        "tags": [
+          "consistency-ranking"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "key"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "error",
+                        "messageCode",
+                        "message",
+                        "details"
+                      ],
+                      "properties": {
+                        "error": {
+                          "type": "string",
+                          "enum": [
+                            "VALIDATION_ERROR"
+                          ]
+                        },
+                        "messageCode": {
+                          "type": "string",
+                          "enum": [
+                            "validation.failed"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "field": {
+                                "type": "string"
+                              },
+                              "validations": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "messageCode": {
+                                "type": "string"
+                              },
+                              "message": {
+                                "type": "string"
+                              }
+                            },
+                            "additionalProperties": true
+                          }
+                        }
+                      },
+                      "additionalProperties": true
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "error",
+                        "messageCode",
+                        "message"
+                      ],
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "messageCode": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "additionalProperties": true
+                            },
+                            {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": true
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      "additionalProperties": true
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/push-tokens": {
+      "post": {
+        "summary": "Register the FCM token of the device for the logged user; a token already registered moves to this user",
+        "tags": [
+          "user"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token",
+                  "platform"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096,
+                    "description": "FCM registration token of the device"
+                  },
+                  "platform": {
+                    "type": "string",
+                    "enum": [
+                      "ios",
+                      "android"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "error",
+                        "messageCode",
+                        "message",
+                        "details"
+                      ],
+                      "properties": {
+                        "error": {
+                          "type": "string",
+                          "enum": [
+                            "VALIDATION_ERROR"
+                          ]
+                        },
+                        "messageCode": {
+                          "type": "string",
+                          "enum": [
+                            "validation.failed"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "field": {
+                                "type": "string"
+                              },
+                              "validations": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "messageCode": {
+                                "type": "string"
+                              },
+                              "message": {
+                                "type": "string"
+                              }
+                            },
+                            "additionalProperties": true
+                          }
+                        }
+                      },
+                      "additionalProperties": true
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "error",
+                        "messageCode",
+                        "message"
+                      ],
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "messageCode": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "additionalProperties": true
+                            },
+                            {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": true
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      "additionalProperties": true
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove the FCM token of the device on logout; a token of another user is left alone",
+        "tags": [
+          "user"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096,
+                    "description": "FCM registration token of the device"
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "error",
+                        "messageCode",
+                        "message",
+                        "details"
+                      ],
+                      "properties": {
+                        "error": {
+                          "type": "string",
+                          "enum": [
+                            "VALIDATION_ERROR"
+                          ]
+                        },
+                        "messageCode": {
+                          "type": "string",
+                          "enum": [
+                            "validation.failed"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "field": {
+                                "type": "string"
+                              },
+                              "validations": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "messageCode": {
+                                "type": "string"
+                              },
+                              "message": {
+                                "type": "string"
+                              }
+                            },
+                            "additionalProperties": true
+                          }
+                        }
+                      },
+                      "additionalProperties": true
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "error",
+                        "messageCode",
+                        "message"
+                      ],
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "messageCode": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "additionalProperties": true
+                            },
+                            {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": true
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      "additionalProperties": true
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/consistency-ranking/trainers/{trainerId}/standings": {
       "get": {
         "summary": "Get the consistency ranking standings of a trainer (admin)",
@@ -132726,6 +135287,10 @@
                           },
                           "streak": {
                             "type": "integer"
+                          },
+                          "jokerUsed": {
+                            "type": "boolean",
+                            "description": "The student spent a joker in a week of the season (\"coringa usado na temporada\")"
                           },
                           "partialScore": {
                             "type": "number",
