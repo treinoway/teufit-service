@@ -78,6 +78,10 @@ model User {
   consistencyContactLogs        ConsistencyContactLog[]
   studentFeedbackRequests       StudentFeedbackRequest[]
   consistencyPrivacyPref        ConsistencyPrivacyPref?
+  consistencyBadges             ConsistencyBadge[]
+  pushTokens                    PushToken[]
+  notificationLogs              NotificationLog[]
+  consistencyMomentAcks         ConsistencyMomentAck[]
 
   // Added for the manager backoffice user list (ORDER BY created_at DESC).
   @@index([createdAt])
@@ -989,6 +993,8 @@ model Challenge {
   // Scoring rule copied into a weekly championship (null and empty for the dates format)
   weights          Json?
   activePillars    String[]  @default([]) @map("active_pillars")
+  // First time the owner opened the closed weekly championship summary (F4, GAM-28)
+  summarySeenAt    DateTime? @map("summary_seen_at") @db.Timestamptz(6)
 
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime? @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -997,6 +1003,7 @@ model Challenge {
   participants      ChallengeParticipant[]
   pointTransactions PointTransaction[]
   standings         ChallengeConsistencyStanding[]
+  badges            ConsistencyBadge[]
 
   @@index([trainerId, startDate])
   @@index([trainerId, endDate])
@@ -1957,6 +1964,11 @@ model ConsistencyRankingConfig {
   minWorkoutMinutes Int       @default(10) @map("min_workout_minutes")
   batchCount        Int       @default(5) @map("batch_count")
   batchMinutes      Int       @default(30) @map("batch_minutes")
+  // Student features (F4): streak threshold (100 or 85), automatic joker, seals and story card, reminders
+  streakThreshold   Int       @default(100) @map("streak_threshold")
+  jokerEnabled      Boolean   @default(true) @map("joker_enabled")
+  badgesEnabled     Boolean   @default(true) @map("badges_enabled")
+  remindersEnabled  Boolean   @default(true) @map("reminders_enabled")
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime? @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -2022,17 +2034,20 @@ model ConsistencyWeeklyTarget {
 }
 
 model ConsistencyWeeklyResult {
-  id        String   @id @default(uuid()) @db.Uuid
-  trainerId String   @map("trainer_id") @db.Uuid
-  studentId String   @map("student_id") @db.Uuid
+  id              String   @id @default(uuid()) @db.Uuid
+  trainerId       String   @map("trainer_id") @db.Uuid
+  studentId       String   @map("student_id") @db.Uuid
   // Null when the week closed without an active team season, for a weekly championship (CAMP-72)
-  seasonId  String?  @map("season_id") @db.Uuid
-  weekStart DateTime @map("week_start") @db.Date
-  status    String   @db.Text
-  score     Decimal? @db.Decimal(7, 4)
-  pillars   Json
-  weights   Json
-  closedAt  DateTime @map("closed_at") @db.Timestamptz(6)
+  seasonId        String?  @map("season_id") @db.Uuid
+  weekStart       DateTime @map("week_start") @db.Date
+  status          String   @db.Text
+  score           Decimal? @db.Decimal(7, 4)
+  pillars         Json
+  weights         Json
+  closedAt        DateTime @map("closed_at") @db.Timestamptz(6)
+  // Trainer streak threshold at close time and whether the student's joker saved this week (F4, AD-074)
+  streakThreshold Int      @default(100) @map("streak_threshold")
+  jokerUsed       Boolean  @default(false) @map("joker_used")
 
   trainer Trainer            @relation(fields: [trainerId], references: [id], onDelete: Cascade)
   student User               @relation(fields: [studentId], references: [id], onDelete: Cascade)
@@ -2041,6 +2056,7 @@ model ConsistencyWeeklyResult {
   @@unique([trainerId, studentId, weekStart])
   @@index([trainerId, seasonId])
   @@index([trainerId, studentId, weekStart(sort: Desc)])
+  @@index([studentId, weekStart(sort: Desc)])
   @@map("consistency_weekly_results")
 }
 
@@ -2123,6 +2139,83 @@ model ConsistencyContactLog {
 
   @@index([trainerId, studentId, createdAt(sort: Desc)])
   @@map("consistency_contact_logs")
+}
+
+// A seal earned by a student (F4): championship seals carry challengeId, streak and milestone seals do not (GAM-13)
+model ConsistencyBadge {
+  id              String    @id @default(uuid()) @db.Uuid
+  studentId       String    @map("student_id") @db.Uuid
+  challengeId     String?   @map("challenge_id") @db.Uuid
+  // championship_100 | podium | biggest_evolution | streak | milestone
+  type            String    @db.Text
+  level           Int?
+  // Week whose close granted a streak or milestone seal (AD-070)
+  weekStart       DateTime? @map("week_start") @db.Date
+  detail          Json?
+  // type:level:challengeId, "-" for the missing parts; one seal per student and key
+  uniqueKey       String    @map("unique_key") @db.Text
+  earnedAt        DateTime  @map("earned_at") @db.Timestamptz(6)
+  congratulatedAt DateTime? @map("congratulated_at") @db.Timestamptz(6)
+
+  student   User       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  challenge Challenge? @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, uniqueKey])
+  @@index([challengeId])
+  @@index([studentId, weekStart])
+  @@map("consistency_badges")
+}
+
+// One FCM registration token per device (F4, GAM-34)
+model PushToken {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  token      String   @unique @db.Text
+  // ios | android
+  platform   String   @db.Text
+  lastSeenAt DateTime @map("last_seen_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_tokens")
+}
+
+// One row per notification attempt, written before sending so a job run twice sends once (F4, GAM-42)
+model NotificationLog {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  // week_reminder | week_result | championship_result | congrats
+  kind      String    @db.Text
+  dedupKey  String    @map("dedup_key") @db.Text
+  // Counts toward the weekly limit of system notifications
+  system    Boolean
+  weekStart DateTime  @map("week_start") @db.Date
+  // pending | sent | failed | skipped
+  status    String    @db.Text
+  reason    String?   @db.Text
+  attempts  Int       @default(0)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  sentAt    DateTime? @map("sent_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, dedupKey])
+  @@index([userId, weekStart])
+  @@map("notification_logs")
+}
+
+// A student moment (week closed, championship closed) already shown in the app (F4, GAM-15)
+model ConsistencyMomentAck {
+  id        String   @id @default(uuid()) @db.Uuid
+  studentId String   @map("student_id") @db.Uuid
+  momentKey String   @map("moment_key") @db.Text
+  seenAt    DateTime @map("seen_at") @db.Timestamptz(6)
+
+  student User @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, momentKey])
+  @@map("consistency_moment_acks")
 }
 
 // Student feedback to the trainer: questionnaire template (general when trainerId is null)
