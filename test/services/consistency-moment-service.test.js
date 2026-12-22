@@ -361,6 +361,16 @@ describe('getPendingMoments', () => {
     expect(anonymous.biggestEvolution.displayName).toBe(ANONYMOUS_DISPLAY_NAME);
   });
 
+  it('GAM-55 shows peers who chose to appear anonymous as Aluno do time', async () => {
+    closedSprint({}, { anaAppearAs: AppearAs.ANONYMOUS });
+    world.tables.consistencyPrivacyPref.find((pref) => pref.studentId === 'bruno').appearAs = AppearAs.ANONYMOUS;
+
+    const moment = championshipMomentOf(await camilaMoments());
+
+    expect(moment.podium.map((row) => row.displayName)).toEqual([ANONYMOUS_DISPLAY_NAME, 'Camila R.', ANONYMOUS_DISPLAY_NAME]);
+    expect(moment.biggestEvolution.displayName).toBe(ANONYMOUS_DISPLAY_NAME);
+  });
+
   it('GAM-56 disables sharing when the average is hidden', async () => {
     const sprint = closedSprint();
 
