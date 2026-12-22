@@ -27473,6 +27473,73 @@
             "description": "Stores how the student appears to the other participants of every championship: `name` (first name and initial of the last name) or `anonymous` (\"Aluno do time\", no photo), with the date and the current term version. Storing it again only moves the date; the score never changes. Returns { appearAs, termVersion, acceptedAt }. 400 consistencyRanking.privacy.invalid for another choice or an outdated term version."
           },
           "response": []
+        },
+        {
+          "name": "Get My Consistency Moments",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/my/consistency-ranking/moments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "my",
+                "consistency-ranking",
+                "moments"
+              ]
+            },
+            "description": "Moments the student has not seen yet, shown once each on opening the app (GAM-15, GAM-18): every weekly championship closed in the last 14 days that the student took part in (`kind: championship_closed`, name order, never cancelled ones), then the last closed week of the home trainer (`kind: week_closed`) unless a championship closed with it. Visibility, consent, anonymous ranking and the minors rule are applied (AD-068): with `visibility` off (or a minor) position, faixa, average, podium, club100, biggestEvolution and the Pódio seal are null; with `position` only, position and faixa without average or podium. Colleagues come only as displayName. Returns { moments: [...] }; send each `key` to the ack route after showing it."
+          },
+          "response": []
+        },
+        {
+          "name": "Ack My Consistency Moment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"key\": \"week_closed:<trainerId>:2026-12-14\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/my/consistency-ranking/moments/ack",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "my",
+                "consistency-ranking",
+                "moments",
+                "ack"
+              ]
+            },
+            "description": "Marks one moment as seen; repeating it changes nothing. Body { key } as returned by Get My Consistency Moments. 204 on success; 400 consistencyRanking.moment.invalid for a key of no known kind."
+          },
+          "response": []
         }
       ]
     },
