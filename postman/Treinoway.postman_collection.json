@@ -14062,6 +14062,120 @@
             "description": "Dry-run participant filter — preview which students would be selected"
           },
           "response": []
+        },
+        {
+          "name": "Get Championship Summary",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/trainer/challenges/:id/summary",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trainer",
+                "challenges",
+                ":id",
+                "summary"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "description": "Summary of a closed weekly championship for its trainer (\"Campeonato <nome> encerrado\", GAM-28 to GAM-30). Returns challengeId, name, startDate, endDate, weeks (N), closedAt, seenAt (null opens the modal on the first visit), rankedCount, average (mean of the classified averages) and beforeAverage (their mean in the N weeks before the start), both with the championship weights (AD-067), fullCount, biggestEvolution { rise, students[{ studentId, displayName, initials, before, after }] }, `full` (Campeonato 100% seals) and `others` (Pódio, Maior evolução, then Sequência and Marco earned in the championship weeks, AD-070), each line { badgeId, studentId, displayName, initials, type, level, detail, position, tied, streak, congratulatedAt }, and pendingCount for \"Parabenizar os N\". 409 consistencyRanking.summary.notAvailable unless the championship is weekly, closed and not cancelled; 403 challenge.forbidden.notOwner for another trainer's."
+          },
+          "response": []
+        },
+        {
+          "name": "Mark Championship Summary Seen",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/trainer/challenges/:id/summary/seen",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trainer",
+                "challenges",
+                ":id",
+                "summary",
+                "seen"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "description": "Stores the first time the trainer saw the summary; later calls keep it. Returns { seenAt }. Same 403/404/409 as Get Championship Summary."
+          },
+          "response": []
+        },
+        {
+          "name": "Congratulate Championship Students",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"studentIds\": [\n    \"b1c2d3e4-0000-0000-0000-000000000011\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/trainer/challenges/:id/congratulations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trainer",
+                "challenges",
+                ":id",
+                "congratulations"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "description": "Parabenizar (GAM-31, GAM-32, AD-022): body { studentIds: [...] } for one or more students, or { all: true } for every student with a seal not congratulated yet. Each student gets one push \"<Treinador> te parabenizou: <selo> no <campeonato>.\" (not counted in the weekly limit of 2 system notifications) and all their seals of the summary get congratulatedAt. A student without a device or with FCM failing stays unmarked. Returns { congratulatedStudentIds, failedStudentIds }. 400 consistencyRanking.congratulation.invalid for a student without a seal in the championship or an empty body; 503 consistencyRanking.push.unavailable when push is off."
+          },
+          "response": []
         }
       ]
     },
