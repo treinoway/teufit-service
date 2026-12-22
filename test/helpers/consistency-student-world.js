@@ -11,6 +11,7 @@ const { Decimal } = Prisma;
 const RELATIONS = {
   challengeParticipant: { student: (world, row) => world.tables.user.find((user) => user.id === row.studentId) ?? null },
   challengeConsistencyStanding: { student: (world, row) => world.tables.user.find((user) => user.id === row.studentId) ?? null },
+  consistencyBadge: { challenge: (world, row) => world.tables.challenge.find((challenge) => challenge.id === row.challengeId) ?? null },
 };
 const RELATION_COUNTS = {
   challenge: { participants: (world, row) => world.tables.challengeParticipant.filter((participant) => participant.challengeId === row.id).length },
@@ -131,6 +132,7 @@ export function createWorld() {
       consistencyRankingConfig: [],
       consistencyScoringRule: [],
       consistencyWeekPause: [],
+      consistencyBadge: [],
     },
     targets: new Map(),
     done: new Map(),
