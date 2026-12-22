@@ -253,6 +253,22 @@ function gamifiedTeam() {
   storedWeeks('trainer-2', 'ana', [['2026-10-26', 4], ['2026-11-02', 4], ['2026-11-09', 4], ['2026-11-16', 4]]);
 }
 
+// Seal of a student as the closes store it
+function addSeal(studentId, type, { level = null, challengeId = null, earnedAt }) {
+  world.tables.consistencyBadge.push({
+    id: `b-${studentId}-${type}-${level ?? '-'}-${challengeId ?? '-'}`,
+    studentId,
+    challengeId,
+    type,
+    level,
+    weekStart: null,
+    detail: null,
+    uniqueKey: `${type}:${level ?? '-'}:${challengeId ?? '-'}`,
+    earnedAt: new Date(earnedAt),
+    congratulatedAt: null,
+  });
+}
+
 describe('getStudentOverview', () => {
   it('GAM-24 returns the streak, the held joker and the next seal', async () => {
     gamifiedTeam();
@@ -272,6 +288,33 @@ describe('getStudentOverview', () => {
       jokerUsedLastWeek: false,
       nextBadge: { type: BadgeType.STREAK, level: 12, current: 4, target: 12 },
     });
+  });
+
+  it('GAM-25 returns every seal of the student without an open championship', async () => {
+    gamifiedTeam();
+    world.tables.challenge.push(championship('turma', 'Turma da manhã', '2026-09-07', 4, { closedAt: new Date('2026-10-05T00:30:00.000Z') }));
+    world.tables.challenge.push(championship('outono', 'Outono', '2026-08-03', 4, { visibility: ChallengeVisibility.OFF, closedAt: new Date('2026-08-31T00:30:00.000Z') }));
+    addSeal('camila', BadgeType.STREAK, { level: 4, earnedAt: '2026-10-20T00:00:00.000Z' });
+    addSeal('camila', BadgeType.PODIUM, { challengeId: 'turma', earnedAt: '2026-10-05T00:30:00.000Z' });
+    addSeal('camila', BadgeType.PODIUM, { challengeId: 'outono', earnedAt: '2026-08-31T00:30:00.000Z' });
+
+    const camila = await getStudentOverview(world.prisma, 'camila', NOW);
+    world.tables.consistencyRankingConfig.push({ id: 'cfg-1', trainerId: TRAINER, badgesEnabled: false });
+    const sealsOff = await getStudentOverview(world.prisma, 'camila', NOW);
+
+    expect(camila.highlight).toBeNull();
+    expect(camila.seals).toEqual({
+      earned: [
+        { type: BadgeType.STREAK, level: 4, challengeId: null, challengeName: null, earnedAt: new Date('2026-10-20T00:00:00.000Z') },
+        { type: BadgeType.PODIUM, level: null, challengeId: 'turma', challengeName: 'Turma da manhã', earnedAt: new Date('2026-10-05T00:30:00.000Z') },
+      ],
+      inProgress: [
+        { type: BadgeType.STREAK, level: 12, current: 4, target: 12 },
+        { type: BadgeType.MILESTONE, level: 10, current: 4, target: 10 },
+      ],
+      locked: [{ type: BadgeType.CHAMPIONSHIP_100 }, { type: BadgeType.BIGGEST_EVOLUTION }],
+    });
+    expect(sealsOff.seals).toBeNull();
   });
 
   it('GAM-14 hides the next seal when seals are off', async () => {

@@ -283,6 +283,10 @@ export const getMyConsistencyOverviewSchema = {
             nextBadge: nextBadgeSchema,
           },
         },
+        seals: {
+          ...sealsBlockSchema,
+          description: '"Meus selos" of the student, with or without an open championship (GAM-25); null when the trainer turned seals off; absent without a trainer',
+        },
       },
     },
     401: errorResponseSchema,

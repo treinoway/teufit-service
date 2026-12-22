@@ -359,6 +359,30 @@ e2eDescribe('consistency gamification', () => {
     ]);
   });
 
+  it('GAM-25 serves the seals on the overview of a student without an open championship', async () => {
+    const trainer = await createTrainerWithToken(app);
+    const carla = await createUser('gam-no-championship', { firstName: 'Carla', lastName: 'Dias' });
+    await prisma.trainerStudent.create({ data: { trainerId: trainer.trainerId, studentId: carla.id, createdAt: mondayAt(-10) } });
+    for (let offset = -4; offset <= -1; offset += 1) await storeLiveWeek(trainer.trainerId, carla.id, offset, { score: 100 });
+    await prisma.consistencyBadge.create({
+      data: { studentId: carla.id, type: BadgeType.STREAK, level: 4, weekStart: mondayAt(-1), uniqueKey: 'streak:4:-', earnedAt: mondayAt(0) },
+    });
+    const headers = { authorization: `Bearer ${app.jwt.sign({ sub: carla.id, email: carla.email, roles: carla.roles, status: carla.status })}` };
+
+    const overview = await app.inject({ method: 'GET', url: '/my/consistency-ranking', headers });
+
+    expect(overview.statusCode).toBe(200);
+    expect(overview.json().highlight).toBeNull();
+    expect(overview.json().seals).toEqual({
+      earned: [{ type: BadgeType.STREAK, level: 4, challengeId: null, challengeName: null, earnedAt: mondayAt(0).toISOString() }],
+      inProgress: [
+        { type: BadgeType.STREAK, level: 12, current: 4, target: 12 },
+        { type: BadgeType.MILESTONE, level: 10, current: 4, target: 10 },
+      ],
+      locked: [{ type: BadgeType.CHAMPIONSHIP_100 }, { type: BadgeType.PODIUM }, { type: BadgeType.BIGGEST_EVOLUTION }],
+    });
+  });
+
   it('GAM-01 applies the 85% threshold from the next close', async () => {
     const trainer = await createTrainerWithSeason();
     await createRule(trainer.id, NINETY_RULE);

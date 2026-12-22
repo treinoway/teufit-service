@@ -7,7 +7,7 @@ import {
   ChallengeStatus,
   ChallengeVisibility,
 } from '../constants/challenge.js';
-import { BadgeType, STUDENT_BOARD_PAGE_SIZE, WeekStatus, WeekStripStatus, pillarValues } from '../constants/consistency-ranking.js';
+import { STUDENT_BOARD_PAGE_SIZE, WeekStatus, WeekStripStatus, pillarValues } from '../constants/consistency-ranking.js';
 import {
   displayNameFor,
   effectiveVisibility,
@@ -23,7 +23,7 @@ import { rescoreClosedWeek } from '../helpers/championship-score.js';
 import { weekBounds, weekStartFor } from '../helpers/consistency-week.js';
 import { civilDateInTimeZone, formatDateOnly } from '../helpers/date-helpers.js';
 import { computeChallengeStandings, frozenStandings } from './challenge-consistency-service.js';
-import { sealsOf } from './consistency-badge-service.js';
+import { visibleSealsOf } from './consistency-badge-service.js';
 import { getConfig, ruleForWeek } from './consistency-config-service.js';
 import { getPrivacy, privacyByStudent } from './consistency-privacy-service.js';
 import { historyOf } from './consistency-student-history-service.js';
@@ -149,21 +149,6 @@ function jokerNoteOf(weekStrip) {
   return saved ? { week: saved.week, weekStart: saved.weekStart } : null;
 }
 
-// Championships whose Pódio seal the student does not see: visibility off, or every one for a minor (AD-068)
-async function hiddenPodiumChallengeIds(prisma, studentId, minor) {
-  const podiums = await prisma.consistencyBadge.findMany({ where: { studentId, type: BadgeType.PODIUM }, select: { challengeId: true } });
-  const ids = podiums.map((row) => row.challengeId).filter(Boolean);
-  if (ids.length === 0) return [];
-  const challenges = await prisma.challenge.findMany({ where: { id: { in: ids } }, select: { id: true, visibility: true } });
-  return challenges.filter((row) => effectiveVisibility(row.visibility, minor) === ChallengeVisibility.OFF).map((row) => row.id);
-}
-
-// "Meus selos" of the student, or null when the trainer turned seals off (GAM-14, GAM-25)
-async function sealsBlockOf(prisma, viewer, badgesEnabled) {
-  if (!badgesEnabled) return null;
-  return sealsOf(prisma, viewer.id, { hiddenPodiumChallengeIds: await hiddenPodiumChallengeIds(prisma, viewer.id, viewer.minor) });
-}
-
 // Users (names, birth date, photo resolved from its S3 key to a URL) of the listed participants, keyed by id
 async function usersById(prisma, s3BucketHandler, studentIds) {
   if (studentIds.length === 0) return new Map();
@@ -286,7 +271,7 @@ async function meOf(prisma, { challenge, participant, viewer, standings, status,
     week: liveWeek,
     weekStrip,
     effectiveWeights: scoring ? effectiveWeightsOf(scoring) : [],
-    seals: await sealsBlockOf(prisma, viewer, badgesEnabled),
+    seals: await visibleSealsOf(prisma, viewer.id, { minor: viewer.minor, badgesEnabled }),
     jokerNote: jokerNoteOf(weekStrip),
   };
 }

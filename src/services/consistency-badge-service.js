@@ -1,9 +1,11 @@
+import { ChallengeVisibility } from '../constants/challenge.js';
 import {
   BADGE_KEY_EMPTY,
   BadgeType,
   MILESTONE_BADGE_LEVELS,
   STREAK_BADGE_LEVELS,
 } from '../constants/consistency-ranking.js';
+import { effectiveVisibility } from '../helpers/consistency-anonymize.js';
 import { streakOf, weeksAt100Total } from '../helpers/consistency-streak.js';
 import { historyOf } from './consistency-student-history-service.js';
 
@@ -105,4 +107,26 @@ export async function sealsOf(prisma, studentId, { hiddenPodiumChallengeIds = []
   const earnedTypes = new Set(earned.map((badge) => badge.type));
   const locked = CHAMPIONSHIP_BADGE_TYPES.filter((type) => !earnedTypes.has(type)).map((type) => ({ type }));
   return { earned: earned.map(earnedSeal), inProgress, locked };
+}
+
+// Championships whose Pódio seal the student does not see: visibility off, or every one for a minor (AD-068)
+async function hiddenPodiumChallengeIds(prisma, studentId, minor) {
+  const podiums = await prisma.consistencyBadge.findMany({ where: { studentId, type: BadgeType.PODIUM }, select: { challengeId: true } });
+  const ids = podiums.map((row) => row.challengeId).filter(Boolean);
+  if (ids.length === 0) return [];
+  const challenges = await prisma.challenge.findMany({ where: { id: { in: ids } }, select: { id: true, visibility: true } });
+  return challenges.filter((row) => effectiveVisibility(row.visibility, minor) === ChallengeVisibility.OFF).map((row) => row.id);
+}
+
+/**
+ * "Meus selos" as the student sees them, or null when the trainer turned seals off (GAM-14, GAM-25).
+ *
+ * @param {object} prisma
+ * @param {string} studentId
+ * @param {{ minor: boolean, badgesEnabled: boolean }} options
+ * @returns {Promise<{ earned: object[], inProgress: object[], locked: object[] }|null>}
+ */
+export async function visibleSealsOf(prisma, studentId, { minor, badgesEnabled }) {
+  if (!badgesEnabled) return null;
+  return sealsOf(prisma, studentId, { hiddenPodiumChallengeIds: await hiddenPodiumChallengeIds(prisma, studentId, minor) });
 }

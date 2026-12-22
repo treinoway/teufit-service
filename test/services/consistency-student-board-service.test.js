@@ -469,6 +469,33 @@ describe('getStudentBoard', () => {
     expect(me.jokerNote).toEqual({ week: 1, weekStart: '2026-11-09' });
   });
 
+  it('GAM-25 returns every seal of the student on the board of a closed championship', async () => {
+    gamifiedBoard();
+    const verao = world.tables.challenge.find((row) => row.id === 'verao');
+    Object.assign(verao, { closedAt: new Date('2026-11-23T00:30:00.000Z') });
+    for (const [studentId, position, average] of [['ana', 1, 100], ['camila', 2, 83.3334], ['bruno', 3, 50]]) {
+      world.tables.challengeConsistencyStanding.push({
+        id: `cs-${studentId}`, challengeId: 'verao', studentId, position, eligible: true, average, validWeeks: 2, weeks100: 0, streak: 0, frozenAt: verao.closedAt,
+      });
+    }
+
+    const { challenge, me } = await camilaBoard();
+
+    expect(challenge.status).toBe(ChallengeStatus.COMPLETED);
+    expect(me.seals).toEqual({
+      earned: [
+        { type: BadgeType.CHAMPIONSHIP_100, level: null, challengeId: 'verao', challengeName: 'Verão 2027', earnedAt: new Date('2026-11-20T00:00:00.000Z') },
+        { type: BadgeType.STREAK, level: 4, challengeId: null, challengeName: null, earnedAt: new Date('2026-10-20T00:00:00.000Z') },
+        { type: BadgeType.PODIUM, level: null, challengeId: 'turma', challengeName: 'Turma da manhã', earnedAt: new Date('2026-10-05T00:30:00.000Z') },
+      ],
+      inProgress: [
+        { type: BadgeType.STREAK, level: 4, current: 1, target: 4 },
+        { type: BadgeType.MILESTONE, level: 10, current: 1, target: 10 },
+      ],
+      locked: [{ type: BadgeType.BIGGEST_EVOLUTION }],
+    });
+  });
+
   it('GAM-14 returns no seals when seals are off', async () => {
     gamifiedBoard();
     world.tables.consistencyRankingConfig.push({ id: 'cfg-1', trainerId: TRAINER, badgesEnabled: false });

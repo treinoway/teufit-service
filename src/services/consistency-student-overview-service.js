@@ -13,6 +13,7 @@ import { jokerState, nextBadge, streakOf, weeksAt100Total } from '../helpers/con
 import { weekBounds, weekStartFor } from '../helpers/consistency-week.js';
 import { civilDateInTimeZone, formatDateOnly } from '../helpers/date-helpers.js';
 import { computeChallengeStandings } from './challenge-consistency-service.js';
+import { visibleSealsOf } from './consistency-badge-service.js';
 import { getConfig, ruleForWeek } from './consistency-config-service.js';
 import { getPrivacy } from './consistency-privacy-service.js';
 import { evaluateRunningWeek } from './consistency-standings-service.js';
@@ -231,7 +232,7 @@ export function activeLinksOf(prisma, studentId) {
  * @param {object} prisma
  * @param {string} studentId - User.id
  * @param {Date} [now]
- * @returns {Promise<{ state: string, week: object|null, highlight: object|null, othersCount: number, privacy: object, streak?: { weeks: number, jokerHeld: number, jokerUsedLastWeek: boolean, nextBadge: object|null } }>} streak only with a trainer
+ * @returns {Promise<{ state: string, week: object|null, highlight: object|null, othersCount: number, privacy: object, streak?: { weeks: number, jokerHeld: number, jokerUsedLastWeek: boolean, nextBadge: object|null }, seals?: object|null }>} streak and seals (null with seals off, GAM-25) only with a trainer
  */
 export async function getStudentOverview(prisma, studentId, now = new Date()) {
   const [links, privacy] = await Promise.all([activeLinksOf(prisma, studentId), getPrivacy(prisma, studentId)]);
@@ -244,6 +245,9 @@ export async function getStudentOverview(prisma, studentId, now = new Date()) {
     isMinorStudent(prisma, studentId, timeZone, now),
     streakBlockOf(prisma, studentId, config, now),
   ]);
-  const highlight = highlighted ? await highlightOf(prisma, studentId, highlighted, minor, now) : null;
-  return { state: StudentOverviewState.OK, week, highlight, othersCount: Math.max(running.length - 1, 0), privacy, streak };
+  const [highlight, seals] = await Promise.all([
+    highlighted ? highlightOf(prisma, studentId, highlighted, minor, now) : null,
+    visibleSealsOf(prisma, studentId, { minor, badgesEnabled: config.badgesEnabled }),
+  ]);
+  return { state: StudentOverviewState.OK, week, highlight, othersCount: Math.max(running.length - 1, 0), privacy, streak, seals };
 }

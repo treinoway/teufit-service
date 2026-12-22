@@ -133665,6 +133665,96 @@
                           }
                         }
                       }
+                    },
+                    "seals": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "earned": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "championship_100",
+                                  "podium",
+                                  "biggest_evolution",
+                                  "streak",
+                                  "milestone"
+                                ]
+                              },
+                              "level": {
+                                "type": "integer",
+                                "nullable": true
+                              },
+                              "challengeId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "nullable": true,
+                                "description": "Championship of a championship seal; null for Sequência and Marco"
+                              },
+                              "challengeName": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "earnedAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            }
+                          }
+                        },
+                        "inProgress": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "championship_100",
+                                  "podium",
+                                  "biggest_evolution",
+                                  "streak",
+                                  "milestone"
+                                ]
+                              },
+                              "level": {
+                                "type": "integer"
+                              },
+                              "current": {
+                                "type": "integer"
+                              },
+                              "target": {
+                                "type": "integer"
+                              }
+                            }
+                          },
+                          "description": "Next Sequência and Marco levels"
+                        },
+                        "locked": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "championship_100",
+                                  "podium",
+                                  "biggest_evolution",
+                                  "streak",
+                                  "milestone"
+                                ]
+                              }
+                            }
+                          },
+                          "description": "Championship seal types never earned"
+                        }
+                      },
+                      "description": "\"Meus selos\" of the student, with or without an open championship (GAM-25); null when the trainer turned seals off; absent without a trainer"
                     }
                   }
                 }
