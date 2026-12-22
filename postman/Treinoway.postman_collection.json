@@ -2611,6 +2611,128 @@
               "body": "{\n  \"error\": \"FORBIDDEN\",\n  \"messageCode\": \"invite.expired\",\n  \"message\": \"This invite has expired.\",\n  \"details\": {}\n}"
             }
           ]
+        },
+        {
+          "name": "Register Push Token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"fcm-registration-token\",\n  \"platform\": \"ios\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/me/push-tokens",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me",
+                "push-tokens"
+              ]
+            },
+            "description": "Registers the FCM token of the device for the logged user (app login, with notification permission). platform: ios | android. A token already registered moves to this user. Returns 204. 400 VALIDATION_ERROR for an empty token or unknown platform."
+          },
+          "response": [
+            {
+              "name": "Register Push Token - 204 No Content",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"token\": \"fcm-registration-token\",\n  \"platform\": \"ios\"\n}"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/me/push-tokens",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "me",
+                    "push-tokens"
+                  ]
+                }
+              },
+              "status": "No Content",
+              "code": 204,
+              "_postman_previewlanguage": null,
+              "header": [],
+              "cookie": [],
+              "body": ""
+            }
+          ]
+        },
+        {
+          "name": "Remove Push Token",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"fcm-registration-token\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/me/push-tokens",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me",
+                "push-tokens"
+              ]
+            },
+            "description": "Removes the FCM token of the device on logout. A token of another user is left alone. Returns 204."
+          },
+          "response": [
+            {
+              "name": "Remove Push Token - 204 No Content",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"token\": \"fcm-registration-token\"\n}"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/me/push-tokens",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "me",
+                    "push-tokens"
+                  ]
+                }
+              },
+              "status": "No Content",
+              "code": 204,
+              "_postman_previewlanguage": null,
+              "header": [],
+              "cookie": [],
+              "body": ""
+            }
+          ]
         }
       ]
     },
