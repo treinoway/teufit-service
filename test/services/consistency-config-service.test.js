@@ -61,6 +61,10 @@ describe('getConfig', () => {
       minWorkoutMinutes: 10,
       batchCount: 5,
       batchMinutes: 30,
+      streakThreshold: 100,
+      jokerEnabled: true,
+      badgesEnabled: true,
+      remindersEnabled: true,
     });
   });
 
@@ -264,6 +268,55 @@ describe('panel rules', () => {
       expect(Object.keys(error.details)).toEqual([field]);
     }
     expectNoWrites(prisma);
+  });
+});
+
+describe('updateConfig', () => {
+  let prisma;
+
+  beforeEach(() => {
+    prisma = createPrisma();
+  });
+
+  it('GAM-01 accepts 100 or 85 as the streak threshold', async () => {
+    const high = await updateConfig(prisma, TRAINER_ID, { streakThreshold: 85 }, NOW);
+    const full = await updateConfig(prisma, TRAINER_ID, { streakThreshold: 100 }, NOW);
+
+    expect(prisma.consistencyRankingConfig.upsert.mock.calls.map(([args]) => args)).toEqual([
+      { where: { trainerId: TRAINER_ID }, create: { trainerId: TRAINER_ID, streakThreshold: 85 }, update: { streakThreshold: 85 } },
+      { where: { trainerId: TRAINER_ID }, create: { trainerId: TRAINER_ID, streakThreshold: 100 }, update: { streakThreshold: 100 } },
+    ]);
+    expect(prisma.consistencyScoringRule.upsert).not.toHaveBeenCalled();
+    expect(high).toMatchObject({ streakThreshold: 85, effectiveFrom: null });
+    expect(full.streakThreshold).toBe(100);
+    for (const value of [90, 0, '85', null]) {
+      const error = await rejectedWith(createPrisma(), { streakThreshold: value });
+      expect(error.details).toEqual({ streakThreshold: 'invalid' });
+    }
+    const stored = createPrisma({ configRow: { streakThreshold: 85 } });
+    expect((await getConfig(stored, TRAINER_ID, NOW)).streakThreshold).toBe(85);
+  });
+
+  it('GAM-41 stores the reminders, jokers and seals switches', async () => {
+    const input = { remindersEnabled: false, jokerEnabled: false, badgesEnabled: false };
+
+    const result = await updateConfig(prisma, TRAINER_ID, input, NOW);
+
+    expect(prisma.consistencyRankingConfig.upsert).toHaveBeenCalledWith({
+      where: { trainerId: TRAINER_ID },
+      create: { trainerId: TRAINER_ID, ...input },
+      update: input,
+    });
+    expect(result).toMatchObject({ ...input, streakThreshold: 100 });
+    expect(await getConfig(createPrisma(), TRAINER_ID, NOW)).toMatchObject({
+      remindersEnabled: true,
+      jokerEnabled: true,
+      badgesEnabled: true,
+      streakThreshold: 100,
+    });
+    expect(await getConfig(createPrisma({ configRow: input }), TRAINER_ID, NOW)).toMatchObject(input);
+    const error = await rejectedWith(createPrisma(), { remindersEnabled: 'no', jokerEnabled: 1, badgesEnabled: null });
+    expect(error.details).toEqual({ remindersEnabled: 'invalid', jokerEnabled: 'invalid', badgesEnabled: 'invalid' });
   });
 });
 
