@@ -8,6 +8,7 @@ import {
   pillarValues,
   seasonNotStartedReasonValues,
   standingsFilterValues,
+  streakThresholdValues,
 } from '../../src/constants/consistency-ranking.js';
 import { errorResponseSchema, badRequestErrorResponseSchema } from './error-response.schema.js';
 
@@ -73,6 +74,7 @@ const standingsRowSchema = {
     validWeeks: { type: 'integer' },
     weeksAt100: { type: 'integer' },
     streak: { type: 'integer' },
+    jokerUsed: { type: 'boolean', description: 'The student spent a joker in a week of the season ("coringa usado na temporada")' },
     partialScore: {
       type: 'number',
       nullable: true,
@@ -137,6 +139,14 @@ const configProperties = {
   minWorkoutMinutes: panelRuleSchema('minWorkoutMinutes', 'Sessions shorter than this raise the quick-completion signal'),
   batchCount: panelRuleSchema('batchCount', 'Sessions finished together that raise the batch-logging signal'),
   batchMinutes: panelRuleSchema('batchMinutes', 'Minutes before the weekly close in which the batch is counted'),
+  streakThreshold: {
+    type: 'integer',
+    enum: streakThresholdValues,
+    description: '"Sequência conta semanas a partir de": weeks at or above it count in the streak; applies from the next close (default 100)',
+  },
+  jokerEnabled: { type: 'boolean', description: 'Coringa automático (default true)' },
+  badgesEnabled: { type: 'boolean', description: 'Selos e card para stories shown to the students (default true)' },
+  remindersEnabled: { type: 'boolean', description: 'Lembretes para o aluno: Sunday reminder and Monday result (default true)' },
 };
 
 const configResponseSchema = {
@@ -172,6 +182,10 @@ const updateConfigBody = {
     minWorkoutMinutes: configProperties.minWorkoutMinutes,
     batchCount: configProperties.batchCount,
     batchMinutes: configProperties.batchMinutes,
+    streakThreshold: configProperties.streakThreshold,
+    jokerEnabled: configProperties.jokerEnabled,
+    badgesEnabled: configProperties.badgesEnabled,
+    remindersEnabled: configProperties.remindersEnabled,
   },
   additionalProperties: false,
 };

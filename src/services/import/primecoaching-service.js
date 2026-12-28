@@ -8,10 +8,8 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const EXCEL_EPOCH_UTC_MS = Date.UTC(1899, 11, 30);
 
 const Column = Object.freeze({
-  FULL_NAME: 'Nome completo',
   EMAIL: 'E-mail',
   PLAN: 'Plano contratado',
-  STATUS: 'Status',
   EXPIRATION_DATE: 'Data de vencimento',
   DAYS_REMAINING: 'Dias restantes',
   ANAMNESIS: 'Anamnese',
@@ -20,6 +18,15 @@ const Column = Object.freeze({
   DIET: 'Dieta',
   CARDIO: 'Cardio',
 });
+
+// why: PrimeCoaching renamed these columns; the current export says 'Nome' and 'Status do plano', older files the first name of each list.
+const ColumnAliases = Object.freeze({
+  FULL_NAME: Object.freeze(['Nome completo', 'Nome']),
+  STATUS: Object.freeze(['Status', 'Status do plano']),
+});
+
+// why: the current export writes 'N/A' as the expiration date of a plan without one.
+const NOT_AVAILABLE_TEXT = 'n/a';
 
 /**
  * Splits a full name into firstName (first word) and lastName (every other word), nulls when there is no name.
@@ -72,7 +79,8 @@ function isSheetTruncated(xlsx, sheet) {
 function assertPrimeCoachingHeader(xlsx, sheet) {
   const [headerRow = []] = xlsx.utils.sheet_to_json(sheet, { header: 1 });
   const header = headerRow.map(toText);
-  if (!header.includes(Column.FULL_NAME) && !header.includes(Column.EMAIL)) {
+  const hasNameColumn = ColumnAliases.FULL_NAME.some((name) => header.includes(name));
+  if (!hasNameColumn && !header.includes(Column.EMAIL)) {
     throwFormatChanged('The uploaded file does not match the expected PrimeCoaching export format');
   }
 }
@@ -89,9 +97,21 @@ async function readFirstSheetRows(buffer) {
   return { rows: xlsx.utils.sheet_to_json(sheet), truncated: isSheetTruncated(xlsx, sheet) };
 }
 
-// Date cell (an Excel serial day number, timezone-free) as 'dd/mm/yyyy'; any other value as trimmed text.
+// First non-empty cell among the given column names, as trimmed text.
+function readAliasedText(row, columnNames) {
+  for (const columnName of columnNames) {
+    const text = toText(row[columnName]);
+    if (text !== null) return text;
+  }
+  return null;
+}
+
+// Date cell (an Excel serial day number, timezone-free) as 'dd/mm/yyyy'; 'N/A' as null; any other value as trimmed text.
 function toDateText(value) {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return toText(value);
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    const text = toText(value);
+    return text?.toLowerCase() === NOT_AVAILABLE_TEXT ? null : text;
+  }
   const date = new Date(EXCEL_EPOCH_UTC_MS + Math.floor(value) * MS_PER_DAY);
   const day = String(date.getUTCDate()).padStart(2, '0');
   const month = String(date.getUTCMonth() + 1).padStart(2, '0');
@@ -106,7 +126,7 @@ function toNumber(value) {
 
 // Maps one sheet row to a preview student.
 function mapRowToStudent(row) {
-  const fullName = toText(row[Column.FULL_NAME]);
+  const fullName = readAliasedText(row, ColumnAliases.FULL_NAME);
   const email = toText(row[Column.EMAIL])?.toLowerCase() ?? null;
 
   return {
@@ -114,7 +134,7 @@ function mapRowToStudent(row) {
     ...splitFullName(fullName),
     email,
     plan: toText(row[Column.PLAN]),
-    status: toText(row[Column.STATUS]),
+    status: readAliasedText(row, ColumnAliases.STATUS),
     expirationDate: toDateText(row[Column.EXPIRATION_DATE]),
     daysRemaining: toNumber(row[Column.DAYS_REMAINING]),
     anamnesis: toText(row[Column.ANAMNESIS]),

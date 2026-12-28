@@ -21,6 +21,10 @@ export default {
   rollbar: {
     accessToken: null,
   },
+  // Never push from tests, even with ENABLE_PUSH and FCM credentials in a local .env.
+  push: {
+    enabled: false,
+  },
   // Never trace from tests, even with Langfuse keys in a local .env.
   langfuse: {
     enabled: false,

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('node-cron', () => ({ default: { schedule: vi.fn() } }));
 vi.mock('../../src/services/consistency-close-service.js', () => ({
@@ -8,6 +8,12 @@ vi.mock('../../src/services/consistency-close-service.js', () => ({
 vi.mock('../../src/services/challenge-close-service.js', () => ({
   closeDueChallenges: vi.fn(),
 }));
+vi.mock('../../src/services/consistency-reminder-service.js', () => ({
+  sendDueReminders: vi.fn(),
+}));
+vi.mock('../../src/services/push/fcm-client.js', () => ({
+  createFcmClient: vi.fn(),
+}));
 
 import cron from 'node-cron';
 import { startConsistencyCloseCron } from '../../src/jobs/consistency-close-cron.js';
@@ -16,12 +22,16 @@ import {
   closeDueWeeks,
 } from '../../src/services/consistency-close-service.js';
 import { closeDueChallenges } from '../../src/services/challenge-close-service.js';
+import { sendDueReminders } from '../../src/services/consistency-reminder-service.js';
+import { createFcmClient } from '../../src/services/push/fcm-client.js';
+import config from '../../config/index.js';
+import { ConsistencyRemindersScope } from '../../src/constants/consistency-ranking.js';
 
 const EVERY_15_MINUTES = '*/15 * * * *';
 const NOW = new Date('2026-06-15T03:15:00Z');
 
 const prisma = { marker: 'prisma' };
-const logger = { info: vi.fn(), error: vi.fn() };
+const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 
 // Runs the callback the job handed to node-cron, as a tick would.
 async function runScheduledTask() {
@@ -119,5 +129,66 @@ describe('startConsistencyCloseCron', () => {
 
     expect(closeDueWeeks).toHaveBeenCalledWith(prisma, logger, NOW);
     expect(logger.error).toHaveBeenCalledWith({ err: failure }, expect.stringContaining('closeDueChallenges'));
+  });
+});
+
+describe('consistency close cron', () => {
+  const originalPush = { ...config.push };
+  const originalScope = config.consistencyReminders.scope;
+  const fcm = { send: vi.fn() };
+  const credentials = { projectId: 'teufit-test', clientEmail: 'push@teufit-test.iam.gserviceaccount.com', privateKey: 'key' };
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    createFcmClient.mockReturnValue(fcm);
+  });
+
+  afterEach(() => {
+    Object.assign(config.push, originalPush);
+    config.consistencyReminders.scope = originalScope;
+  });
+
+  it('GAM-42 runs the reminders after the closes only with ENABLE_PUSH', async () => {
+    const order = [];
+    prepareCurrentWeek.mockImplementation(async () => order.push('prepare'));
+    closeDueWeeks.mockImplementation(async () => order.push('weeks'));
+    closeDueChallenges.mockImplementation(async () => order.push('championships'));
+    sendDueReminders.mockImplementation(async () => order.push('reminders'));
+    Object.assign(config.push, { enabled: false, ...credentials });
+    startConsistencyCloseCron(prisma, logger);
+
+    await runScheduledTask();
+
+    expect(sendDueReminders).not.toHaveBeenCalled();
+    expect(order).toEqual(['prepare', 'weeks', 'championships']);
+
+    order.length = 0;
+    config.push.enabled = true;
+    config.consistencyReminders.scope = ConsistencyRemindersScope.ADMINS;
+    await runScheduledTask();
+
+    expect(order).toEqual(['prepare', 'weeks', 'championships', 'reminders']);
+    expect(createFcmClient).toHaveBeenCalledWith(expect.objectContaining(credentials));
+    expect(sendDueReminders).toHaveBeenCalledWith(prisma, logger, fcm, NOW, { scope: ConsistencyRemindersScope.ADMINS });
+  });
+
+  it('GAM-42 skips the reminders without FCM credentials and logs a reminders failure without crashing the tick', async () => {
+    Object.assign(config.push, { enabled: true, ...credentials });
+    createFcmClient.mockReturnValue(null);
+    startConsistencyCloseCron(prisma, logger);
+
+    await runScheduledTask();
+
+    expect(sendDueReminders).not.toHaveBeenCalled();
+    expect(closeDueChallenges).toHaveBeenCalledWith(prisma, logger, NOW);
+
+    const failure = new Error('fcm down');
+    createFcmClient.mockReturnValue(fcm);
+    sendDueReminders.mockRejectedValue(failure);
+
+    await expect(runScheduledTask()).resolves.toBeUndefined();
+    expect(logger.error).toHaveBeenCalledWith({ err: failure }, expect.stringContaining('sendDueReminders'));
   });
 });

@@ -6,6 +6,8 @@ import {
   PANEL_DEFAULTS,
   PANEL_RULE_RANGES,
   pillarValues,
+  STUDENT_FEATURES_DEFAULTS,
+  streakThresholdValues,
 } from '../constants/consistency-ranking.js';
 import { weekStartFor } from '../helpers/consistency-week.js';
 import { formatDateOnly } from '../helpers/date-helpers.js';
@@ -18,7 +20,9 @@ const MAX_CLOSE_HOUR = 23;
 const DAYS_IN_WEEK = 7;
 const RULE_FIELDS = Object.freeze(['weights', 'activePillars', 'closeWeekday', 'closeHour', 'timeZone']);
 const PANEL_RULE_FIELDS = Object.freeze(Object.keys(PANEL_RULE_RANGES));
-const SETTING_FIELDS = Object.freeze(['seasonWeeks', 'minPodiumWeeks', ...PANEL_RULE_FIELDS]);
+const STUDENT_FEATURE_FIELDS = Object.freeze(Object.keys(STUDENT_FEATURES_DEFAULTS));
+const FEATURE_SWITCH_FIELDS = Object.freeze(STUDENT_FEATURE_FIELDS.filter((field) => field !== 'streakThreshold'));
+const SETTING_FIELDS = Object.freeze(['seasonWeeks', 'minPodiumWeeks', ...PANEL_RULE_FIELDS, ...STUDENT_FEATURE_FIELDS]);
 
 // Civil date -> midnight-UTC Date matching @db.Date columns
 function civilToDate({ year, month, day }) {
@@ -72,6 +76,7 @@ function toSettings(configRow) {
     seasonWeeks: configRow?.seasonWeeks ?? DEFAULT_CONFIG.seasonWeeks,
     minPodiumWeeks: configRow?.minPodiumWeeks ?? DEFAULT_CONFIG.minPodiumWeeks,
     ...Object.fromEntries(PANEL_RULE_FIELDS.map((field) => [field, configRow?.[field] ?? PANEL_DEFAULTS[field]])),
+    ...Object.fromEntries(STUDENT_FEATURE_FIELDS.map((field) => [field, configRow?.[field] ?? STUDENT_FEATURES_DEFAULTS[field]])),
   };
 }
 
@@ -81,7 +86,7 @@ function toSettings(configRow) {
  * @param {object} prisma
  * @param {string} trainerId
  * @param {Date} [now]
- * @returns {Promise<{ weights: object, activePillars: string[], closeWeekday: number, closeHour: number, timeZone: string, seasonWeeks: number, minPodiumWeeks: number, riskLimit: number, riskWeeks: number, minWorkoutMinutes: number, batchCount: number, batchMinutes: number }>}
+ * @returns {Promise<{ weights: object, activePillars: string[], closeWeekday: number, closeHour: number, timeZone: string, seasonWeeks: number, minPodiumWeeks: number, riskLimit: number, riskWeeks: number, minWorkoutMinutes: number, batchCount: number, batchMinutes: number, streakThreshold: number, jokerEnabled: boolean, badgesEnabled: boolean, remindersEnabled: boolean }>}
  */
 export async function getConfig(prisma, trainerId, now = new Date()) {
   const [configRow, ruleRow] = await Promise.all([
@@ -162,10 +167,19 @@ function panelRuleProblems(input) {
   );
 }
 
+// Reason per student feature (GAM-01, GAM-06, GAM-14, GAM-41): the threshold is 100 or 85, the switches are booleans
+function studentFeatureProblems(input) {
+  return {
+    streakThreshold: streakThresholdValues.includes(input.streakThreshold) ? null : 'invalid',
+    ...Object.fromEntries(FEATURE_SWITCH_FIELDS.map((field) => [field, typeof input[field] === 'boolean' ? null : 'invalid'])),
+  };
+}
+
 // Reason per provided field, or null when the field is valid
 function fieldProblems(input) {
   return {
     ...panelRuleProblems(input),
+    ...studentFeatureProblems(input),
     weights: weightsProblem(input.weights),
     activePillars: isValidPillarList(input.activePillars) ? null : 'invalid',
     seasonWeeks: SEASON_WEEK_OPTIONS.includes(input.seasonWeeks) ? null : 'invalid',
@@ -219,7 +233,7 @@ function upsertSettings(tx, trainerId, changes) {
  *
  * @param {object} prisma
  * @param {string} trainerId
- * @param {object} input - any of weights, activePillars, closeWeekday, closeHour, timeZone, seasonWeeks, minPodiumWeeks, riskLimit, riskWeeks, minWorkoutMinutes, batchCount, batchMinutes
+ * @param {object} input - any of weights, activePillars, closeWeekday, closeHour, timeZone, seasonWeeks, minPodiumWeeks, riskLimit, riskWeeks, minWorkoutMinutes, batchCount, batchMinutes, streakThreshold, jokerEnabled, badgesEnabled, remindersEnabled
  * @param {Date} [now]
  * @returns {Promise<{ weights: object, activePillars: string[], closeWeekday: number, closeHour: number, timeZone: string, seasonWeeks: number, minPodiumWeeks: number, effectiveFrom: string|null }>} effectiveFrom is the "YYYY-MM-DD" Monday the rule fields take effect (null when none changed)
  */

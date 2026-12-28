@@ -24,6 +24,11 @@ import { getChallengeConsistency } from '../../src/services/challenge-consistenc
 import { getStudentBoard } from '../../src/services/consistency-student-board-service.js';
 import { requestEarlyClose } from '../../src/services/challenge-close-service.js';
 import {
+  congratulate,
+  getChampionshipSummary,
+  markSummarySeen,
+} from '../../src/services/championship-summary-service.js';
+import {
   createChallengeSchema,
   listChallengesSchema,
   getChallengeSchema,
@@ -40,13 +45,16 @@ import {
   getMyChallengeRankingSchema,
   closeChallengeSchema,
   getChallengeConsistencySchema,
+  getChampionshipSummarySchema,
+  markChampionshipSummarySeenSchema,
+  congratulateChampionshipSchema,
 } from '../schemas/challenge-route.schema.js';
 import { getMyChallengeConsistencySchema } from '../schemas/my-consistency-ranking-route.schema.js';
 import { CollaboratorArea, CollaboratorLevel } from '../../src/constants/collaborator.js';
 
 // Collaborators acting in the owner's account reach these routes through this area.
 const COLLABORATOR_CONFIG = Object.freeze({ collaboratorArea: CollaboratorArea.CHALLENGES });
-// Previewing participants only reads, though sent as POST: view is enough and nothing is logged.
+// Reads sent as POST (previewing participants; marking the summary seen, which the web fires on its own at first visit): view is enough and nothing is logged.
 const COLLABORATOR_READ_CONFIG = Object.freeze({ ...COLLABORATOR_CONFIG, collaboratorLevel: CollaboratorLevel.VIEW });
 
 export async function challengeRoutes(fastify) {
@@ -184,6 +192,39 @@ export async function challengeRoutes(fastify) {
     async (request, reply) => {
       const standings = await getChallengeConsistency(prisma, request.user.id, request.params.id);
       return reply.send(standings);
+    },
+  );
+
+  fastify.get(
+    '/trainer/challenges/:id/summary',
+    {
+      config: COLLABORATOR_CONFIG,
+      preHandler: [authenticate, requireRole(Roles.TRAINER)],
+      schema: getChampionshipSummarySchema,
+    },
+    async (request, reply) => reply.send(await getChampionshipSummary(prisma, request.user.id, request.params.id)),
+  );
+
+  fastify.post(
+    '/trainer/challenges/:id/summary/seen',
+    {
+      config: COLLABORATOR_READ_CONFIG,
+      preHandler: [authenticate, requireRole(Roles.TRAINER)],
+      schema: markChampionshipSummarySeenSchema,
+    },
+    async (request, reply) => reply.send(await markSummarySeen(prisma, request.user.id, request.params.id)),
+  );
+
+  fastify.post(
+    '/trainer/challenges/:id/congratulations',
+    {
+      config: COLLABORATOR_CONFIG,
+      preHandler: [authenticate, requireRole(Roles.TRAINER)],
+      schema: congratulateChampionshipSchema,
+    },
+    async (request, reply) => {
+      const result = await congratulate(prisma, fastify.fcm, request.user.id, request.params.id, request.body);
+      return reply.send(result);
     },
   );
 

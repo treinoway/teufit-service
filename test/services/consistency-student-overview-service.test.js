@@ -5,6 +5,7 @@ import { countDone } from '../../src/services/consistency-progress-service.js';
 import { ChallengeVisibility } from '../../src/constants/challenge.js';
 import {
   AppearAs,
+  BadgeType,
   CONSISTENCY_PRIVACY_TERM_VERSION,
   Faixa,
   StudentOverviewState,
@@ -230,5 +231,98 @@ describe('getStudentOverview', () => {
     });
     expect(minor.week).toMatchObject({ score: 15, missingPhrase: 'Faltam 1 treino e 2 cardios pra completar tua semana.' });
     expect(turnsEighteenToday.highlight).toMatchObject({ visibility: ChallengeVisibility.FULL, position: 2, total: 3 });
+  });
+});
+
+// Stores closed weeks of a student with a trainer: [week, workouts done of 4, joker used]; cardio is always complete
+function storedWeeks(trainerId, studentId, weeks) {
+  for (const [week, workoutsDone, jokerUsed = false] of weeks) {
+    world.tables.consistencyWeeklyResult.push({
+      ...weeklyResult(trainerId, studentId, week, { workouts: [workoutsDone, 4], cardio: [2, 2] }),
+      streakThreshold: 100,
+      jokerUsed,
+    });
+  }
+}
+
+// Camila: 4 weeks at 100 then the joker saved the last closed week (16/11); Ana: 4 weeks at 100 with another trainer, joker held
+function gamifiedTeam() {
+  addStudent('camila', 'Camila', 'Rocha');
+  addStudent('ana', 'Ana', 'Souza');
+  storedWeeks(TRAINER, 'camila', [['2026-10-19', 4], ['2026-10-26', 4], ['2026-11-02', 4], ['2026-11-09', 4], ['2026-11-16', 2, true]]);
+  storedWeeks('trainer-2', 'ana', [['2026-10-26', 4], ['2026-11-02', 4], ['2026-11-09', 4], ['2026-11-16', 4]]);
+}
+
+// Seal of a student as the closes store it
+function addSeal(studentId, type, { level = null, challengeId = null, earnedAt }) {
+  world.tables.consistencyBadge.push({
+    id: `b-${studentId}-${type}-${level ?? '-'}-${challengeId ?? '-'}`,
+    studentId,
+    challengeId,
+    type,
+    level,
+    weekStart: null,
+    detail: null,
+    uniqueKey: `${type}:${level ?? '-'}:${challengeId ?? '-'}`,
+    earnedAt: new Date(earnedAt),
+    congratulatedAt: null,
+  });
+}
+
+describe('getStudentOverview', () => {
+  it('GAM-24 returns the streak, the held joker and the next seal', async () => {
+    gamifiedTeam();
+
+    const camila = await getStudentOverview(world.prisma, 'camila', NOW);
+    const ana = await getStudentOverview(world.prisma, 'ana', NOW);
+
+    expect(camila.streak).toEqual({
+      weeks: 4,
+      jokerHeld: 0,
+      jokerUsedLastWeek: true,
+      nextBadge: { type: BadgeType.STREAK, level: 12, current: 4, target: 12 },
+    });
+    expect(ana.streak).toEqual({
+      weeks: 4,
+      jokerHeld: 1,
+      jokerUsedLastWeek: false,
+      nextBadge: { type: BadgeType.STREAK, level: 12, current: 4, target: 12 },
+    });
+  });
+
+  it('GAM-25 returns every seal of the student without an open championship', async () => {
+    gamifiedTeam();
+    world.tables.challenge.push(championship('turma', 'Turma da manhã', '2026-09-07', 4, { closedAt: new Date('2026-10-05T00:30:00.000Z') }));
+    world.tables.challenge.push(championship('outono', 'Outono', '2026-08-03', 4, { visibility: ChallengeVisibility.OFF, closedAt: new Date('2026-08-31T00:30:00.000Z') }));
+    addSeal('camila', BadgeType.STREAK, { level: 4, earnedAt: '2026-10-20T00:00:00.000Z' });
+    addSeal('camila', BadgeType.PODIUM, { challengeId: 'turma', earnedAt: '2026-10-05T00:30:00.000Z' });
+    addSeal('camila', BadgeType.PODIUM, { challengeId: 'outono', earnedAt: '2026-08-31T00:30:00.000Z' });
+
+    const camila = await getStudentOverview(world.prisma, 'camila', NOW);
+    world.tables.consistencyRankingConfig.push({ id: 'cfg-1', trainerId: TRAINER, badgesEnabled: false });
+    const sealsOff = await getStudentOverview(world.prisma, 'camila', NOW);
+
+    expect(camila.highlight).toBeNull();
+    expect(camila.seals).toEqual({
+      earned: [
+        { type: BadgeType.STREAK, level: 4, challengeId: null, challengeName: null, earnedAt: new Date('2026-10-20T00:00:00.000Z') },
+        { type: BadgeType.PODIUM, level: null, challengeId: 'turma', challengeName: 'Turma da manhã', earnedAt: new Date('2026-10-05T00:30:00.000Z') },
+      ],
+      inProgress: [
+        { type: BadgeType.STREAK, level: 12, current: 4, target: 12 },
+        { type: BadgeType.MILESTONE, level: 10, current: 4, target: 10 },
+      ],
+      locked: [{ type: BadgeType.CHAMPIONSHIP_100 }, { type: BadgeType.BIGGEST_EVOLUTION }],
+    });
+    expect(sealsOff.seals).toBeNull();
+  });
+
+  it('GAM-14 hides the next seal when seals are off', async () => {
+    gamifiedTeam();
+    world.tables.consistencyRankingConfig.push({ id: 'cfg-1', trainerId: TRAINER, badgesEnabled: false });
+
+    const camila = await getStudentOverview(world.prisma, 'camila', NOW);
+
+    expect(camila.streak).toEqual({ weeks: 4, jokerHeld: 0, jokerUsedLastWeek: true, nextBadge: null });
   });
 });

@@ -23,8 +23,10 @@ import { rescoreClosedWeek } from '../helpers/championship-score.js';
 import { weekBounds, weekStartFor } from '../helpers/consistency-week.js';
 import { civilDateInTimeZone, formatDateOnly } from '../helpers/date-helpers.js';
 import { computeChallengeStandings, frozenStandings } from './challenge-consistency-service.js';
+import { visibleSealsOf } from './consistency-badge-service.js';
 import { getConfig, ruleForWeek } from './consistency-config-service.js';
 import { getPrivacy, privacyByStudent } from './consistency-privacy-service.js';
+import { historyOf } from './consistency-student-history-service.js';
 import { championshipScoring, runningWeekCounts, studentWeek } from './consistency-student-overview-service.js';
 
 const MS_PER_WEEK = 7 * 86400000;
@@ -32,6 +34,7 @@ const FULL_SCORE = 100;
 const PERCENT = 100;
 const DECIMAL_FACTOR = 10;
 const USER_SELECT = { id: true, firstName: true, lastName: true, username: true, avatarUrl: true, birthDate: true };
+const CLOSED_VALID_STRIP = Object.freeze([WeekStripStatus.FULL, WeekStripStatus.BELOW]);
 
 // Midnight-UTC Date of a civil date
 function dbDateOf({ year, month, day }) {
@@ -116,21 +119,34 @@ function stripWeek(monday, startInstant, ctx) {
   return { status: WeekStripStatus.NEUTRAL, score: null };
 }
 
-// Week strip of the championship: full, below, paused, neutral (outside the championship), live or future (APP-27)
+// Calendar weeks ("YYYY-MM-DD" Mondays) in which the student spent a joker, with any trainer (GAM-25)
+async function jokerWeeksOf(prisma, studentId) {
+  const history = await historyOf(prisma, [studentId]);
+  return new Set((history.get(studentId) ?? []).filter((week) => week.jokerUsed).map((week) => week.weekStart));
+}
+
+// Week strip of the championship: full, below, paused, neutral (outside the championship), live or future (APP-27), with the joker on the closed weeks it saved (GAM-25)
 async function weekStripOf(prisma, challenge, studentId, ctx) {
   const mondays = Array.from({ length: challenge.weeks }, (_, index) => new Date(challenge.startDate.getTime() + index * MS_PER_WEEK));
-  const [rules, rows] = await Promise.all([
+  const [rules, rows, jokerWeeks] = await Promise.all([
     Promise.all(mondays.map((monday) => ruleForWeek(prisma, challenge.trainerId, civilOf(monday)))),
     prisma.consistencyWeeklyResult.findMany({
       where: { trainerId: challenge.trainerId, studentId, weekStart: { gte: mondays[0], lte: mondays[mondays.length - 1] } },
     }),
+    jokerWeeksOf(prisma, studentId),
   ]);
   const results = new Map(rows.map((row) => [formatDateOnly(row.weekStart), row]));
-  return mondays.map((monday, index) => ({
-    week: index + 1,
-    weekStart: formatDateOnly(monday),
-    ...stripWeek(monday, weekBounds(civilOf(monday), rules[index]).startInstant, { ...ctx, results }),
-  }));
+  return mondays.map((monday, index) => {
+    const weekStart = formatDateOnly(monday);
+    const week = stripWeek(monday, weekBounds(civilOf(monday), rules[index]).startInstant, { ...ctx, results });
+    return { week: index + 1, weekStart, ...week, jokerUsed: CLOSED_VALID_STRIP.includes(week.status) && jokerWeeks.has(weekStart) };
+  });
+}
+
+// Most recent strip week the joker saved, or null (GAM-25)
+function jokerNoteOf(weekStrip) {
+  const saved = weekStrip.filter((week) => week.jokerUsed).at(-1);
+  return saved ? { week: saved.week, weekStart: saved.weekStart } : null;
 }
 
 // Users (names, birth date, photo resolved from its S3 key to a URL) of the listed participants, keyed by id
@@ -233,8 +249,8 @@ async function fullBoard(prisma, s3BucketHandler, standings, studentId, challeng
   return boardOf(standings, viewer, studentId, page);
 }
 
-// "Minha constância" of the student: how others see them, ranking figures, live week, week strip and the championship weights (APP-25 to APP-29)
-async function meOf(prisma, { challenge, participant, viewer, standings, status, timeZone, visibility }, now) {
+// "Minha constância" of the student: how others see them, ranking figures, live week, week strip, the championship weights, seals and the joker note (APP-25 to APP-29, GAM-25)
+async function meOf(prisma, { challenge, participant, viewer, standings, status, timeZone, visibility, badgesEnabled }, now) {
   const scoring = championshipScoring(challenge);
   const link = await prisma.trainerStudent.findFirst({
     where: { trainerId: challenge.trainerId, studentId: viewer.id, activeOnPlan: true },
@@ -255,6 +271,8 @@ async function meOf(prisma, { challenge, participant, viewer, standings, status,
     week: liveWeek,
     weekStrip,
     effectiveWeights: scoring ? effectiveWeightsOf(scoring) : [],
+    seals: await visibleSealsOf(prisma, viewer.id, { minor: viewer.minor, badgesEnabled }),
+    jokerNote: jokerNoteOf(weekStrip),
   };
 }
 
@@ -279,7 +297,7 @@ async function viewerOf(prisma, studentId, today) {
  */
 export async function getStudentBoard(prisma, studentId, challengeId, { page = 1, s3BucketHandler } = {}, now = new Date()) {
   const { challenge, participant } = await readableChampionship(prisma, studentId, challengeId);
-  const { timeZone } = await getConfig(prisma, challenge.trainerId, now);
+  const { timeZone, badgesEnabled } = await getConfig(prisma, challenge.trainerId, now);
   const status = weeklyStatus(challenge, { now, timeZone });
   const today = civilDateInTimeZone(now, timeZone);
   const [participantCount, viewer] = await Promise.all([
@@ -293,7 +311,7 @@ export async function getStudentBoard(prisma, studentId, challengeId, { page = 1
   }
 
   const standings = await standingsOf(prisma, challenge, status, now);
-  const me = await meOf(prisma, { challenge, participant, viewer, standings, status, timeZone, visibility }, now);
+  const me = await meOf(prisma, { challenge, participant, viewer, standings, status, timeZone, visibility, badgesEnabled }, now);
   const board = visibility === ChallengeVisibility.FULL ? await fullBoard(prisma, s3BucketHandler, standings, studentId, challenge, today, Math.max(1, page)) : null;
   return { challenge: challengeBlock(challenge, status, standings.currentWeek, participantCount), ...base, closesAt: standings.closesAt, me, board };
 }

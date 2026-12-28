@@ -9,14 +9,16 @@ import {
 import { WeekStatus } from '../constants/consistency-ranking.js';
 import { currentWeekOf, weeklyStatus } from '../helpers/challenge-weeks.js';
 import { rescoreClosedWeek } from '../helpers/championship-score.js';
-import { currentStreak, isEligible, liveAverage, rankStandings } from '../helpers/consistency-math.js';
+import { isEligible, liveAverage, rankStandings } from '../helpers/consistency-math.js';
 import { shortNameOf } from '../helpers/consistency-names.js';
+import { streakOf } from '../helpers/consistency-streak.js';
 import { weekBounds, weekStartFor } from '../helpers/consistency-week.js';
 import { formatDateOnly } from '../helpers/date-helpers.js';
 import { getConfig, ruleForWeek } from './consistency-config-service.js';
 import { faixaFor } from './consistency-insights-service.js';
 import { championshipPrivacyCounts } from './consistency-privacy-service.js';
 import { evaluateRunningWeek } from './consistency-standings-service.js';
+import { historyOf } from './consistency-student-history-service.js';
 
 const { Decimal } = Prisma;
 const MS_PER_WEEK = 7 * 86400000;
@@ -118,7 +120,7 @@ function countedWeeks(participant, weekStarts, startScheduledAt) {
 }
 
 // Scoring rule stored on the championship, or null for one created without it
-function scoringOf(challenge) {
+export function scoringOf(challenge) {
   if (!challenge.weights || !Array.isArray(challenge.activePillars) || challenge.activePillars.length === 0) return null;
   return { weights: challenge.weights, activePillars: challenge.activePillars };
 }
@@ -143,7 +145,12 @@ async function runningOutcomes(prisma, trainerId, runningMonday, participants, s
   return evaluateRunningWeek(prisma, trainerId, runningMonday, links, { scoring });
 }
 
-// Championship figures of one participant from its counted closed weeks plus the running week; the streak stays the student's (AD-021)
+// Whether the student spent a joker on a calendar week counted in the championship (GAM-26)
+function usedJokerIn(weeks, counted) {
+  return weeks.some((week) => week.jokerUsed && counted.has(week.weekStart));
+}
+
+// Championship figures of one participant from its counted closed weeks plus the running week; the streak is the student's with every trainer (AD-021, GAM-07)
 function figuresOf(participant, week, { elapsed, minPodiumWeeks, scoring, weekStarts }) {
   const entryOf = (row) => ({ linkedAt: participant.linkedAt, weekStartInstant: weekStarts.get(formatDateOnly(row.weekStart)) });
   const closedValid = participant.results
@@ -159,7 +166,8 @@ function figuresOf(participant, week, { elapsed, minPodiumWeeks, scoring, weekSt
     average: liveAverage(closedValid.map((row) => row.score), week.partial),
     validWeeks,
     weeksAt100: closedValid.filter((row) => Number(row.score) >= FULL_SCORE).length,
-    streak: currentStreak(participant.results),
+    streak: streakOf(participant.history),
+    jokerUsed: usedJokerIn(participant.history, participant.counted),
     partialScore: week.partial,
     weekStatus: week.status,
   };
@@ -179,6 +187,7 @@ function liveRow(student, required) {
     weeks100: student.weeksAt100,
     weeksAt100: student.weeksAt100,
     streak: student.streak,
+    jokerUsed: student.jokerUsed,
     currentWeekScore: numberOrNull(student.partialScore),
     weekStatus: student.weekStatus,
     entering: student.eligible ? null : { validWeeks: student.validWeeks, required },
@@ -234,14 +243,19 @@ export async function computeChallengeStandings(prisma, challenge, now) {
     activeParticipants(prisma, challenge),
     closesAtOf(prisma, challenge.trainerId, currentMonday, lastMonday),
   ]);
-  const results = participants.length > 0
-    ? await resultsByStudent(prisma, challenge.trainerId, participants.map((row) => row.studentId), currentMonday)
-    : new Map();
+  const studentIds = participants.map((row) => row.studentId);
+  const [results, history] = participants.length > 0
+    ? await Promise.all([
+      resultsByStudent(prisma, challenge.trainerId, studentIds, currentMonday),
+      historyOf(prisma, studentIds, { upTo: currentMonday }),
+    ])
+    : [new Map(), new Map()];
   const weekStarts = weekStartsOf(mondays, rules);
   const enriched = participants.map((row) => ({
     ...row,
     counted: countedWeeks(row, weekStarts, challenge.startScheduledAt),
     results: results.get(row.studentId) ?? [],
+    history: history.get(row.studentId) ?? [],
   }));
   const outcomes = await runningOutcomes(prisma, challenge.trainerId, runningMonday, enriched, scoring);
 

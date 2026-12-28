@@ -33,6 +33,7 @@ const PANEL_FIELDS_OF_A_FRESH_STUDENT = {
   pause: null,
   closedPause: null,
   entering: null,
+  jokerUsed: false,
 };
 
 let counter = 0;
@@ -423,6 +424,7 @@ e2eDescribe('e2e: consistency ranking trainer routes', () => {
           streak: 0,
           partialScore: 100,
           weekStatus: 'valid',
+          jokerUsed: false,
           pillars: { workouts: { expected: 2, done: 2 }, cardio: { expected: 1, done: 1 } },
         },
         {
@@ -436,6 +438,7 @@ e2eDescribe('e2e: consistency ranking trainer routes', () => {
           streak: 0,
           partialScore: 66.6667,
           weekStatus: 'valid',
+          jokerUsed: false,
           pillars: { workouts: { expected: 2, done: 2 }, cardio: { expected: 1, done: 0 } },
         },
         {
@@ -449,6 +452,7 @@ e2eDescribe('e2e: consistency ranking trainer routes', () => {
           streak: 0,
           partialScore: 33.3333,
           weekStatus: 'valid',
+          jokerUsed: false,
           pillars: { workouts: { expected: 2, done: 0 }, cardio: { expected: 1, done: 1 } },
         },
       ]);
@@ -613,6 +617,10 @@ e2eDescribe('e2e: consistency ranking trainer routes', () => {
         minWorkoutMinutes: 10,
         batchCount: 5,
         batchMinutes: 30,
+        streakThreshold: 100,
+        jokerEnabled: true,
+        badgesEnabled: true,
+        remindersEnabled: true,
       });
     });
 

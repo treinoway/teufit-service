@@ -168,6 +168,14 @@ Railway's deployment draining time (`RAILWAY_DEPLOYMENT_DRAINING_SECONDS` / the 
   `platform_billing.subscription_not_deleted` (a revoked plan's Asaas subscription could not be deleted; delete it by hand), and
   `platform_billing.refund_unverified` (a guarantee refund call failed and the payment could not be read back; check the payment
   at Asaas by hand: if it was refunded, remove the plan and its Asaas subscription by hand).
+- `ENABLE_PUSH` — push to the student app (Sunday reminder, Monday result, championship end,
+  "Parabenizar"), sent by the 15-minute consistency close job through FCM HTTP v1. Unset/`false`
+  (default) sends nothing. Turn it on only with `FIREBASE_PROJECT_ID`, `FCM_CLIENT_EMAIL` and
+  `FCM_PRIVATE_KEY` (service account of the Firebase project; `\n` escapes in the key are accepted)
+  set and APNs configured in the Firebase console; with it on but without the service account the
+  job logs a warning and skips the reminders.
+- `CONSISTENCY_REMINDERS_SCOPE` — `all` (default in every environment, AD-078) or `admins`
+  (only the students of trainers whose user holds the `admin` role).
 - `GIT_COMMIT` — Railway injects at build (falls back to package version).
 - `FRONTEND_REDIRECT_URL` — optional, falls back to `FRONTEND_URL`.
 

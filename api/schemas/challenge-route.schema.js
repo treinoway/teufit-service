@@ -7,7 +7,7 @@ import {
   challengeStatusValues,
   challengeVisibilityValues,
 } from '../../src/constants/challenge.js';
-import { Faixa, WeekStatus, pillarValues } from '../../src/constants/consistency-ranking.js';
+import { Faixa, WeekStatus, badgeTypeValues, pillarValues } from '../../src/constants/consistency-ranking.js';
 import { i18nField } from '../../src/i18n/schema-helpers.js';
 
 const authHeaders = {
@@ -502,6 +502,149 @@ export const closeChallengeSchema = {
   },
 };
 
+// ─── Trainer: championship summary (F4) ───────────────────────────────────────
+
+const MAX_CONGRATULATED_STUDENTS = 500;
+const MAX_CONGRATULATED_BADGES = 500;
+
+// One seal line of the summary with the student's final position and streak (GAM-30)
+const summarySealSchema = {
+  type: 'object',
+  properties: {
+    badgeId: { type: 'string', format: 'uuid' },
+    studentId: { type: 'string', format: 'uuid' },
+    displayName: { type: 'string', description: 'First name and initial of the last name' },
+    initials: { type: 'string' },
+    type: { type: 'string', enum: badgeTypeValues },
+    level: { type: 'integer', nullable: true, description: 'Sequência or Marco level' },
+    detail: {
+      type: 'object',
+      nullable: true,
+      description: 'Pódio: { position }; Maior evolução: { before, after, rise }',
+      properties: {
+        position: { type: 'integer' },
+        before: { type: 'number' },
+        after: { type: 'number' },
+        rise: { type: 'number' },
+      },
+    },
+    position: { type: 'integer', nullable: true, description: 'Final position; null outside the ranking' },
+    tied: { type: 'boolean', description: 'The final position is shared ("2º lugar dividido")' },
+    streak: { type: 'integer', nullable: true, description: 'Streak frozen at the close' },
+    congratulatedAt: { type: 'string', format: 'date-time', nullable: true },
+  },
+};
+
+const summaryResponseSchema = {
+  type: 'object',
+  properties: {
+    challengeId: { type: 'string', format: 'uuid' },
+    name: { type: 'string' },
+    startDate: { type: 'string', format: 'date' },
+    endDate: { type: 'string', format: 'date' },
+    weeks: { type: 'integer', description: 'N: championship weeks, also the weeks before compared' },
+    closedAt: { type: 'string', format: 'date-time' },
+    seenAt: { type: 'string', format: 'date-time', nullable: true, description: 'First time the trainer saw the summary; null opens the modal' },
+    rankedCount: { type: 'integer', description: 'Classified participants' },
+    average: { type: 'number', nullable: true, description: 'Mean of the classified averages, championship weights' },
+    beforeAverage: { type: 'number', nullable: true, description: 'Mean of their averages in the N weeks before the start, championship weights; null without a valid week before' },
+    fullCount: { type: 'integer', description: 'Students with Campeonato 100%' },
+    biggestEvolution: {
+      type: 'object',
+      nullable: true,
+      properties: {
+        rise: { type: 'number' },
+        students: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              studentId: { type: 'string', format: 'uuid' },
+              displayName: { type: 'string' },
+              initials: { type: 'string' },
+              before: { type: 'number' },
+              after: { type: 'number' },
+            },
+          },
+        },
+      },
+    },
+    full: { type: 'array', items: summarySealSchema, description: 'Campeonato 100% seals, by position' },
+    others: { type: 'array', items: summarySealSchema, description: 'Pódio, Maior evolução, then Sequência and Marco earned in the championship weeks' },
+    pendingCount: { type: 'integer', description: 'Students with a seal not congratulated yet ("Parabenizar os N")' },
+  },
+};
+
+const summaryErrors = {
+  401: errorResponseSchema,
+  403: errorResponseSchema,
+  404: errorResponseSchema,
+  409: errorResponseSchema,
+  500: errorResponseSchema,
+};
+
+export const getChampionshipSummarySchema = {
+  tags: ['challenges'],
+  summary: 'Summary of a closed weekly championship for its trainer: averages, 100% students and the other seals (GAM-28 to GAM-30)',
+  security: [{ bearerAuth: [] }],
+  headers: authHeaders,
+  params: idParams,
+  response: { 200: summaryResponseSchema, ...summaryErrors },
+};
+
+export const markChampionshipSummarySeenSchema = {
+  tags: ['challenges'],
+  summary: 'Store the first time the trainer saw the championship summary',
+  security: [{ bearerAuth: [] }],
+  headers: authHeaders,
+  params: idParams,
+  response: {
+    200: { type: 'object', properties: { seenAt: { type: 'string', format: 'date-time' } } },
+    ...summaryErrors,
+  },
+};
+
+export const congratulateChampionshipSchema = {
+  tags: ['challenges'],
+  summary: 'Parabenizar: push the congratulation to the listed students, the given seal lines or all not yet congratulated, and mark their seals (GAM-31, GAM-32)',
+  security: [{ bearerAuth: [] }],
+  headers: authHeaders,
+  params: idParams,
+  body: {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      studentIds: {
+        type: 'array',
+        minItems: 1,
+        maxItems: MAX_CONGRATULATED_STUDENTS,
+        items: { type: 'string', format: 'uuid' },
+        description: 'Students to congratulate; each must hold a seal of the summary',
+      },
+      badgeIds: {
+        type: 'array',
+        minItems: 1,
+        maxItems: MAX_CONGRATULATED_BADGES,
+        items: { type: 'string', format: 'uuid' },
+        description: 'Seal lines of the summary (badgeId) to congratulate: one push per student naming the seal of the line (the highest, 100% > Pódio > Maior evolução > Sequência > Marco, when a student has several), marking only these lines (GAM-31)',
+      },
+      all: { type: 'boolean', description: 'true: every student with a seal not congratulated yet' },
+    },
+  },
+  response: {
+    200: {
+      type: 'object',
+      properties: {
+        congratulatedStudentIds: { type: 'array', items: { type: 'string', format: 'uuid' }, description: 'Pushed and marked' },
+        failedStudentIds: { type: 'array', items: { type: 'string', format: 'uuid' }, description: 'No device or FCM failure; left unmarked to try again' },
+      },
+    },
+    400: badRequestErrorResponseSchema,
+    503: errorResponseSchema,
+    ...summaryErrors,
+  },
+};
+
 const consistencyEnteringSchema = {
   type: 'object',
   nullable: true,
@@ -527,6 +670,7 @@ const challengeConsistencyRowSchema = {
     weeks100: { type: 'integer' },
     weeksAt100: { type: 'integer' },
     streak: { type: 'integer' },
+    jokerUsed: { type: 'boolean', description: 'The student spent a joker in a week counted in the championship ("coringa usado no campeonato"); absent on the final standings of a closed championship' },
     currentWeekScore: { type: 'number', nullable: true, description: 'Partial score of the running week; null once closed' },
     weekStatus: { type: 'string', enum: Object.values(WeekStatus), nullable: true },
     entering: consistencyEnteringSchema,

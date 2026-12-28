@@ -10,6 +10,7 @@ import { currentWeekOf, weeklyStatus } from '../helpers/challenge-weeks.js';
 import { weekBounds, weekStartFor } from '../helpers/consistency-week.js';
 import { formatDateOnly } from '../helpers/date-helpers.js';
 import { computeChallengeStandings, ownedChallenge } from './challenge-consistency-service.js';
+import { awardChampionshipBadges } from './championship-badge-service.js';
 import { getConfig, ruleForWeek } from './consistency-config-service.js';
 
 const LOCK_KEY_PREFIX = 'challenge-close';
@@ -75,17 +76,19 @@ function standingData(challengeId, row, now) {
   };
 }
 
-// Freezes the standings and closes the championship in its own transaction; null when another run holds the lock or already closed it
+// Freezes the standings, grants the championship seals (GAM-08 to GAM-10) and closes the championship in its own transaction; null when another run holds the lock, already closed it or it was cancelled (GAM-50)
 function closeChallengeLocked(prisma, challengeId, now) {
   return prisma.$transaction(async (tx) => {
     if (!(await tryAcquireCloseLock(tx, challengeId))) return null;
     const challenge = await tx.challenge.findUnique({ where: { id: challengeId } });
     if (!challenge || challenge.closedAt || challenge.cancelledAt) return null;
     const { rows, entering } = await computeChallengeStandings(tx, challenge, now);
+    const frozenRows = [...rows, ...entering];
     await tx.challengeConsistencyStanding.createMany({
-      data: [...rows, ...entering].map((row) => standingData(challengeId, row, now)),
+      data: frozenRows.map((row) => standingData(challengeId, row, now)),
       skipDuplicates: true,
     });
+    await awardChampionshipBadges(tx, challenge, frozenRows, now);
     await tx.challenge.update({ where: { id: challengeId }, data: { closedAt: now } });
     return { ranked: rows.length, entering: entering.length };
   }, TRANSACTION_OPTIONS);

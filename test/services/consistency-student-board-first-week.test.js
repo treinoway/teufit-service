@@ -118,7 +118,7 @@ describe('getStudentBoard me.week when the running week does not count for the p
 
       const { me } = await camilaBoard();
 
-      expect(runningWeekOf(me)).toEqual({ week: 3, weekStart: RUNNING_WEEK_START, status: WeekStripStatus.NEUTRAL, score: null });
+      expect(runningWeekOf(me)).toEqual({ week: 3, weekStart: RUNNING_WEEK_START, status: WeekStripStatus.NEUTRAL, score: null, jokerUsed: false });
     });
 
     it('should return me.week null even when the visibility hides the ranking figures', async () => {
