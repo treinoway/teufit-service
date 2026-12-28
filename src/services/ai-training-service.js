@@ -621,8 +621,21 @@ function validateStudentProtocolInput(input) {
   }
 }
 
-// Protocol row of a routine created straight on a student: active, no template behind it, date-only dates.
+// Throws a validation error naming expirationDate when it falls before startDate; the same day is accepted.
+function assertExpirationNotBeforeStart(startDate, expirationDate) {
+  if (expirationDate.getTime() < startDate.getTime()) {
+    throw new ValidationAppError({
+      message: "expirationDate must be on or after startDate",
+      details: [{ field: "expirationDate", message: "must be on or after startDate" }],
+    });
+  }
+}
+
+// Protocol row of a routine created straight on a student: active, no template behind it, date-only dates in order.
 function studentProtocolData(trainerId, input) {
+  const startDate = parseRequiredAiDate(input.startDate, "startDate");
+  const expirationDate = parseRequiredAiDate(input.expirationDate, "expirationDate");
+  assertExpirationNotBeforeStart(startDate, expirationDate);
   return {
     trainerId,
     assigneeId: input.assigneeId,
@@ -630,8 +643,8 @@ function studentProtocolData(trainerId, input) {
     name: input.name,
     description: input.description || null,
     status: TrainingStatus.ACTIVE,
-    startDate: parseRequiredAiDate(input.startDate, "startDate"),
-    expirationDate: parseRequiredAiDate(input.expirationDate, "expirationDate"),
+    startDate,
+    expirationDate,
     genderOrdination: input.genderOrdination || null,
     trainingLevel: input.trainingLevel || null,
     type: input.type || null,

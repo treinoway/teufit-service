@@ -115,7 +115,7 @@ describe.each(['startDate', 'expirationDate'])('create_protocol %s strict date-o
   })
 
   it('should accept a February 29 of a leap year and store that day', async () => {
-    const result = await createProtocol({ [field]: LEAP_DAY })
+    const result = await createProtocol({ startDate: LEAP_DAY, expirationDate: LEAP_DAY })
 
     expect(result.success).toBe(true)
     expect(formatDateOnly(writes.protocols[0][field])).toBe(LEAP_DAY)
