@@ -3,6 +3,8 @@ import s3BucketHandler from '../config/s3-bucket-handler.js';
 import { isS3Key } from './avatar-service.js';
 import { buildStudentPhotoKeyPrefix } from '../helpers/student-feedback-photo.js';
 import { ForbiddenAppError, NotFoundAppError, ConflictAppError } from '../errors/app-error.js';
+import { normalizeCollaboratorEmail } from '../helpers/collaborator-invite.js';
+import { CollaborationStatus, CollaboratorActivityEvent, CollaboratorActivityKind } from '../constants/collaborator.js';
 
 const DELETION_TRANSACTION_OPTIONS = { timeout: 30_000, maxWait: 10_000 };
 
@@ -37,6 +39,40 @@ function deleteFeedbackPhotoFolder(userId, logger) {
     .catch((error) => {
       logger.error({ error }, 'Failed to delete the feedback photo folder of deleted account (non-critical)');
     });
+}
+
+// Ends the deleted user's ACTIVE collaborations as LEFT (freeing the owners' seats), with a "left" membership event each
+async function leaveActiveCollaborations(tx, userId, now) {
+  const collaborations = await tx.trainerCollaboration.findMany({
+    where: { collaboratorUserId: userId, status: CollaborationStatus.ACTIVE },
+    select: { id: true, ownerTrainerId: true },
+  });
+  if (collaborations.length === 0) return;
+  await tx.trainerCollaboration.updateMany({
+    where: { id: { in: collaborations.map((collaboration) => collaboration.id) }, status: CollaborationStatus.ACTIVE },
+    data: { status: CollaborationStatus.LEFT, endedAt: now },
+  });
+  await tx.collaboratorActivity.createMany({
+    data: collaborations.map((collaboration) => ({
+      collaborationId: collaboration.id,
+      ownerTrainerId: collaboration.ownerTrainerId,
+      actorUserId: userId,
+      kind: CollaboratorActivityKind.MEMBERSHIP,
+      event: CollaboratorActivityEvent.LEFT,
+    })),
+  });
+}
+
+// Deletes the pending and expired collaborator invites addressed to the deleted user's email (stored lowercase, so an exact match)
+async function deletePendingCollaborationInvites(tx, email) {
+  const normalizedEmail = normalizeCollaboratorEmail(email);
+  if (!normalizedEmail) return;
+  await tx.trainerCollaboration.deleteMany({
+    where: {
+      email: normalizedEmail,
+      status: { in: [CollaborationStatus.PENDING, CollaborationStatus.EXPIRED] },
+    },
+  });
 }
 
 export async function deleteOwnAccount(userId, logger = console) {
@@ -75,6 +111,7 @@ export async function deleteOwnAccount(userId, logger = console) {
   }
 
   const feedbackPhotoKeys = await findFeedbackPhotoKeys(userId);
+  const deletedAt = new Date();
 
   await prisma.$transaction(async (tx) => {
     await tx.account.deleteMany({ where: { userId } });
@@ -129,6 +166,9 @@ export async function deleteOwnAccount(userId, logger = console) {
         : { userId },
     });
 
+    await leaveActiveCollaborations(tx, userId, deletedAt);
+    await deletePendingCollaborationInvites(tx, user.email);
+
     await tx.user.update({
       where: { id: userId },
       data: {
@@ -140,7 +180,7 @@ export async function deleteOwnAccount(userId, logger = console) {
         gender: null,
         birthDate: null,
         avatarUrl: null,
-        deletedAt: new Date(),
+        deletedAt,
       },
     });
   }, DELETION_TRANSACTION_OPTIONS);

@@ -42,6 +42,10 @@ import {
   updateConfigSchema,
 } from '../schemas/consistency-ranking-route.schema.js';
 import { prisma } from '../../src/db.js';
+import { CollaboratorArea } from '../../src/constants/collaborator.js';
+
+// Collaborators acting in the owner's account reach these routes through this area.
+const COLLABORATOR_CONFIG = Object.freeze({ collaboratorArea: CollaboratorArea.CHALLENGES });
 
 const MONDAY_UTC_DAY = 1;
 const WEEK_START_FORMAT = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -128,63 +132,63 @@ export async function buildPanelStandingsPayload(trainerId, { seasonNumber, filt
 export async function consistencyRankingRoutes(fastify) {
   const preHandler = [authenticate];
 
-  fastify.get('/trainer/consistency-ranking/standings', { preHandler, schema: getStandingsPanelSchema }, async (request, reply) => {
+  fastify.get('/trainer/consistency-ranking/standings', { config: COLLABORATOR_CONFIG, preHandler, schema: getStandingsPanelSchema }, async (request, reply) => {
     const trainerId = await requireTrainerId(request.user.id);
     const { season, filter, q } = request.query;
     return reply.send(await buildPanelStandingsPayload(trainerId, { seasonNumber: season, filter, q }));
   });
 
-  fastify.get('/trainer/consistency-ranking/students/:studentId', { preHandler, schema: getStudentPanelSchema }, async (request, reply) => {
+  fastify.get('/trainer/consistency-ranking/students/:studentId', { config: COLLABORATOR_CONFIG, preHandler, schema: getStudentPanelSchema }, async (request, reply) => {
     const trainerId = await requireTrainerId(request.user.id);
     return reply.send(await getStudentPanel(prisma, trainerId, request.params.studentId, new Date()));
   });
 
-  fastify.post('/trainer/consistency-ranking/students/:studentId/contacts', { preHandler, schema: logContactSchema }, async (request, reply) => {
+  fastify.post('/trainer/consistency-ranking/students/:studentId/contacts', { config: COLLABORATOR_CONFIG, preHandler, schema: logContactSchema }, async (request, reply) => {
     const trainerId = await requireTrainerId(request.user.id);
     const logged = await logContact(prisma, trainerId, request.params.studentId, request.body?.pillar, new Date());
     return reply.code(201).send(logged);
   });
 
-  fastify.put('/trainer/consistency-ranking/students/:studentId/targets', { preHandler, schema: adjustTargetSchema }, async (request, reply) => {
+  fastify.put('/trainer/consistency-ranking/students/:studentId/targets', { config: COLLABORATOR_CONFIG, preHandler, schema: adjustTargetSchema }, async (request, reply) => {
     const trainerId = await requireTrainerId(request.user.id);
     return reply.send(await adjustTarget(prisma, trainerId, request.params.studentId, request.body, new Date()));
   });
 
-  fastify.get('/trainer/consistency-ranking/history', { preHandler, schema: getHistorySchema }, async (request, reply) => {
+  fastify.get('/trainer/consistency-ranking/history', { config: COLLABORATOR_CONFIG, preHandler, schema: getHistorySchema }, async (request, reply) => {
     const trainerId = await requireTrainerId(request.user.id);
     return reply.send(await getGeneralHistory(prisma, trainerId));
   });
 
-  fastify.get('/trainer/consistency-ranking/seasons', { preHandler, schema: getSeasonsSchema }, async (request, reply) => {
+  fastify.get('/trainer/consistency-ranking/seasons', { config: COLLABORATOR_CONFIG, preHandler, schema: getSeasonsSchema }, async (request, reply) => {
     const trainerId = await requireTrainerId(request.user.id);
     return reply.send({ seasons: await listSeasonSummaries(prisma, trainerId) });
   });
 
-  fastify.get('/trainer/consistency-ranking/config', { preHandler, schema: getConfigSchema }, async (request, reply) => {
+  fastify.get('/trainer/consistency-ranking/config', { config: COLLABORATOR_CONFIG, preHandler, schema: getConfigSchema }, async (request, reply) => {
     const trainerId = await requireTrainerId(request.user.id);
     return reply.send(await getConfig(prisma, trainerId, new Date()));
   });
 
-  fastify.put('/trainer/consistency-ranking/config', { preHandler, schema: updateConfigSchema }, async (request, reply) => {
+  fastify.put('/trainer/consistency-ranking/config', { config: COLLABORATOR_CONFIG, preHandler, schema: updateConfigSchema }, async (request, reply) => {
     const trainerId = await requireTrainerId(request.user.id);
     return reply.send(await updateConfig(prisma, trainerId, request.body, new Date()));
   });
 
-  fastify.post('/trainer/consistency-ranking/pauses', { preHandler, schema: pauseWeekSchema }, async (request, reply) => {
+  fastify.post('/trainer/consistency-ranking/pauses', { config: COLLABORATOR_CONFIG, preHandler, schema: pauseWeekSchema }, async (request, reply) => {
     const trainerId = await requireTrainerId(request.user.id);
     const { weekStart, studentId, reason } = request.body;
     const result = await pauseWeek(prisma, trainerId, { weekStart: parseWeekStart(weekStart), studentId, reason }, new Date());
     return reply.send(result);
   });
 
-  fastify.delete('/trainer/consistency-ranking/pauses', { preHandler, schema: resumeWeekSchema }, async (request, reply) => {
+  fastify.delete('/trainer/consistency-ranking/pauses', { config: COLLABORATOR_CONFIG, preHandler, schema: resumeWeekSchema }, async (request, reply) => {
     const trainerId = await requireTrainerId(request.user.id);
     const { weekStart, studentId } = request.body;
     const result = await resumeWeek(prisma, trainerId, { weekStart: parseWeekStart(weekStart), studentId }, new Date());
     return reply.send(result);
   });
 
-  fastify.post('/trainer/consistency-ranking/seasons/current/close', { preHandler, schema: closeCurrentSeasonSchema }, async (request, reply) => {
+  fastify.post('/trainer/consistency-ranking/seasons/current/close', { config: COLLABORATOR_CONFIG, preHandler, schema: closeCurrentSeasonSchema }, async (request, reply) => {
     const trainerId = await requireTrainerId(request.user.id);
     const season = await requestEarlyClose(prisma, trainerId, new Date());
     return reply.send(serializeClosedRequest(season));

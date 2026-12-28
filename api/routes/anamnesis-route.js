@@ -3,6 +3,10 @@ import { authenticate, requireRole } from '../middleware/auth.js';
 import * as service from '../../src/services/anamnesis-service.js';
 import * as schema from '../schemas/anamnesis-route.schema.js';
 import { runAfterResponse } from '../../src/helpers/run-after-response.js';
+import { CollaboratorArea } from '../../src/constants/collaborator.js';
+
+// Collaborators acting in the owner's account reach these routes through this area.
+const COLLABORATOR_CONFIG = Object.freeze({ collaboratorArea: CollaboratorArea.ANAMNESES });
 
 export async function anamnesisRoutes(fastify) {
   // ═══════════════════════════════════════════════════════════
@@ -13,6 +17,7 @@ export async function anamnesisRoutes(fastify) {
   fastify.post(
     '/trainer/anamneses',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.createAnamnesisSchema,
     },
@@ -26,6 +31,7 @@ export async function anamnesisRoutes(fastify) {
   fastify.get(
     '/trainer/anamneses',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.listAnamnesisSchema,
     },
@@ -39,6 +45,7 @@ export async function anamnesisRoutes(fastify) {
   fastify.get(
     '/trainer/anamneses/:anamnesisId',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.getAnamnesisSchema,
     },
@@ -52,6 +59,7 @@ export async function anamnesisRoutes(fastify) {
   fastify.patch(
     '/trainer/anamneses/:anamnesisId',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.updateAnamnesisSchema,
     },
@@ -69,6 +77,7 @@ export async function anamnesisRoutes(fastify) {
   fastify.delete(
     '/trainer/anamneses/:anamnesisId',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.deleteAnamnesisSchema,
     },
@@ -86,6 +95,7 @@ export async function anamnesisRoutes(fastify) {
   fastify.post(
     '/trainer/anamneses/:anamnesisId/sections',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.addSectionSchema,
     },
@@ -105,6 +115,7 @@ export async function anamnesisRoutes(fastify) {
   fastify.patch(
     '/trainer/anamneses/:anamnesisId/sections/reorder',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.reorderSectionsSchema,
     },
@@ -122,6 +133,7 @@ export async function anamnesisRoutes(fastify) {
   fastify.patch(
     '/trainer/anamneses/:anamnesisId/sections/:sectionId',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.updateSectionSchema,
     },
@@ -140,6 +152,7 @@ export async function anamnesisRoutes(fastify) {
   fastify.delete(
     '/trainer/anamneses/:anamnesisId/sections/:sectionId',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.deleteSectionSchema,
     },
@@ -161,6 +174,7 @@ export async function anamnesisRoutes(fastify) {
   fastify.post(
     '/trainer/anamneses/:anamnesisId/sections/:sectionId/questions',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.addQuestionSchema,
     },
@@ -179,6 +193,7 @@ export async function anamnesisRoutes(fastify) {
   fastify.patch(
     '/trainer/anamneses/:anamnesisId/sections/:sectionId/questions/:questionId',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.updateQuestionSchema,
     },
@@ -198,6 +213,7 @@ export async function anamnesisRoutes(fastify) {
   fastify.delete(
     '/trainer/anamneses/:anamnesisId/sections/:sectionId/questions/:questionId',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.deleteQuestionSchema,
     },
@@ -220,6 +236,7 @@ export async function anamnesisRoutes(fastify) {
   fastify.post(
     '/trainer/students/:studentId/anamneses',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.linkAnamnesisToStudentSchema,
     },
@@ -249,6 +266,7 @@ export async function anamnesisRoutes(fastify) {
   fastify.get(
     '/trainer/students/:studentId/anamneses',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.listStudentAnamnesisSchema,
     },
@@ -265,6 +283,7 @@ export async function anamnesisRoutes(fastify) {
   fastify.delete(
     '/trainer/students/:studentId/anamneses/:anamnesisId',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.unlinkAnamnesisFromStudentSchema,
     },
@@ -286,6 +305,7 @@ export async function anamnesisRoutes(fastify) {
   fastify.post(
     '/trainer/anamneses/:anamnesisId/fork',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.forkAnamnesisSchema,
     },
@@ -303,6 +323,7 @@ export async function anamnesisRoutes(fastify) {
   fastify.post(
     '/trainer/anamneses/:anamnesisId/copy',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.copyAnamnesisSchema,
     },
@@ -320,6 +341,7 @@ export async function anamnesisRoutes(fastify) {
   fastify.get(
     '/trainer/students/:studentId/anamneses/:anamnesisId/response',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.getStudentAnamnesisResponseSchema,
     },
@@ -341,6 +363,7 @@ export async function anamnesisRoutes(fastify) {
   fastify.get(
     '/trainer/students/:studentId/anamneses/:anamnesisId/fill',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.getTrainerAnamnesisFillSchema,
     },
@@ -358,6 +381,7 @@ export async function anamnesisRoutes(fastify) {
   fastify.patch(
     '/trainer/students/:studentId/anamneses/:anamnesisId/response/draft',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.saveTrainerAnamnesisResponseDraftSchema,
     },
@@ -376,6 +400,7 @@ export async function anamnesisRoutes(fastify) {
   fastify.post(
     '/trainer/students/:studentId/anamneses/:anamnesisId/response',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.submitTrainerAnamnesisResponseSchema,
     },

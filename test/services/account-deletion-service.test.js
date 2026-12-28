@@ -33,6 +33,8 @@ vi.mock('../../src/db.js', () => ({
     studentInvite: { deleteMany: vi.fn() },
     aiInteractionLog: { updateMany: vi.fn() },
     trainerInvite: { deleteMany: vi.fn() },
+    trainerCollaboration: { findMany: vi.fn(async () => []), updateMany: vi.fn(), deleteMany: vi.fn() },
+    collaboratorActivity: { createMany: vi.fn() },
     $transaction: vi.fn(),
   },
 }));

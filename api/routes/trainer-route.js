@@ -11,6 +11,10 @@ import {
   unlinkStudentSchema,
 } from '../schemas/trainer-route.schema.js';
 import { prisma } from '../../src/db.js';
+import { CollaboratorArea } from '../../src/constants/collaborator.js';
+
+// Collaborators acting in the owner's account reach these routes through this area.
+const COLLABORATOR_CONFIG = Object.freeze({ collaboratorArea: CollaboratorArea.STUDENTS });
 
 /**
  * Rest-ish trainer resource routes.
@@ -82,6 +86,7 @@ export async function trainerRoutes(fastify) {
   fastify.get(
     '/trainer/students',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: listStudentsSchema,
     },
@@ -107,6 +112,7 @@ export async function trainerRoutes(fastify) {
   fastify.get(
     '/trainer/students/search',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: searchStudentsSchema,
     },
@@ -138,6 +144,7 @@ export async function trainerRoutes(fastify) {
   fastify.get(
     '/trainer/students/:studentId',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: getLinkedStudentSchema,
     },
@@ -153,6 +160,7 @@ export async function trainerRoutes(fastify) {
   fastify.delete(
     '/trainer/students/:studentId',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: unlinkStudentSchema,
     },

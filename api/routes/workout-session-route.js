@@ -2,6 +2,10 @@ import { Roles } from '../../src/constants/roles.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
 import * as service from '../../src/services/workout-session-service.js';
 import * as schema from '../schemas/workout-session-route.schema.js';
+import { CollaboratorArea } from '../../src/constants/collaborator.js';
+
+// Collaborators acting in the owner's account reach these routes through this area.
+const COLLABORATOR_CONFIG = Object.freeze({ collaboratorArea: CollaboratorArea.STUDENTS });
 
 export async function workoutSessionRoutes(fastify) {
   // ═══════════════════════════════════════════════════════════
@@ -221,6 +225,7 @@ export async function workoutSessionRoutes(fastify) {
   fastify.get(
     '/trainer/students/:studentId/workout-sessions',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.listStudentSessionsSchema,
     },
@@ -238,6 +243,7 @@ export async function workoutSessionRoutes(fastify) {
   fastify.get(
     '/trainer/students/:studentId/workout-sessions/:sessionId',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.getStudentSessionSchema,
     },

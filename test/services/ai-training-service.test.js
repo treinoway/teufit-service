@@ -339,7 +339,7 @@ describe('ai-training-service', () => {
 
       const result = await processAiChat('user-1', { message: 'Olá' })
 
-      expect(prisma.aiConversation.create).toHaveBeenCalledWith({ data: { userId: 'user-1' } })
+      expect(prisma.aiConversation.create).toHaveBeenCalledWith({ data: { userId: 'user-1', collaborationId: null } })
       expect(result.conversationId).toBe('new-conv-1')
       expect(result.actionsExecuted).toEqual([])
       expect(result.message).toBe('Como posso ajudar hoje?')
@@ -694,7 +694,7 @@ describe('ai-training-service', () => {
       const result = await listConversations('user-1')
 
       expect(prisma.aiConversation.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { userId: 'user-1' }, orderBy: { updatedAt: 'desc' } }),
+        expect.objectContaining({ where: { userId: 'user-1', collaborationId: null }, orderBy: { updatedAt: 'desc' } }),
       )
       expect(result).toEqual(mockConversations)
     })

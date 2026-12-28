@@ -14,19 +14,23 @@ import { resolveTrainerOwnerOrThrow } from '../../src/services/professional-owne
 import { getFinanceOverviewSchema } from '../schemas/trainer-finance-route.schema.js';
 import { prisma } from '../../src/db.js';
 import s3BucketHandler from '../../src/config/s3-bucket-handler.js';
+import { CollaboratorArea } from '../../src/constants/collaborator.js';
+
+// Collaborators acting in the owner's account reach these routes through this area.
+const COLLABORATOR_CONFIG = Object.freeze({ collaboratorArea: CollaboratorArea.FINANCE });
 
 /**
  * Registers the finance overview (and, when a summary schema is given, the summary) under a prefix.
  *
  * @param {import('fastify').FastifyInstance} fastify
- * @param {{ prefix: string, preHandler: Function[], resolveOwner: Function, schemas: object }} config
+ * @param {{ prefix: string, preHandler: Function[], resolveOwner: (prisma: object, userId: string, request: object) => Promise<object>, schemas: object }} config
  */
 export function registerFinanceRoutes(fastify, { prefix, preHandler, resolveOwner, schemas }) {
   fastify.get(
     `${prefix}/finance/overview`,
-    { preHandler, schema: schemas.getFinanceOverview },
+    { config: COLLABORATOR_CONFIG, preHandler, schema: schemas.getFinanceOverview },
     async (request, reply) => {
-      const owner = await resolveOwner(prisma, request.user.id);
+      const owner = await resolveOwner(prisma, request.user.id, request);
       const overview = await getFinanceOverview(
         prisma,
         owner,
@@ -40,9 +44,9 @@ export function registerFinanceRoutes(fastify, { prefix, preHandler, resolveOwne
   if (schemas.getFinanceSummary) {
     fastify.get(
       `${prefix}/finance/summary`,
-      { preHandler, schema: schemas.getFinanceSummary },
+      { config: COLLABORATOR_CONFIG, preHandler, schema: schemas.getFinanceSummary },
       async (request, reply) => {
-        const owner = await resolveOwner(prisma, request.user.id);
+        const owner = await resolveOwner(prisma, request.user.id, request);
         return reply.send(await getFinanceSummary(prisma, owner));
       },
     );

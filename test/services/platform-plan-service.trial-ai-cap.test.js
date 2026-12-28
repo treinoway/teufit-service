@@ -39,6 +39,7 @@ const TRIAL_EFFECTIVE_LIMITS = Object.freeze({
   aiActionsTrainerCap: TRIAL_TRAINER_CAP,
   branding: true,
   championships: true,
+  collaboratorCap: 5,
 });
 const SCOPE_STUDENT = 'student';
 const SCOPE_TRAINER = 'trainer';

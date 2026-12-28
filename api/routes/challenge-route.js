@@ -50,6 +50,12 @@ import {
   congratulateChampionshipSchema,
 } from '../schemas/challenge-route.schema.js';
 import { getMyChallengeConsistencySchema } from '../schemas/my-consistency-ranking-route.schema.js';
+import { CollaboratorArea, CollaboratorLevel } from '../../src/constants/collaborator.js';
+
+// Collaborators acting in the owner's account reach these routes through this area.
+const COLLABORATOR_CONFIG = Object.freeze({ collaboratorArea: CollaboratorArea.CHALLENGES });
+// Reads sent as POST (previewing participants; marking the summary seen, which the web fires on its own at first visit): view is enough and nothing is logged.
+const COLLABORATOR_READ_CONFIG = Object.freeze({ ...COLLABORATOR_CONFIG, collaboratorLevel: CollaboratorLevel.VIEW });
 
 export async function challengeRoutes(fastify) {
   // ─── Trainer: CRUD ────────────────────────────────────────────────────────
@@ -57,6 +63,7 @@ export async function challengeRoutes(fastify) {
   fastify.post(
     '/trainer/challenges',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: createChallengeSchema,
     },
@@ -73,6 +80,7 @@ export async function challengeRoutes(fastify) {
   fastify.get(
     '/trainer/challenges',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: listChallengesSchema,
     },
@@ -90,6 +98,7 @@ export async function challengeRoutes(fastify) {
   fastify.get(
     '/trainer/challenges/:id',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: getChallengeSchema,
     },
@@ -106,6 +115,7 @@ export async function challengeRoutes(fastify) {
   fastify.patch(
     '/trainer/challenges/:id',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: updateChallengeSchema,
     },
@@ -123,6 +133,7 @@ export async function challengeRoutes(fastify) {
   fastify.post(
     '/trainer/challenges/:id/cancel',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: cancelChallengeSchema,
     },
@@ -139,6 +150,7 @@ export async function challengeRoutes(fastify) {
   fastify.delete(
     '/trainer/challenges/:id',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: deleteChallengeSchema,
     },
@@ -155,6 +167,7 @@ export async function challengeRoutes(fastify) {
   fastify.post(
     '/trainer/challenges/:id/close',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: closeChallengeSchema,
     },
@@ -172,6 +185,7 @@ export async function challengeRoutes(fastify) {
   fastify.get(
     '/trainer/challenges/:id/consistency',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: getChallengeConsistencySchema,
     },
@@ -184,6 +198,7 @@ export async function challengeRoutes(fastify) {
   fastify.get(
     '/trainer/challenges/:id/summary',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: getChampionshipSummarySchema,
     },
@@ -193,6 +208,7 @@ export async function challengeRoutes(fastify) {
   fastify.post(
     '/trainer/challenges/:id/summary/seen',
     {
+      config: COLLABORATOR_READ_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: markChampionshipSummarySeenSchema,
     },
@@ -202,6 +218,7 @@ export async function challengeRoutes(fastify) {
   fastify.post(
     '/trainer/challenges/:id/congratulations',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: congratulateChampionshipSchema,
     },
@@ -216,6 +233,7 @@ export async function challengeRoutes(fastify) {
   fastify.get(
     '/trainer/challenges/:id/ranking',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: getChallengeRankingSchema,
     },
@@ -233,6 +251,7 @@ export async function challengeRoutes(fastify) {
   fastify.get(
     '/trainer/challenges/:id/participants',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: listParticipantsSchema,
     },
@@ -250,6 +269,7 @@ export async function challengeRoutes(fastify) {
   fastify.post(
     '/trainer/challenges/:id/participants',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: addParticipantsSchema,
     },
@@ -267,6 +287,7 @@ export async function challengeRoutes(fastify) {
   fastify.delete(
     '/trainer/challenges/:id/participants/:studentId',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: removeParticipantSchema,
     },
@@ -286,6 +307,7 @@ export async function challengeRoutes(fastify) {
   fastify.post(
     '/trainer/challenges/preview-participants',
     {
+      config: COLLABORATOR_READ_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: previewParticipantsSchema,
     },

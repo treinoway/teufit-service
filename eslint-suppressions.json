@@ -570,7 +570,7 @@
   },
   "src/services/ai-training-service.js": {
     "local/function-header-comment": {
-      "count": 23
+      "count": 20
     },
     "local/no-comments-in-function": {
       "count": 59
