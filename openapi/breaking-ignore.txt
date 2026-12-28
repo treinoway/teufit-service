@@ -27,3 +27,5 @@ GET /me added the optional property `platformPlan/paymentMethod` to the response
 GET /me added the optional property `platformPlan/pendingTier` to the response with the `200` status
 GET /me added the optional property `platformPlan/priceAmount` to the response with the `200` status
 GET /me added the optional property `platformPlan/trialEndsAt` to the response with the `200` status
+# 2026-12-28 collaborators: new optional limit in GET /me platformPlan.limits (schema has additionalProperties: false; clients do not validate responses).
+GET /me added the optional property `platformPlan/limits/collaboratorCap` to the response with the `200` status
