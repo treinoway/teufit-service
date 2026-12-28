@@ -1,11 +1,11 @@
 import { prisma } from "../db.js";
-import { AppError } from "../errors/app-error.js";
+import { AppError, ValidationAppError } from "../errors/app-error.js";
 import { AI_TOOLS, AI_ERRORS, AI_LIMITS, AI_RETRY, AI_MODELS, AI_MESSAGE_CODES, AI_INTERACTION_LOG, TRAINER_TIME_ZONE } from "../constants/ai.js";
 import { SubscriptionMessageCode } from "../constants/subscription.js";
 import { createTurnUsageMeter } from "./ai-token-usage-service.js";
 import { writeInteractionLog } from "./ai-interaction-log-service.js";
 import * as studentDashboardService from "./student-dashboard-service.js";
-import { assertCanUseAi, recordAiAction } from "./platform-plan-service.js";
+import { assertCanUseAi, assertStudentActiveOnPlan, recordAiAction } from "./platform-plan-service.js";
 import {
   validateCategory,
   validateWeekDay,
@@ -17,8 +17,8 @@ import {
   validateProtocolType,
   resolvePrescriptionMode,
 } from "../helpers/training-validators.js";
-import { PrescriptionMode, prescriptionModeValues } from "../constants/training.js";
-import { importFromTemplate, updateProtocol } from "./training-protocol-service.js";
+import { PrescriptionMode, TrainingStatus, prescriptionModeValues } from "../constants/training.js";
+import { importFromTemplate, normalizeProtocolDateFields, updateProtocol } from "./training-protocol-service.js";
 import { createExerciseTemplate, updateExerciseTemplate } from "./exercise-template-service.js";
 import { maybeMarkFirstProtocolCreated } from "./trainer-onboarding-service.js";
 import { updateProtocolTemplate } from "./training-protocol-template-service.js";
@@ -37,12 +37,15 @@ import { translate } from "../i18n/index.js";
 import { getLlmProvider } from "../llm/index.js";
 import { isLlmConfigured, resolveProviderName } from "../llm/config.js";
 import { withDeadlockRetry } from "../helpers/db-retry.js";
+import { formatDateOnly, parseDateOnlyAsUtc } from "../helpers/date-helpers.js";
+import { estimateWorkoutDuration } from "../helpers/workout-duration.js";
 import { searchExerciseLibrary } from "../helpers/exercise-library-search.js";
 import { addToExerciseLibraryIndex, findLibraryExercise, libraryExerciseFields, loadExerciseLibraryIndex } from "../helpers/exercise-library-match.js";
 import { toLinkCreateInput } from "../helpers/advanced-technique-refs.js";
 import { inheritSelectionBatch } from "./advanced-technique-service.js";
 
 const CONVERSATION_TITLE_MAX_LENGTH = 100;
+const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const NOOP_TRACE = startGuardedTurn(null);
 
 // Resolves the active LLM model identifier for interaction and token-usage logging.
@@ -286,6 +289,9 @@ export function didPreviousAssistantMessageListExercises(conversationHistory) {
   return false;
 }
 
+// Tools whose result is a routine with its trainings (summarized per training).
+const CREATES_PROTOCOL_TRAININGS = new Set([AI_TOOLS.CREATE_PROTOCOL_TEMPLATE, AI_TOOLS.CREATE_PROTOCOL]);
+
 /**
  * Checks whether a successful tool result created at least one training without exercises.
  * Only relevant for tools that create trainings; add_exercises_to_training always adds some.
@@ -304,11 +310,19 @@ function resultHasEmptyTrainings(toolName, toolResult, summary) {
     return created.some((training) => (training.exercises?.length ?? 0) === 0);
   }
 
-  if (toolName === AI_TOOLS.CREATE_PROTOCOL_TEMPLATE && Array.isArray(summary.trainings)) {
+  if (CREATES_PROTOCOL_TRAININGS.has(toolName) && Array.isArray(summary.trainings)) {
     return summary.trainings.some((t) => (t.exercisesCount ?? 0) === 0);
   }
 
   return false;
+}
+
+// " com N treinos: A (day), B" for a summarized routine; empty when it has no trainings.
+function describeSummaryTrainings(summary) {
+  const count = summary.trainingsCount || 0;
+  if (count === 0) return "";
+  const list = (summary.trainings ?? []).map((t) => (t.weekDay ? `${t.name} (${t.weekDay})` : t.name)).join(", ");
+  return ` com ${count} treinos: ${list}`;
 }
 
 /**
@@ -347,19 +361,13 @@ function buildToolResultMessage(toolName, toolResult, conversationHistory = []) 
       break;
     }
 
-    case AI_TOOLS.CREATE_PROTOCOL_TEMPLATE: {
-      const trCount = summary.trainingsCount || 0;
-      const trList =
-        summary.trainings
-          ?.map((t) => {
-            const day = t.weekDay ? ` (${t.weekDay})` : "";
-            return `${t.name}${day}`;
-          })
-          .join(", ") || "";
-      const trText = trCount > 0 ? ` com ${trCount} treinos: ${trList}` : "";
-      baseMessage = `Rotina "${data?.name || "nova"}"${trText} criada na sua biblioteca!`;
+    case AI_TOOLS.CREATE_PROTOCOL_TEMPLATE:
+      baseMessage = `Rotina "${data?.name || "nova"}"${describeSummaryTrainings(summary)} criada na sua biblioteca!`;
       break;
-    }
+
+    case AI_TOOLS.CREATE_PROTOCOL:
+      baseMessage = `Rotina "${data?.name || "nova"}" criada para o aluno${describeSummaryTrainings(summary)}.`;
+      break;
 
     case AI_TOOLS.ADD_TRAINING_TO_PROTOCOL: {
       const count = Array.isArray(data) ? data.length : 1;
@@ -508,6 +516,154 @@ async function matchLibraryExercises(tx, library, trainerId, exercises) {
 // Technique selections the trainer may see, copied from each library template (none for a missing one).
 function inheritLibraryTechniques(tx, trainerId, templates) {
   return inheritSelectionBatch(tx, trainerId, templates.map((template) => template?.advancedTechniqueLinks ?? []));
+}
+
+// Validates one inline student training (category required; weekDay and bodySegment when given).
+function validateAiTraining(training) {
+  validateCategory(training.category);
+  if (training.weekDay) validateWeekDay(training.weekDay);
+  if (training.bodySegment) validateBodySegment(training.bodySegment);
+}
+
+// Row of a student exercise built from an inline spec, with its library link fields and position (trainingId set on create).
+function aiExerciseData(exercise, libraryFields, index) {
+  const resolvedMode = sanitizeAiPrescriptionMode(exercise.prescriptionMode);
+  const { repetitions, duration } = resolveAiExerciseFields(resolvedMode, exercise);
+  return {
+    ...libraryFields,
+    name: exercise.name,
+    type: exercise.type,
+    // why: without an explicit order Prisma's @default(0) makes every exercise share order 0 and breaks execution ordering.
+    order: exercise.order ?? index,
+    sets: exercise.sets || null,
+    repetitions,
+    duration,
+    prescriptionMode: resolvedMode,
+    hasLoad: exercise.hasLoad ?? false,
+    suggestedLoad: exercise.suggestedLoad || null,
+    restInterval: exercise.restInterval || null,
+    notes: exercise.notes || null,
+  };
+}
+
+// Validates the exercises of one student training and builds their rows in order, linked to the library by name.
+async function buildAiTrainingExerciseRows(tx, library, trainerId, exercises) {
+  for (const exercise of exercises) {
+    validateExerciseType(exercise.type);
+    if (exercise.repetitions) validateRepetitions(exercise.repetitions);
+  }
+  const libraryFields = await matchLibraryExercises(tx, library, trainerId, exercises);
+  return exercises.map((exercise, index) => aiExerciseData(exercise, libraryFields[index], index));
+}
+
+// Row of a student training created from an inline spec, with the duration estimated from its exercise rows.
+function aiTrainingData(training, protocolId, order, exerciseRows) {
+  return {
+    name: training.name,
+    category: training.category,
+    bodySegment: training.bodySegment || null,
+    description: training.description || null,
+    weekDay: training.weekDay || null,
+    order,
+    notes: training.notes || null,
+    estimatedDurationSeconds: estimateWorkoutDuration({ exercises: exerciseRows }),
+    trainingProtocolId: protocolId,
+  };
+}
+
+// Creates inline student trainings (and their exercises) in a protocol from firstOrder on; returns them with exercises[].
+async function createAiTrainings(tx, trainerId, protocolId, trainings, firstOrder) {
+  // why: writes go through tx; the training/exercise services use the prisma singleton and would escape the transaction.
+  const createdTrainings = [];
+  let library = null;
+  for (const [trainingIndex, training] of trainings.entries()) {
+    validateAiTraining(training);
+    let exerciseRows = [];
+    if (training.exercises?.length) {
+      library ??= await loadExerciseLibraryIndex(tx, trainerId);
+      exerciseRows = await buildAiTrainingExerciseRows(tx, library, trainerId, training.exercises);
+    }
+    const createdTraining = await tx.training.create({
+      data: aiTrainingData(training, protocolId, firstOrder + trainingIndex, exerciseRows),
+    });
+    const exercises = [];
+    for (const row of exerciseRows) {
+      exercises.push(await tx.exercise.create({ data: { ...row, trainingId: createdTraining.id } }));
+    }
+    createdTrainings.push({ ...createdTraining, exercises });
+  }
+  return createdTrainings;
+}
+
+// Parses a required strict YYYY-MM-DD tool date that is a real calendar day, or throws a validation error naming the field.
+function parseRequiredAiDate(value, field) {
+  const date = typeof value === "string" && DATE_ONLY_PATTERN.test(value) ? parseDateOnlyAsUtc(value) : null;
+  if (!date || formatDateOnly(date) !== value) {
+    throw new ValidationAppError({ message: `${field} must be a YYYY-MM-DD date`, details: [{ field, message: "invalid date" }] });
+  }
+  return date;
+}
+
+// Validates a create_protocol input before any write: trainings present and every categorical value known.
+function validateStudentProtocolInput(input) {
+  if (!Array.isArray(input.trainings) || input.trainings.length === 0) {
+    throw new ValidationAppError({ message: "At least one training is required", details: [{ field: "trainings", message: "required" }] });
+  }
+  validateGenderOrdination(input.genderOrdination);
+  validateTrainingLevel(input.trainingLevel);
+  validateProtocolType(input.type);
+  for (const training of input.trainings) {
+    validateAiTraining(training);
+    for (const exercise of training.exercises ?? []) {
+      validateExerciseType(exercise.type);
+      if (exercise.repetitions) validateRepetitions(exercise.repetitions);
+    }
+  }
+}
+
+// Throws a validation error naming expirationDate when it falls before startDate; the same day is accepted.
+function assertExpirationNotBeforeStart(startDate, expirationDate) {
+  if (expirationDate.getTime() < startDate.getTime()) {
+    throw new ValidationAppError({
+      message: "expirationDate must be on or after startDate",
+      details: [{ field: "expirationDate", message: "must be on or after startDate" }],
+    });
+  }
+}
+
+// Protocol row of a routine created straight on a student: active, no template behind it, date-only dates in order.
+function studentProtocolData(trainerId, input) {
+  const startDate = parseRequiredAiDate(input.startDate, "startDate");
+  const expirationDate = parseRequiredAiDate(input.expirationDate, "expirationDate");
+  assertExpirationNotBeforeStart(startDate, expirationDate);
+  return {
+    trainerId,
+    assigneeId: input.assigneeId,
+    protocolTemplateId: null,
+    name: input.name,
+    description: input.description || null,
+    status: TrainingStatus.ACTIVE,
+    startDate,
+    expirationDate,
+    genderOrdination: input.genderOrdination || null,
+    trainingLevel: input.trainingLevel || null,
+    type: input.type || null,
+  };
+}
+
+// Creates a routine straight on a student (no library templates): protocol, trainings and exercises in one transaction.
+async function createStudentProtocol(userId, input) {
+  const trainerId = await resolveTrainerId(userId);
+  validateStudentProtocolInput(input);
+  const protocolData = studentProtocolData(trainerId, input);
+  await assertStudentActiveOnPlan(prisma, trainerId, input.assigneeId);
+  const protocol = await withDeadlockRetry(() => prisma.$transaction(async (tx) => {
+    const created = await tx.trainingProtocol.create({ data: protocolData });
+    const trainings = await createAiTrainings(tx, trainerId, created.id, input.trainings, 0);
+    return { ...created, trainings };
+  }));
+  await maybeMarkFirstProtocolCreated({ trainerId });
+  return normalizeProtocolDateFields(protocol);
 }
 
 // --- Tool executor ---
@@ -931,9 +1087,6 @@ async function executeTool(userId, toolName, toolInput) {
       }
 
       case AI_TOOLS.ADD_TRAINING_TO_PROTOCOL: {
-        // IMPORTANT: Do NOT call createTraining/createExercise service functions —
-        // they import the prisma singleton and would ignore the `tx` context.
-        // Use tx directly for real atomicity, same pattern as importFromTemplate.
         const trainer = await prisma.trainer.findUnique({
           where: { userId },
           select: { id: true },
@@ -981,73 +1134,19 @@ async function executeTool(userId, toolName, toolInput) {
         }
 
         result = await withDeadlockRetry(() => prisma.$transaction(async (tx) => {
-          const createdTrainings = [];
-          let library = null;
           const { _max: maxTraining } = await tx.training.aggregate({
             where: { trainingProtocolId: input.protocolId, deletedAt: null },
             _max: { order: true },
           });
           const firstOrder = (maxTraining?.order ?? -1) + 1;
-
-          for (const [trainingIndex, training] of input.trainings.entries()) {
-            validateCategory(training.category);
-            if (training.weekDay) validateWeekDay(training.weekDay);
-            if (training.bodySegment) validateBodySegment(training.bodySegment);
-
-            const createdTraining = await tx.training.create({
-              data: {
-                name: training.name,
-                category: training.category,
-                bodySegment: training.bodySegment || null,
-                description: training.description || null,
-                weekDay: training.weekDay || null,
-                order: firstOrder + trainingIndex,
-                notes: training.notes || null,
-                trainingProtocolId: input.protocolId,
-              },
-            });
-
-            const createdExercises = [];
-            if (training.exercises?.length) {
-              library ??= await loadExerciseLibraryIndex(tx, trainer.id);
-              const libraryFields = await matchLibraryExercises(tx, library, trainer.id, training.exercises);
-              for (const [index, exercise] of training.exercises.entries()) {
-                validateExerciseType(exercise.type);
-                if (exercise.repetitions)
-                  validateRepetitions(exercise.repetitions);
-
-                const resolvedMode = sanitizeAiPrescriptionMode(exercise.prescriptionMode);
-                const { repetitions, duration } = resolveAiExerciseFields(resolvedMode, exercise);
-
-                const createdExercise = await tx.exercise.create({
-                  data: {
-                    ...libraryFields[index],
-                    name: exercise.name,
-                    type: exercise.type,
-                    // Sequential order by position; without it Prisma's @default(0)
-                    // makes every exercise share order=0 and breaks execution ordering.
-                    order: exercise.order ?? index,
-                    sets: exercise.sets || null,
-                    repetitions,
-                    duration,
-                    prescriptionMode: resolvedMode,
-                    hasLoad: exercise.hasLoad ?? false,
-                    suggestedLoad: exercise.suggestedLoad || null,
-                    restInterval: exercise.restInterval || null,
-                    notes: exercise.notes || null,
-                    trainingId: createdTraining.id,
-                  },
-                });
-                createdExercises.push(createdExercise);
-              }
-            }
-
-            createdTrainings.push({ ...createdTraining, exercises: createdExercises });
-          }
-
-          return createdTrainings;
+          return createAiTrainings(tx, trainer.id, input.protocolId, input.trainings, firstOrder);
         }));
 
+        break;
+      }
+
+      case AI_TOOLS.CREATE_PROTOCOL: {
+        result = await createStudentProtocol(userId, input);
         break;
       }
 

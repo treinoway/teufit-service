@@ -1,5 +1,85 @@
 import { AI_LIMITS, AI_TOOLS } from "../constants/ai.js";
 
+// One student training created inline with its exercises (add_training_to_protocol and create_protocol).
+const STUDENT_TRAINING_ITEM_SCHEMA = {
+  type: "object",
+  required: ["name", "category"],
+  properties: {
+    name: { type: "string" },
+    category: {
+      type: "string",
+      enum: [
+        "strength",
+        "cardio",
+        "flexibility",
+        "rest",
+        "functional",
+        "mobility",
+      ],
+    },
+    bodySegment: {
+      type: "string",
+      enum: ["upper", "lower", "core", "full_body"],
+    },
+    description: { type: "string" },
+    weekDay: {
+      type: "string",
+      enum: [
+        "monday",
+        "tuesday",
+        "wednesday",
+        "thursday",
+        "friday",
+        "saturday",
+        "sunday",
+      ],
+    },
+    order: { type: "integer" },
+    notes: { type: "string" },
+    exercises: {
+      type: "array",
+      description:
+        "Exercicios novos para criar dentro deste treino. IMPORTANTE: inclua aqui TODOS os exercicios que voce descreveu ao treinador para este treino. Se voce mencionou exercicios especificos por nome, eles OBRIGATORIAMENTE devem aparecer neste array com sets/repetitions/restInterval preenchidos. Nunca chame esta tool com array vazio se voce prometeu exercicios.",
+      items: {
+        type: "object",
+        required: ["name", "type"],
+        properties: {
+          name: { type: "string" },
+          type: {
+            type: "string",
+            enum: ["strength", "cardio", "mobility", "stretching"],
+          },
+          prescriptionMode: {
+            type: "string",
+            enum: ["reps", "duration"],
+            description: "'reps' (padrao) ou 'duration' para isometricos/sustentacao",
+          },
+          sets: { type: "integer", description: "Séries (default: 3)" },
+          repetitions: {
+            type: "object",
+            properties: {
+              min: { type: "integer" },
+              max: { type: "integer" },
+            },
+            description: "Repeticoes min/max quando prescriptionMode='reps'. Omitir quando prescriptionMode='duration'.",
+          },
+          duration: {
+            type: "integer",
+            description: "Duracao em segundos quando prescriptionMode='duration'. Omitir quando prescriptionMode='reps'.",
+          },
+          hasLoad: { type: "boolean", description: "true para força com peso" },
+          suggestedLoad: { type: "number", description: "Carga sugerida em kg (se hasLoad=true)" },
+          restInterval: {
+            type: "integer",
+            description: "Descanso em segundos (default: 60)",
+          },
+          notes: { type: "string" },
+        },
+      },
+    },
+  },
+};
+
 // Tool schemas offered to the model (names, descriptions and JSON input schemas).
 export const TOOLS = [
   {
@@ -269,84 +349,44 @@ export const TOOLS = [
         protocolId: { type: "string", description: "ID do protocolo" },
         trainings: {
           type: "array",
-          items: {
-            type: "object",
-            required: ["name", "category"],
-            properties: {
-              name: { type: "string" },
-              category: {
-                type: "string",
-                enum: [
-                  "strength",
-                  "cardio",
-                  "flexibility",
-                  "rest",
-                  "functional",
-                  "mobility",
-                ],
-              },
-              bodySegment: {
-                type: "string",
-                enum: ["upper", "lower", "core", "full_body"],
-              },
-              description: { type: "string" },
-              weekDay: {
-                type: "string",
-                enum: [
-                  "monday",
-                  "tuesday",
-                  "wednesday",
-                  "thursday",
-                  "friday",
-                  "saturday",
-                  "sunday",
-                ],
-              },
-              order: { type: "integer" },
-              notes: { type: "string" },
-              exercises: {
-                type: "array",
-                description:
-                  "Exercicios novos para criar dentro deste treino. IMPORTANTE: inclua aqui TODOS os exercicios que voce descreveu ao treinador para este treino. Se voce mencionou exercicios especificos por nome, eles OBRIGATORIAMENTE devem aparecer neste array com sets/repetitions/restInterval preenchidos. Nunca chame esta tool com array vazio se voce prometeu exercicios.",
-                items: {
-                  type: "object",
-                  required: ["name", "type"],
-                  properties: {
-                    name: { type: "string" },
-                    type: {
-                      type: "string",
-                      enum: ["strength", "cardio", "mobility", "stretching"],
-                    },
-                    prescriptionMode: {
-                      type: "string",
-                      enum: ["reps", "duration"],
-                      description: "'reps' (padrao) ou 'duration' para isometricos/sustentacao",
-                    },
-                    sets: { type: "integer", description: "Séries (default: 3)" },
-                    repetitions: {
-                      type: "object",
-                      properties: {
-                        min: { type: "integer" },
-                        max: { type: "integer" },
-                      },
-                      description: "Repeticoes min/max quando prescriptionMode='reps'. Omitir quando prescriptionMode='duration'.",
-                    },
-                    duration: {
-                      type: "integer",
-                      description: "Duracao em segundos quando prescriptionMode='duration'. Omitir quando prescriptionMode='reps'.",
-                    },
-                    hasLoad: { type: "boolean", description: "true para força com peso" },
-                    suggestedLoad: { type: "number", description: "Carga sugerida em kg (se hasLoad=true)" },
-                    restInterval: {
-                      type: "integer",
-                      description: "Descanso em segundos (default: 60)",
-                    },
-                    notes: { type: "string" },
-                  },
-                },
-              },
-            },
-          },
+          items: STUDENT_TRAINING_ITEM_SCHEMA,
+        },
+      },
+    },
+  },
+  {
+    name: AI_TOOLS.CREATE_PROTOCOL,
+    description:
+      'Cria uma rotina (protocolo) nova direto no aluno, com treinos e exercicios inline. NAO salva nada na biblioteca (nao cria modelos). Use para dar uma rotina nova a um aluno. Para salvar um modelo na biblioteca use create_protocol_template. SEMPRE inclua TODOS os treinos e exercicios de uma vez na mesma chamada.',
+    input_schema: {
+      type: "object",
+      required: ["assigneeId", "name", "startDate", "expirationDate", "trainings"],
+      properties: {
+        assigneeId: { type: "string", description: "ID do aluno (assignee)" },
+        name: { type: "string", description: "Nome da rotina" },
+        startDate: { type: "string", description: "Formato YYYY-MM-DD." },
+        expirationDate: { type: "string", description: "Formato YYYY-MM-DD." },
+        description: { type: "string", description: "Descricao da rotina" },
+        genderOrdination: {
+          type: "string",
+          enum: ["male", "female", "other"],
+          description: "Genero alvo",
+        },
+        trainingLevel: {
+          type: "string",
+          enum: ["beginner", "intermediate", "advanced", "athlete"],
+          description: "Nivel de treino",
+        },
+        type: {
+          type: "string",
+          enum: ["strength", "cardio", "stretching", "mobility", "activation"],
+          description: "Tipo do protocolo",
+        },
+        trainings: {
+          type: "array",
+          minItems: 1,
+          description: "Treinos da rotina, na ordem, cada um com seus exercicios.",
+          items: STUDENT_TRAINING_ITEM_SCHEMA,
         },
       },
     },

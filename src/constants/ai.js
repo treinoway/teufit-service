@@ -12,6 +12,7 @@ export const LLM_EFFORTS = Object.freeze(['low', 'medium', 'high', 'max'])
 export const AI_TOOLS = Object.freeze({
   IMPORT_FROM_TEMPLATE: 'import_from_template',
   ADD_TRAINING_TO_PROTOCOL: 'add_training_to_protocol',
+  CREATE_PROTOCOL: 'create_protocol',
   CREATE_EXERCISE_TEMPLATE: 'create_exercise_template',
   CREATE_TRAINING_TEMPLATE: 'create_training_template',
   CREATE_PROTOCOL_TEMPLATE: 'create_protocol_template',
