@@ -18,7 +18,7 @@ import { setActiveProfileToTrainer } from './user-service.js';
 import { markEmailVerifiedFromInboxProof } from './email-verification-service.js';
 import emailHandler from '../config/email-handler.js';
 import { PLATFORM_PLAN_TIERS, PLATFORM_SUBSCRIPTION_STATUSES } from '../constants/platform-plan.js';
-import { isBillingEnabledForTrainer } from '../helpers/platform-billing.js';
+import { hasBillingSubscription, isBillingEnabledForTrainer } from '../helpers/platform-billing.js';
 import { reactivateStudentsUpToCap } from './platform-plan-service.js';
 import { hasBetaAccess } from '../helpers/beta-access.js';
 import { findUserIdByEmailCaseInsensitive } from '../helpers/email-lookup.js';
@@ -395,7 +395,7 @@ async function findTrainerIdByUserId(db, userId) {
 // Whether an existing subscription row may be replaced by the invite BETA grant (never a paying one).
 function canReceiveBeta(subscription) {
   if (!subscription) return true;
-  return subscription.tier === PLATFORM_PLAN_TIERS.FREE && !subscription.asaasSubscriptionId;
+  return subscription.tier === PLATFORM_PLAN_TIERS.FREE && !hasBillingSubscription(subscription);
 }
 
 // Locks the trainer's subscription row so a concurrent checkout cannot interleave with the BETA grant.

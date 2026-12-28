@@ -4,19 +4,13 @@ vi.mock('../../src/db.js', async () => {
   const { createBillingWorld } = await import('../helpers/platform-billing-world.js');
   return { prisma: createBillingWorld().prisma };
 });
-vi.mock('../../src/billing/asaas-client.js', async () =>
-  (await import('../helpers/platform-billing-fixtures.js')).createAsaasClientMock(),
-);
 
 import { prisma } from '../../src/db.js';
-import * as asaasClient from '../../src/billing/asaas-client.js';
 import { setupApp } from '../helpers/setup-app.js';
 import { Roles } from '../../src/constants/roles.js';
 import { UserStatus } from '../../src/constants/user-status.js';
 import {
-  ASAAS_BILLING_TYPES,
   ASAAS_CYCLES,
-  ASAAS_MINIMUM_CHARGE,
   PLATFORM_PLAN_TIERS,
   PLATFORM_SUBSCRIPTION_STATUSES,
 } from '../../src/constants/platform-plan.js';
@@ -25,21 +19,20 @@ import {
   BETA_END_DATE,
   FOUNDER_PRICES,
   LIST_PRICES,
-  VALID_CPF,
   enableBilling,
   restoreBillingConfig,
   setBillingConfig,
 } from '../helpers/platform-billing-fixtures.js';
+import { createStripeFake, restoreStripeConfig, stripeSubscription, useStripeConfig } from '../helpers/stripe-billing-fixtures.js';
 
 const { FREE, PRO, DIAMOND, BETA } = PLATFORM_PLAN_TIERS;
 const { MONTHLY, YEARLY } = ASAAS_CYCLES;
 const USER_ID = '7d0f2b1c-6f0e-4a55-9f0e-0c1d2e3f4a60';
 const TRAINER_ID = '1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4c01';
 const CHANGE_URL = '/trainer/platform-plan/change';
-const ASAAS_CUSTOMER_ID = 'cus_preview_1';
-const ASAAS_SUBSCRIPTION_ID = 'sub_preview_1';
-const UPGRADE_PAYMENT_ID = 'pay_preview_upgrade';
-const UPGRADE_INVOICE_URL = 'https://sandbox.asaas.com/i/preview_upgrade';
+const STRIPE_CUSTOMER_ID = 'cus_preview_1';
+const STRIPE_SUBSCRIPTION_ID = 'sub_preview_1';
+const PENDING_UPGRADE_INVOICE_ID = 'in_preview_upgrade';
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_UNAUTHORIZED = 401;
@@ -60,7 +53,6 @@ const NINE_DAYS_IN_DAY = '2027-01-10';
 const LATE_EVENING_IN_SAO_PAULO = new Date('2027-01-11T01:30:00.000Z');
 const LATE_EVENING_DAY_IN_SAO_PAULO = '2027-01-10';
 const NEAR_THE_RENEWAL = new Date('2027-01-30T15:00:00.000Z');
-const NEAR_THE_RENEWAL_DAY = '2027-01-30';
 const AFTER_THE_PERIOD = new Date('2027-02-02T15:00:00.000Z');
 
 // Row of a paid plan of the trainer in the middle of a monthly period, at list price unless overridden.
@@ -68,12 +60,11 @@ function paidRow(tier, overrides = {}) {
   return {
     tier,
     status: PLATFORM_SUBSCRIPTION_STATUSES.ACTIVE,
-    asaasCustomerId: ASAAS_CUSTOMER_ID,
-    asaasSubscriptionId: ASAAS_SUBSCRIPTION_ID,
+    stripeCustomerId: STRIPE_CUSTOMER_ID,
+    stripeSubscriptionId: STRIPE_SUBSCRIPTION_ID,
     billingCycle: MONTHLY,
     priceAmount: LIST_PRICES[tier]?.monthly ?? null,
     founderPricing: false,
-    cpfCnpj: VALID_CPF,
     currentPeriodStart: PERIOD_START,
     currentPeriodEnd: PERIOD_END,
     pendingTier: null,
@@ -140,7 +131,7 @@ const REFUSED_CHANGES = [
   { label: 'a plan cancelled at the end of the period', row: paidRow(PRO, { cancelAtPeriodEnd: true }), tier: DIAMOND, status: HTTP_CONFLICT },
   {
     label: 'a plan with another change pending',
-    row: paidRow(PRO, { pendingTier: DIAMOND, pendingUpgradePaymentId: UPGRADE_PAYMENT_ID }),
+    row: paidRow(PRO, { pendingTier: DIAMOND, stripePendingInvoiceId: PENDING_UPGRADE_INVOICE_ID }),
     tier: DIAMOND,
     status: HTTP_CONFLICT,
   },
@@ -151,6 +142,7 @@ const REFUSED_CHANGES = [
 
 describe('GET /trainer/platform-plan/change/preview in api/routes/platform-plan-route.js (platform-checkout-service changeBillingTier)', () => {
   let app;
+  let stripe;
   let trainerToken;
   let studentToken;
 
@@ -163,8 +155,26 @@ describe('GET /trainer/platform-plan/change/preview in api/routes/platform-plan-
 
   const change = (payload) => app.inject({ method: 'POST', url: CHANGE_URL, headers: authorization(), payload });
 
+  const seedStripeSubscriptionOf = (row) =>
+    stripe.state.subscriptions.set(
+      row.stripeSubscriptionId,
+      stripeSubscription({
+        id: row.stripeSubscriptionId,
+        customer: row.stripeCustomerId,
+        tier: row.tier === BETA ? row.pendingTier : row.tier,
+        cycle: row.billingCycle,
+        founder: row.founderPricing,
+        status: row.tier === BETA ? 'trialing' : 'active',
+        periodStart: row.currentPeriodStart,
+        periodEnd: row.currentPeriodEnd,
+        trainerId: TRAINER_ID,
+      }),
+    );
+
   const seedRow = async (row) => {
-    if (row) await prisma.platformSubscription.create({ data: { trainerId: TRAINER_ID, ...row } });
+    if (!row) return;
+    if (row.stripeSubscriptionId) seedStripeSubscriptionOf(row);
+    await prisma.platformSubscription.create({ data: { trainerId: TRAINER_ID, ...row } });
   };
 
   const storedState = async () => ({
@@ -173,13 +183,15 @@ describe('GET /trainer/platform-plan/change/preview in api/routes/platform-plan-
     students: await prisma.trainerStudent.findMany(),
   });
 
-  const calledAsaasFunctions = () =>
-    Object.entries(asaasClient)
-      .filter(([, fn]) => vi.isMockFunction(fn) && fn.mock.calls.length > 0)
-      .map(([name]) => name);
+  const stripeWrites = () =>
+    [stripe.subscriptions.update, stripe.subscriptions.cancel, stripe.checkout.sessions.create, stripe.refunds.create, stripe.customers.create].flatMap(
+      (spy) => spy.mock.calls,
+    );
 
   beforeAll(async () => {
-    app = await setupApp();
+    useStripeConfig();
+    stripe = createStripeFake();
+    app = await setupApp({ logger: false, stripe });
     await app.ready();
     trainerToken = app.jwt.sign({ sub: USER_ID, email: 'trainer.preview@example.com', roles: [Roles.TRAINER], status: UserStatus.ACTIVE });
     studentToken = app.jwt.sign({ sub: 'student-preview', email: 'student.preview@example.com', roles: [Roles.STUDENT], status: UserStatus.ACTIVE });
@@ -187,6 +199,7 @@ describe('GET /trainer/platform-plan/change/preview in api/routes/platform-plan-
 
   afterAll(async () => {
     if (app) await app.close();
+    restoreStripeConfig();
   });
 
   beforeEach(async () => {
@@ -198,10 +211,7 @@ describe('GET /trainer/platform-plan/change/preview in api/routes/platform-plan-
     });
     await prisma.trainer.create({ data: { id: TRAINER_ID, userId: USER_ID } });
     enableBilling({ betaEndDate: BETA_END_DATE });
-    asaasClient.getSubscription.mockResolvedValue({ id: ASAAS_SUBSCRIPTION_ID, billingType: ASAAS_BILLING_TYPES.PIX });
-    asaasClient.createPayment.mockResolvedValue({ id: UPGRADE_PAYMENT_ID, invoiceUrl: UPGRADE_INVOICE_URL });
-    asaasClient.updateSubscription.mockResolvedValue({ id: ASAAS_SUBSCRIPTION_ID });
-    asaasClient.getPaymentPixQrCode.mockResolvedValue({ encodedImage: 'iVBORw0KGgo', payload: '00020126580014br.gov.bcb.pix' });
+    stripe.reset();
   });
 
   afterEach(() => {
@@ -211,35 +221,12 @@ describe('GET /trainer/platform-plan/change/preview in api/routes/platform-plan-
   });
 
   describe('an upgrade', () => {
-    it.each(PLANS_TO_UPGRADE)('should answer exactly the amount POST /change then charges for %s', async (_label, row, tier) => {
-      await seedRow(row);
-
-      const previewed = await preview(tier);
-      const changed = await change({ tier });
-
-      expect(previewed.statusCode).toBe(HTTP_OK);
-      expect(changed.statusCode).toBe(HTTP_OK);
-      expect(changed.json().amount).toBeGreaterThanOrEqual(ASAAS_MINIMUM_CHARGE);
-      expect(previewed.json().amount).toBe(changed.json().amount);
-    });
-
     it.each(PLANS_TO_UPGRADE)('should answer the tier, kind UPGRADE and today as effectiveAt for %s', async (_label, row, tier) => {
       await seedRow(row);
 
       const res = await preview(tier);
 
       expect(res.json()).toEqual({ tier, kind: TIER_CHANGE_KINDS.UPGRADE, amount: expect.any(Number), effectiveAt: NINE_DAYS_IN_DAY });
-    });
-
-    it('should answer amount 0 when POST /change would apply the upgrade at once without a charge', async () => {
-      vi.setSystemTime(NEAR_THE_RENEWAL);
-      await seedRow(paidRow(PRO));
-
-      const previewed = await preview(DIAMOND);
-      const changed = await change({ tier: DIAMOND });
-
-      expect(changed.json()).toMatchObject({ tier: DIAMOND, pendingTier: null, amount: 0 });
-      expect(previewed.json()).toEqual({ tier: DIAMOND, kind: TIER_CHANGE_KINDS.UPGRADE, amount: 0, effectiveAt: NEAR_THE_RENEWAL_DAY });
     });
 
     it('should date effectiveAt by the São Paulo day, whatever the time zone of the server', async () => {
@@ -278,9 +265,9 @@ describe('GET /trainer/platform-plan/change/preview in api/routes/platform-plan-
   describe('no side effects', () => {
     it.each([
       ['an upgrade', paidRow(PRO), DIAMOND],
-      ['an upgrade applied without a charge', paidRow(PRO), DIAMOND, NEAR_THE_RENEWAL],
+      ['an upgrade near the renewal', paidRow(PRO), DIAMOND, NEAR_THE_RENEWAL],
       ['a downgrade', paidRow(DIAMOND), PRO],
-    ])('should neither call Asaas nor write anything when previewing %s', async (_label, row, tier, now = NINE_DAYS_IN) => {
+    ])('should neither change anything at Stripe nor write anything when previewing %s', async (_label, row, tier, now = NINE_DAYS_IN) => {
       vi.setSystemTime(now);
       await seedRow(row);
       const before = await storedState();
@@ -288,7 +275,7 @@ describe('GET /trainer/platform-plan/change/preview in api/routes/platform-plan-
       const res = await preview(tier);
 
       expect(res.statusCode).toBe(HTTP_OK);
-      expect(calledAsaasFunctions()).toEqual([]);
+      expect(stripeWrites()).toEqual([]);
       await expect(storedState()).resolves.toEqual(before);
     });
 
@@ -342,13 +329,13 @@ describe('GET /trainer/platform-plan/change/preview in api/routes/platform-plan-
       expect(Object.keys(res.json())).toEqual(expect.arrayContaining(['error', 'messageCode', 'message', 'details']));
     });
 
-    it('should not call Asaas nor write anything on a refusal', async () => {
+    it('should not change anything at Stripe nor write anything on a refusal', async () => {
       await seedRow(paidRow(PRO, { cancelAtPeriodEnd: true }));
       const before = await storedState();
 
       await preview(DIAMOND);
 
-      expect(calledAsaasFunctions()).toEqual([]);
+      expect(stripeWrites()).toEqual([]);
       await expect(storedState()).resolves.toEqual(before);
     });
   });
@@ -377,7 +364,7 @@ describe('GET /trainer/platform-plan/change/preview in api/routes/platform-plan-
       const res = await preview(DIAMOND);
 
       expect(res.statusCode).toBe(HTTP_NOT_FOUND);
-      expect(calledAsaasFunctions()).toEqual([]);
+      expect(stripeWrites()).toEqual([]);
     });
   });
 });

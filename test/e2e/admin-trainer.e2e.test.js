@@ -15,20 +15,6 @@ import {
   PLATFORM_PLAN_TIERS,
   PLATFORM_SUBSCRIPTION_STATUSES,
 } from '../../src/constants/platform-plan.js';
-import * as asaasClient from '../../src/billing/asaas-client.js';
-
-// Admin overrides must never reach Asaas — mock the client and assert it stays untouched
-vi.mock('../../src/billing/asaas-client.js', () => ({
-  createCustomer: vi.fn(),
-  getCustomer: vi.fn(),
-  createSubscription: vi.fn(),
-  updateSubscription: vi.fn(),
-  cancelSubscriptionAtNextCycle: vi.fn(),
-  deleteSubscription: vi.fn(),
-  getSubscription: vi.fn(),
-  getPayment: vi.fn(),
-  listPaymentsBySubscription: vi.fn(),
-}));
 
 const hasDatabaseUrl = !!process.env.DATABASE_URL;
 const e2eDescribe = hasDatabaseUrl ? describe : describe.skip;
@@ -82,10 +68,6 @@ e2eDescribe('e2e: admin trainer plan management', () => {
       message: expect.any(String),
     });
     expect(body).toHaveProperty('details');
-  }
-
-  function expectNoAsaasCalls() {
-    Object.values(asaasClient).forEach((fn) => expect(fn).not.toHaveBeenCalled());
   }
 
   describe('access control', () => {
@@ -197,7 +179,7 @@ e2eDescribe('e2e: admin trainer plan management', () => {
       expect(response.json().items[0].studentCap).toBeNull();
     });
 
-    it('flags hasAsaasSubscription for a trainer billed through Asaas', async () => {
+    it('flags hasAsaasSubscription (any billing provider) for a trainer billed through Stripe', async () => {
       const { accessToken: adminToken } = await createAdminWithToken(app);
       const { trainerId } = await createTrainerWithToken(app);
       await prisma.platformSubscription.create({
@@ -205,7 +187,7 @@ e2eDescribe('e2e: admin trainer plan management', () => {
           trainerId,
           tier: PRO,
           status: PLATFORM_SUBSCRIPTION_STATUSES.ACTIVE,
-          asaasSubscriptionId: 'sub_asaas_e2e',
+          stripeSubscriptionId: 'sub_stripe_e2e',
         },
       });
 
@@ -304,16 +286,7 @@ e2eDescribe('e2e: admin trainer plan management', () => {
       expect(row).toMatchObject({ tier: PRO, status: PLATFORM_SUBSCRIPTION_STATUSES.ACTIVE });
     });
 
-    it('does not call Asaas when changing the plan', async () => {
-      const { accessToken: adminToken } = await createAdminWithToken(app);
-      const { trainerId } = await createTrainerWithToken(app);
-
-      await patchPlan(adminToken, trainerId, { tier: DIAMOND });
-
-      expectNoAsaasCalls();
-    });
-
-    it('keeps the Asaas subscription id when overriding a billed trainer', async () => {
+    it('keeps the Stripe subscription id when overriding a billed trainer', async () => {
       const { accessToken: adminToken } = await createAdminWithToken(app);
       const { trainerId } = await createTrainerWithToken(app);
       await prisma.platformSubscription.create({
@@ -321,7 +294,7 @@ e2eDescribe('e2e: admin trainer plan management', () => {
           trainerId,
           tier: PRO,
           status: PLATFORM_SUBSCRIPTION_STATUSES.ACTIVE,
-          asaasSubscriptionId: 'sub_asaas_e2e',
+          stripeSubscriptionId: 'sub_stripe_e2e',
         },
       });
 
@@ -329,8 +302,7 @@ e2eDescribe('e2e: admin trainer plan management', () => {
 
       expect(response.json()).toMatchObject({ tier: DIAMOND, hasAsaasSubscription: true });
       const row = await prisma.platformSubscription.findUnique({ where: { trainerId } });
-      expect(row.asaasSubscriptionId).toBe('sub_asaas_e2e');
-      expectNoAsaasCalls();
+      expect(row.stripeSubscriptionId).toBe('sub_stripe_e2e');
     });
 
     it('allows setting a paid trainer to FREE', async () => {

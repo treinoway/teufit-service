@@ -29,8 +29,6 @@ export const FOUNDER_PRICES = Object.freeze({
   DIAMOND: { monthly: 89.9, yearly: 899 },
 });
 
-export const ASAAS_CONFIG = Object.freeze({ apiKey: 'test-api-key', env: 'sandbox' });
-
 const BILLING_CONFIG_DEFAULTS = Object.freeze({
   enabled: false,
   betaEndDate: null,
@@ -38,23 +36,6 @@ const BILLING_CONFIG_DEFAULTS = Object.freeze({
   founderDiscountPercent: FOUNDER_DISCOUNT_PERCENT,
   founderGraceDays: FOUNDER_GRACE_DAYS,
 });
-
-const ASAAS_CLIENT_FUNCTIONS = Object.freeze([
-  'createCustomer',
-  'getCustomer',
-  'updateCustomer',
-  'createSubscription',
-  'getSubscription',
-  'updateSubscription',
-  'deleteSubscription',
-  'cancelSubscriptionAtNextCycle',
-  'createPayment',
-  'getPayment',
-  'deletePayment',
-  'listPaymentsBySubscription',
-  'listSubscriptionPayments',
-  'getPaymentPixQrCode',
-]);
 
 const originalBillingConfig = config.platformBilling ? { ...config.platformBilling } : null;
 
@@ -72,11 +53,6 @@ export function enableBilling(overrides = {}) {
 // Puts config.platformBilling back to what the config module loaded (or to the planned defaults before it exists).
 export function restoreBillingConfig() {
   setBillingConfig(originalBillingConfig ?? {});
-}
-
-// Builds a module mock of src/billing/asaas-client.js where every client function is a vi.fn().
-export function createAsaasClientMock() {
-  return Object.fromEntries(ASAAS_CLIENT_FUNCTIONS.map((name) => [name, vi.fn()]));
 }
 
 // Builds a silent logger with spies for every level the services use.

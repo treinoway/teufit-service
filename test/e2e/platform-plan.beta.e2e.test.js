@@ -1,24 +1,13 @@
 import 'dotenv/config';
-import { beforeAll, afterAll, beforeEach, describe, it, expect, vi } from 'vitest';
+import { beforeAll, afterAll, beforeEach, afterEach, describe, it, expect } from 'vitest';
 import { setupApp } from '../helpers/setup-app.js';
 import { cleanDatabase } from '../helpers/db-cleanup.js';
 import { provisionTrainerPlan } from '../helpers/platform-plan.js';
 import { createTrainerWithToken } from '../helpers/admin-users.js';
 import { prisma } from '../../src/db.js';
 import { PLATFORM_PLAN_TIERS } from '../../src/constants/platform-plan.js';
-import * as asaasClient from '../../src/billing/asaas-client.js';
-
-vi.mock('../../src/billing/asaas-client.js', () => ({
-  createCustomer: vi.fn().mockResolvedValue({ id: 'mock-asaas-cust-001' }),
-  getCustomer: vi.fn().mockResolvedValue({ id: 'mock-asaas-cust-001' }),
-  createSubscription: vi.fn().mockResolvedValue({ id: 'mock-asaas-sub-001', invoiceUrl: 'https://pay', qrCode: null }),
-  updateSubscription: vi.fn().mockResolvedValue({ id: 'mock-asaas-sub-001' }),
-  cancelSubscriptionAtNextCycle: vi.fn().mockResolvedValue({ id: 'mock-asaas-sub-001' }),
-  deleteSubscription: vi.fn().mockResolvedValue({}),
-  getSubscription: vi.fn().mockResolvedValue({ id: 'mock-asaas-sub-001' }),
-  getPayment: vi.fn().mockResolvedValue({ id: 'mock-pay-001' }),
-  listPaymentsBySubscription: vi.fn().mockResolvedValue({ data: [] }),
-}));
+import { enableBilling, restoreBillingConfig } from '../helpers/platform-billing-fixtures.js';
+import { createStripeFake, restoreStripeConfig, useStripeConfig } from '../helpers/stripe-billing-fixtures.js';
 
 const hasDatabaseUrl = !!process.env.DATABASE_URL;
 const e2eDescribe = hasDatabaseUrl ? describe : describe.skip;
@@ -30,18 +19,27 @@ const { FREE, PRO } = PLATFORM_PLAN_TIERS;
 
 e2eDescribe('e2e: BETA platform plan', () => {
   let app;
+  let stripe;
 
   beforeAll(async () => {
-    app = await setupApp();
+    useStripeConfig();
+    stripe = createStripeFake();
+    app = await setupApp({ logger: false, stripe });
   });
 
   afterAll(async () => {
     if (app) await app.close();
+    restoreStripeConfig();
   });
 
   beforeEach(async () => {
     await cleanDatabase();
-    vi.clearAllMocks();
+    stripe.reset();
+    enableBilling();
+  });
+
+  afterEach(() => {
+    restoreBillingConfig();
   });
 
   function authHeader(accessToken) {
@@ -57,8 +55,9 @@ e2eDescribe('e2e: BETA platform plan', () => {
     expect(body).toHaveProperty('details');
   }
 
-  function expectNoAsaasCalls() {
-    Object.values(asaasClient).forEach((fn) => expect(fn).not.toHaveBeenCalled());
+  function expectNoStripeWrites() {
+    expect(stripe.checkout.sessions.create).not.toHaveBeenCalled();
+    expect(stripe.subscriptions.update).not.toHaveBeenCalled();
   }
 
   describe('GET /trainer/platform-plan for a BETA trainer', () => {
@@ -93,24 +92,24 @@ e2eDescribe('e2e: BETA platform plan', () => {
   });
 
   describe('BETA is never purchasable', () => {
-    it('should answer 400 validation.failed on checkout with tier BETA and not call Asaas', async () => {
+    it('should answer 400 validation.failed on checkout with tier BETA and not call Stripe', async () => {
       const { accessToken } = await createTrainerWithToken(app);
 
-      const res = await post('/trainer/platform-plan/checkout', accessToken, { tier: BETA_TIER, billingType: 'PIX' });
+      const res = await post('/trainer/platform-plan/checkout', accessToken, { tier: BETA_TIER });
 
       expect(res.statusCode).toBe(400);
       expectErrorContract(res.json(), { error: 'VALIDATION_ERROR', messageCode: 'validation.failed' });
-      expectNoAsaasCalls();
+      expectNoStripeWrites();
     });
 
-    it('should answer 400 validation.failed on change with tier BETA and not call Asaas', async () => {
+    it('should answer 400 validation.failed on change with tier BETA and not call Stripe', async () => {
       const { accessToken } = await createTrainerWithToken(app);
 
       const res = await post('/trainer/platform-plan/change', accessToken, { tier: BETA_TIER });
 
       expect(res.statusCode).toBe(400);
       expectErrorContract(res.json(), { error: 'VALIDATION_ERROR', messageCode: 'validation.failed' });
-      expectNoAsaasCalls();
+      expectNoStripeWrites();
     });
   });
 
@@ -145,7 +144,7 @@ e2eDescribe('e2e: BETA platform plan', () => {
       expectErrorContract(res.json(), { error: NO_PAID_SUBSCRIPTION_ERROR, messageCode: CONFLICT_MESSAGE_CODE });
     });
 
-    it('should block a FREE row without Asaas subscription from self-granting a paid tier', async () => {
+    it('should block a FREE row without a paid subscription from self-granting a paid tier', async () => {
       const { trainerId, accessToken } = await createTrainerWithToken(app);
       await provisionTrainerPlan(trainerId, FREE);
 

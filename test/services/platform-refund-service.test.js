@@ -1,405 +1,386 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-vi.mock('../../src/billing/asaas-client.js', async () =>
-  (await import('../helpers/platform-billing-guarantee-world.js')).createGuaranteeAsaasClientMock(),
-);
-
-import * as asaasClient from '../../src/billing/asaas-client.js';
-import * as refundService from '../../src/services/platform-refund-service.js';
-import { AppError } from '../../src/errors/app-error.js';
 import {
+  NO_BILLING_TERMS,
+  cancelStripeSubscriptionQuietly,
+  refundUnderGuarantee,
+  repriceAfterUpgradeUndone,
+  revokeCurrentPeriod,
+  stillOnPaidSubscription,
+  undoRefundedUpgrade,
+} from '../../src/services/platform-refund-service.js';
+import {
+  ASAAS_CYCLES,
   ASAAS_PAYMENT_STATUSES,
+  NO_UPGRADE_TO_UNDO,
+  PLAN_LIMITS,
   PLATFORM_BILLING_LOG_EVENTS,
+  PLATFORM_PLAN_ERRORS,
   PLATFORM_PLAN_TIERS,
 } from '../../src/constants/platform-plan.js';
 import { createBillingWorld } from '../helpers/platform-billing-world.js';
+import { DAY_MS, activeStudentIds, createLogger, enableBilling, restoreBillingConfig, seedStudent, seedTrainer } from '../helpers/platform-billing-fixtures.js';
 import {
-  ASAAS_CONFIG,
-  BETA_END_DATE,
-  DAY_MS,
-  LIST_PRICES,
-  activeStudentIds,
-  createLogger,
-  enableBilling,
-  restoreBillingConfig,
-  seedTrainer,
-} from '../helpers/platform-billing-fixtures.js';
-import { CHECKOUT_CONFLICT } from '../helpers/platform-billing-review4-world.js';
-import { MOVED_TO_FREE } from '../helpers/platform-billing-review3-world.js';
-import {
-  EARLY_ASAAS_SUBSCRIPTION_ID,
-  EARLY_PAYMENT_ID,
-  FOUNDER_PRO_MONTHLY,
-  FOUNDER_STUDENT_COUNT,
-  PAID_EARLY_AT,
-  PAID_PERIOD_START,
-  betaRowPaidEarly,
-  seedStudentsByRecency,
-} from '../helpers/platform-billing-early-paid-beta.js';
-import {
-  ASAAS_SUBSCRIPTION_ID,
-  FIRST_PAYMENT_ID,
-  INSIDE_GUARANTEE,
-  PAID_DAY,
-  PERIOD_START,
-  REFUND_FAILED,
-  paidPlanRow,
-  seedPayment,
-} from '../helpers/platform-billing-guarantee-world.js';
-import {
-  ASAAS_SUBSCRIPTION_ID as UPGRADED_ASAAS_SUBSCRIPTION_ID,
-  NO_UPGRADE_TO_UNDO,
-  REFUNDED_AT,
-  UPGRADE_PAYMENT_ID,
-  rowAfterPaidUpgrade,
-  seedPeriodAndUpgradeCharges,
-} from '../helpers/platform-billing-upgrade-refund-world.js';
+  PRORATION,
+  amountOf,
+  createStripeFake,
+  priceIdOf,
+  restoreStripeConfig,
+  seedStripePaidTrainer,
+  stripeApiError,
+  stripeMissingError,
+  useStripeConfig,
+} from '../helpers/stripe-billing-fixtures.js';
 
-const { FREE, BETA, PRO, DIAMOND } = PLATFORM_PLAN_TIERS;
+const { FREE, STARTER, PRO, DIAMOND, BETA } = PLATFORM_PLAN_TIERS;
 const { CONFIRMED, REFUNDED } = ASAAS_PAYMENT_STATUSES;
-const OTHER_ASAAS_SUBSCRIPTION_ID = 'sub_refund_service_other';
-const UNKNOWN_ASAAS_SUBSCRIPTION_ID = 'sub_refund_service_unknown';
-const PAID_STUDENT_COUNT = 5;
-const DAY_BEFORE_THE_PERIOD = new Date(PERIOD_START.getTime() - DAY_MS);
-const MALFORMED_DUE_DATE = 'not-a-date';
-
-// Builds the error the Asaas client throws when Asaas answers 400.
-function asaasRefused() {
-  return new AppError({
-    httpStatus: 502,
-    error: 'ASAAS_API_ERROR',
-    messageCode: 'platformPlan.checkoutFailed',
-    message: 'Asaas API returned 400',
-    details: { asaasStatus: 400 },
-  });
-}
+const { MONTHLY, YEARLY } = ASAAS_CYCLES;
+const PERIOD_START = new Date('2026-12-05T15:00:00.000Z');
+const PERIOD_END = new Date('2027-01-05T15:00:00.000Z');
+const NOW = new Date(PERIOD_START.getTime() + 2 * DAY_MS);
+const FIRST_PAYMENT_ROW_ID = 'payment-a-first';
+const UPGRADE_INVOICE_ID = 'in_refund_upgrade_1';
+const SECOND_UPGRADE_INVOICE_ID = 'in_refund_upgrade_2';
+const GRANDFATHERED_PRO_PRICE = 69.9;
+const STUDENT_COUNT = 12;
+const CHECKOUT_CONFLICT = {
+  httpStatus: PLATFORM_PLAN_ERRORS.CHECKOUT_CONFLICT.status,
+  error: PLATFORM_PLAN_ERRORS.CHECKOUT_CONFLICT.code,
+  messageCode: PLATFORM_PLAN_ERRORS.CHECKOUT_CONFLICT.messageCode,
+};
+const REFUND_FAILED = {
+  httpStatus: PLATFORM_PLAN_ERRORS.REFUND_FAILED.status,
+  error: PLATFORM_PLAN_ERRORS.REFUND_FAILED.code,
+  messageCode: PLATFORM_PLAN_ERRORS.REFUND_FAILED.messageCode,
+};
 
 describe('platform-refund-service', () => {
   let world;
-  let trainerId;
+  let stripe;
   let logger;
-  let httpClient;
+  let paid;
 
-  const storedSubscription = () => world.row('platformSubscription', { trainerId });
-
-  const storedPayment = (asaasPaymentId = FIRST_PAYMENT_ID) => world.row('platformSubscriptionPayment', { asaasPaymentId });
-
-  const asaas = () => ({ config: ASAAS_CONFIG, httpClient });
-
+  const storedSubscription = () => world.row('platformSubscription', { trainerId: paid.trainerId });
+  const storedPayment = (id = FIRST_PAYMENT_ROW_ID) => world.row('platformSubscriptionPayment', { id });
   const loggedEvents = (level) => logger[level].mock.calls.map(([context]) => context?.event).filter(Boolean);
-
-  const seedPaidTrainer = (subscription = paidPlanRow()) => {
-    ({ trainerId } = seedTrainer(world, { subscription }));
-    seedPayment(world, storedSubscription().id);
-    seedStudentsByRecency(world, trainerId, PAID_STUDENT_COUNT, INSIDE_GUARANTEE);
+  const seedPaid = (spec = {}) => {
+    paid = seedStripePaidTrainer(world, stripe, { tier: PRO, periodStart: PERIOD_START, periodEnd: PERIOD_END, ...spec });
+    return paid;
   };
-
-  const seedEarlyPaidFounder = () => {
-    ({ trainerId } = seedTrainer(world, { subscription: betaRowPaidEarly() }));
-    seedPayment(world, storedSubscription().id, {
-      asaasPaymentId: EARLY_PAYMENT_ID,
-      amount: FOUNDER_PRO_MONTHLY,
-      dueDate: PAID_PERIOD_START,
-      paidAt: PAID_EARLY_AT,
+  const seedStudents = (count) => {
+    for (let index = 0; index < count; index += 1) {
+      seedStudent(world, paid.trainerId, `student-${String(index).padStart(2, '0')}`, { activeOnPlan: true, lastWorkoutAt: new Date(NOW.getTime() - index * DAY_MS) });
+    }
+  };
+  const seedUpgradeCharge = (invoiceId, rowId = `payment-${invoiceId}`) =>
+    world.insert('platformSubscriptionPayment', {
+      id: rowId,
+      subscriptionId: paid.subscriptionRowId,
+      stripeInvoiceId: invoiceId,
+      stripePaymentIntentId: `pi_${invoiceId}`,
+      amount: 40,
+      billingType: 'CREDIT_CARD',
+      status: CONFIRMED,
+      dueDate: NOW,
+      paidAt: NOW,
+      tier: DIAMOND,
+      billingCycle: null,
+      isUpgrade: true,
+      createdAt: NOW,
     });
-    seedStudentsByRecency(world, trainerId, FOUNDER_STUDENT_COUNT, INSIDE_GUARANTEE);
+  const seedUpgradedPlan = ({ fromTier = PRO, fromPrice = amountOf(PRO), invoices = [UPGRADE_INVOICE_ID], subscription = {}, cycle = MONTHLY, founder = false } = {}) => {
+    seedPaid({ tier: DIAMOND, cycle, founder, subscription: { upgradedFromTier: fromTier, upgradedFromPrice: fromPrice, upgradePaymentIds: invoices, ...subscription } });
+    return invoices.map((invoiceId) => seedUpgradeCharge(invoiceId));
   };
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(INSIDE_GUARANTEE);
+    vi.setSystemTime(NOW);
+    useStripeConfig();
+    enableBilling();
     world = createBillingWorld();
+    stripe = createStripeFake();
     logger = createLogger();
-    httpClient = vi.fn();
-    asaasClient.refundPayment.mockResolvedValue({ id: FIRST_PAYMENT_ID, status: REFUNDED });
-    asaasClient.deleteSubscription.mockResolvedValue({ deleted: true });
-    asaasClient.deletePayment.mockResolvedValue({ deleted: true });
-    asaasClient.updateSubscription.mockResolvedValue({ id: UPGRADED_ASAAS_SUBSCRIPTION_ID });
-    enableBilling({ betaEndDate: BETA_END_DATE });
   });
 
   afterEach(() => {
-    restoreBillingConfig();
     vi.useRealTimers();
+    restoreBillingConfig();
+    restoreStripeConfig();
   });
 
   describe('NO_BILLING_TERMS', () => {
     it('should clear the cycle, the price, the pending change and the upgrade to undo', () => {
-      expect(refundService.NO_BILLING_TERMS).toEqual({
+      expect(NO_BILLING_TERMS).toEqual({
         billingCycle: null,
         priceAmount: null,
         pendingTier: null,
         pendingUpgradePaymentId: null,
+        stripePendingInvoiceId: null,
         ...NO_UPGRADE_TO_UNDO,
       });
     });
 
     it('should be frozen', () => {
-      expect(Object.isFrozen(refundService.NO_BILLING_TERMS)).toBe(true);
-    });
-  });
-
-  describe('utcDay', () => {
-    it('should format an instant as its UTC day', () => {
-      expect(refundService.utcDay(new Date('2026-12-05T23:30:00.000-03:00'))).toBe('2026-12-06');
-    });
-  });
-
-  describe('parseDueDate', () => {
-    it('should parse an Asaas due date', () => {
-      expect(refundService.parseDueDate(PAID_DAY)).toEqual(new Date(`${PAID_DAY}T00:00:00.000Z`));
-    });
-
-    it('should answer now when the due date is missing', () => {
-      expect(refundService.parseDueDate(undefined)).toEqual(INSIDE_GUARANTEE);
-    });
-
-    it('should answer now when the due date is malformed', () => {
-      expect(refundService.parseDueDate(MALFORMED_DUE_DATE)).toEqual(INSIDE_GUARANTEE);
-    });
-  });
-
-  describe('findSubscriptionByAsaasId', () => {
-    it('should find the row that holds the Asaas subscription', async () => {
-      seedPaidTrainer();
-
-      await expect(refundService.findSubscriptionByAsaasId(world.prisma, ASAAS_SUBSCRIPTION_ID)).resolves.toMatchObject({ trainerId });
-    });
-
-    it('should answer null when no row holds it', async () => {
-      seedPaidTrainer();
-
-      await expect(refundService.findSubscriptionByAsaasId(world.prisma, UNKNOWN_ASAAS_SUBSCRIPTION_ID)).resolves.toBeNull();
-    });
-
-    it('should answer null without a query when no id is given', async () => {
-      const prisma = { platformSubscription: { findFirst: vi.fn() } };
-
-      await expect(refundService.findSubscriptionByAsaasId(prisma, null)).resolves.toBeNull();
-
-      expect(prisma.platformSubscription.findFirst).not.toHaveBeenCalled();
+      expect(Object.isFrozen(NO_BILLING_TERMS)).toBe(true);
     });
   });
 
   describe('stillOnPaidSubscription', () => {
-    it('should match the row by id and Asaas subscription with no checkout pending', () => {
-      const row = { id: 'platsub-x', asaasSubscriptionId: ASAAS_SUBSCRIPTION_ID, tier: PRO };
-
-      expect(refundService.stillOnPaidSubscription(row)).toEqual({
+    it('should match the row by id and by both provider subscriptions with no checkout pending', () => {
+      expect(stillOnPaidSubscription({ id: 'platsub-x', stripeSubscriptionId: 'sub_x', asaasSubscriptionId: undefined })).toEqual({
         id: 'platsub-x',
-        asaasSubscriptionId: ASAAS_SUBSCRIPTION_ID,
+        stripeSubscriptionId: 'sub_x',
+        asaasSubscriptionId: null,
         checkoutPendingSince: null,
       });
     });
   });
 
-  describe('deleteAsaasSubscriptionQuietly', () => {
-    it('should delete the subscription at Asaas', async () => {
-      await refundService.deleteAsaasSubscriptionQuietly(asaas(), ASAAS_SUBSCRIPTION_ID, logger);
+  describe('cancelStripeSubscriptionQuietly', () => {
+    it('should cancel the subscription at Stripe', async () => {
+      seedPaid();
 
-      expect(asaasClient.deleteSubscription).toHaveBeenCalledWith(httpClient, ASAAS_CONFIG, ASAAS_SUBSCRIPTION_ID);
+      await cancelStripeSubscriptionQuietly(stripe, paid.stripeSubscriptionId, logger);
+
+      expect(stripe.subscriptions.cancel).toHaveBeenCalledWith(paid.stripeSubscriptionId);
     });
 
-    it('should do nothing without an Asaas client', async () => {
-      await refundService.deleteAsaasSubscriptionQuietly(null, ASAAS_SUBSCRIPTION_ID, logger);
+    it.each([
+      ['no Stripe client', () => null, 'sub_x'],
+      ['no subscription id', () => stripe, null],
+    ])('should do nothing with %s', async (_label, client, subscriptionId) => {
+      await cancelStripeSubscriptionQuietly(client(), subscriptionId, logger);
 
-      expect(asaasClient.deleteSubscription).not.toHaveBeenCalled();
+      expect(stripe.subscriptions.cancel).not.toHaveBeenCalled();
     });
 
-    it('should do nothing without an Asaas subscription id', async () => {
-      await refundService.deleteAsaasSubscriptionQuietly(asaas(), null, logger);
+    it('should stay quiet when Stripe no longer knows the subscription', async () => {
+      stripe.subscriptions.cancel.mockRejectedValueOnce(stripeMissingError('sub_gone'));
 
-      expect(asaasClient.deleteSubscription).not.toHaveBeenCalled();
+      await expect(cancelStripeSubscriptionQuietly(stripe, 'sub_gone', logger)).resolves.toBeUndefined();
+      expect(logger.error).not.toHaveBeenCalled();
     });
 
-    it('should not throw and log subscription_not_deleted when Asaas fails', async () => {
-      asaasClient.deleteSubscription.mockRejectedValue(asaasRefused());
+    it('should not throw and log subscription_not_deleted with the id when Stripe fails', async () => {
+      stripe.subscriptions.cancel.mockRejectedValueOnce(stripeApiError());
 
-      await expect(refundService.deleteAsaasSubscriptionQuietly(asaas(), ASAAS_SUBSCRIPTION_ID, logger)).resolves.toBeUndefined();
-
+      await expect(cancelStripeSubscriptionQuietly(stripe, 'sub_fail', logger)).resolves.toBeUndefined();
       expect(loggedEvents('error')).toEqual([PLATFORM_BILLING_LOG_EVENTS.SUBSCRIPTION_NOT_DELETED]);
+      expect(logger.error.mock.calls[0][0]).toMatchObject({ stripeSubscriptionId: 'sub_fail' });
     });
   });
 
   describe('revokeCurrentPeriod', () => {
-    const revoke = (payment, paymentRow) => refundService.revokeCurrentPeriod(world.prisma, payment, paymentRow, logger, asaas());
+    it('should move a paid tier whose current payment was revoked to FREE, release the link and answer the subscription to cancel', async () => {
+      seedPaid();
 
-    const paymentOfThePeriod = (overrides = {}) => ({ id: FIRST_PAYMENT_ID, subscription: ASAAS_SUBSCRIPTION_ID, dueDate: PAID_DAY, ...overrides });
+      const result = await revokeCurrentPeriod(world.prisma, storedPayment(), logger);
 
-    describe('a paid tier whose payment of the current period was revoked', () => {
-      beforeEach(() => {
-        seedPaidTrainer();
-      });
+      expect(result).toEqual({ revoked: true, stripeSubscriptionId: paid.stripeSubscriptionId });
+      expect(storedSubscription()).toMatchObject({ tier: FREE, stripeSubscriptionId: null, billingCycle: null, priceAmount: null, founderPricing: false });
+    });
 
-      it('should answer true and move the plan to FREE', async () => {
-        await expect(revoke(paymentOfThePeriod(), storedPayment())).resolves.toBe(true);
+    it('should keep active only the students the FREE plan allows, the most recently active', async () => {
+      seedPaid();
+      seedStudents(STUDENT_COUNT);
 
-        expect(storedSubscription()).toMatchObject(MOVED_TO_FREE);
-      });
+      await revokeCurrentPeriod(world.prisma, storedPayment(), logger);
 
-      it('should delete the Asaas subscription', async () => {
-        await revoke(paymentOfThePeriod(), storedPayment());
+      expect(activeStudentIds(world, paid.trainerId)).toEqual(['student-00', 'student-01', 'student-02']);
+    });
 
-        expect(asaasClient.deleteSubscription).toHaveBeenCalledTimes(1);
-        expect(asaasClient.deleteSubscription).toHaveBeenCalledWith(httpClient, ASAAS_CONFIG, ASAAS_SUBSCRIPTION_ID);
-      });
+    it('should keep the tier when the payment paid a previous period', async () => {
+      seedPaid();
+      const previous = { ...storedPayment(), dueDate: new Date(PERIOD_START.getTime() - 31 * DAY_MS) };
 
-      it('should answer false and change nothing when the payment row was already REFUNDED', async () => {
-        const before = storedSubscription();
+      await expect(revokeCurrentPeriod(world.prisma, previous, logger)).resolves.toEqual({ revoked: false, stripeSubscriptionId: null });
+      expect(storedSubscription().tier).toBe(PRO);
+    });
 
-        await expect(revoke(paymentOfThePeriod(), { ...storedPayment(), status: REFUNDED })).resolves.toBe(false);
+    it('should answer not revoked when the row is not on a paid tier', async () => {
+      seedPaid({ subscription: { tier: FREE } });
 
-        expect(storedSubscription()).toEqual(before);
-        expect(asaasClient.deleteSubscription).not.toHaveBeenCalled();
-      });
+      await expect(revokeCurrentPeriod(world.prisma, storedPayment(), logger)).resolves.toEqual({ revoked: false, stripeSubscriptionId: null });
+    });
 
-      it('should answer false when the payment belongs to another Asaas subscription', async () => {
-        const before = storedSubscription();
-
-        await expect(revoke(paymentOfThePeriod({ subscription: OTHER_ASAAS_SUBSCRIPTION_ID }), null)).resolves.toBe(false);
-
-        expect(storedSubscription()).toEqual(before);
-      });
-
-      it('should answer false when the payment paid a previous period', async () => {
-        const before = storedSubscription();
-        const previousPeriodRow = { ...storedPayment(), dueDate: DAY_BEFORE_THE_PERIOD };
-
-        await expect(revoke(paymentOfThePeriod(), previousPeriodRow)).resolves.toBe(false);
-
-        expect(storedSubscription()).toEqual(before);
+    it('should answer not revoked when no row holds the payment', async () => {
+      await expect(revokeCurrentPeriod(world.prisma, { id: 'payment-x', subscriptionId: 'platsub-missing', dueDate: NOW }, logger)).resolves.toEqual({
+        revoked: false,
+        stripeSubscriptionId: null,
       });
     });
 
-    it('should answer false when no row holds the payment', async () => {
-      await expect(revoke(paymentOfThePeriod({ subscription: UNKNOWN_ASAAS_SUBSCRIPTION_ID }), null)).resolves.toBe(false);
+    it('should revoke a plan still billed through Asaas without a Stripe subscription to cancel', async () => {
+      seedTrainer(world, { key: 'legacy', subscription: { tier: PRO, asaasSubscriptionId: 'sub_legacy', currentPeriodStart: PERIOD_START, currentPeriodEnd: PERIOD_END } });
+      const payment = { id: 'payment-legacy', subscriptionId: 'platsub-legacy', dueDate: PERIOD_START };
 
-      expect(asaasClient.deleteSubscription).not.toHaveBeenCalled();
+      await expect(revokeCurrentPeriod(world.prisma, payment, logger)).resolves.toEqual({ revoked: true, stripeSubscriptionId: null });
+      expect(world.row('platformSubscription', { trainerId: 'trainer-legacy' })).toMatchObject({ tier: FREE, asaasSubscriptionId: null });
     });
 
-    describe('a BETA row whose early payment was revoked', () => {
-      beforeEach(() => {
-        vi.setSystemTime(new Date(PAID_EARLY_AT.getTime() + DAY_MS));
-        seedEarlyPaidFounder();
-      });
+    it('should leave a row with an open checkout alone (it no longer holds a paid subscription)', async () => {
+      seedPaid({ subscription: { checkoutPendingSince: NOW } });
 
-      it('should answer true, keep BETA and take the bought plan off', async () => {
-        const payment = { id: EARLY_PAYMENT_ID, subscription: EARLY_ASAAS_SUBSCRIPTION_ID };
-
-        await expect(revoke(payment, storedPayment(EARLY_PAYMENT_ID))).resolves.toBe(true);
-
-        expect(storedSubscription()).toMatchObject({ tier: BETA, pendingTier: null, asaasSubscriptionId: null });
-        expect(asaasClient.deleteSubscription).toHaveBeenCalledWith(httpClient, ASAAS_CONFIG, EARLY_ASAAS_SUBSCRIPTION_ID);
-        expect(activeStudentIds(world, trainerId)).toHaveLength(FOUNDER_STUDENT_COUNT);
-      });
+      await expect(revokeCurrentPeriod(world.prisma, storedPayment(), logger)).resolves.toMatchObject({ revoked: false });
+      expect(storedSubscription().tier).toBe(PRO);
     });
   });
 
   describe('undoRefundedUpgrade', () => {
-    const undo = (asaasClientArg = asaas()) =>
-      refundService.undoRefundedUpgrade(world.prisma, { id: UPGRADE_PAYMENT_ID }, logger, asaasClientArg);
+    it('should put the plan back on the tier the period started on, at the stored price, and forget the upgrade', async () => {
+      const [charge] = seedUpgradedPlan({ fromPrice: GRANDFATHERED_PRO_PRICE });
 
-    beforeEach(() => {
-      vi.setSystemTime(REFUNDED_AT);
+      const result = await undoRefundedUpgrade(world.prisma, charge, logger);
+
+      expect(result.matched).toBe(true);
+      expect(result.undone).toMatchObject({ upgradedFromTier: PRO });
+      expect(storedSubscription()).toMatchObject({ tier: PRO, priceAmount: GRANDFATHERED_PRO_PRICE, ...NO_UPGRADE_TO_UNDO });
     });
 
-    describe('a plan that remembers this charge as its upgrade', () => {
-      beforeEach(() => {
-        ({ trainerId } = seedTrainer(world, { subscription: rowAfterPaidUpgrade() }));
-        seedPeriodAndUpgradeCharges(world, trainerId);
-      });
+    it('should never send the plan to FREE: link, cycle and period stay', async () => {
+      const [charge] = seedUpgradedPlan();
 
-      it('should answer true and put the plan back on the previous tier at its price', async () => {
-        await expect(undo()).resolves.toBe(true);
+      await undoRefundedUpgrade(world.prisma, charge, logger);
 
-        expect(storedSubscription()).toMatchObject({ tier: PRO, priceAmount: LIST_PRICES.PRO.monthly, ...NO_UPGRADE_TO_UNDO });
-      });
-
-      it('should reprice the Asaas subscription once', async () => {
-        await undo();
-
-        expect(asaasClient.updateSubscription).toHaveBeenCalledTimes(1);
-        expect(asaasClient.updateSubscription.mock.calls[0][2]).toBe(UPGRADED_ASAAS_SUBSCRIPTION_ID);
-      });
-
-      it('should still answer true and log reprice_failed when no Asaas client is given', async () => {
-        await expect(undo(null)).resolves.toBe(true);
-
-        expect(storedSubscription().tier).toBe(PRO);
-        expect(loggedEvents('error')).toEqual([PLATFORM_BILLING_LOG_EVENTS.REPRICE_FAILED]);
-      });
-
-      it('should still answer true and log reprice_failed when Asaas refuses the new price', async () => {
-        asaasClient.updateSubscription.mockRejectedValue(asaasRefused());
-
-        await expect(undo()).resolves.toBe(true);
-
-        expect(storedSubscription().tier).toBe(PRO);
-        expect(loggedEvents('error')).toEqual([PLATFORM_BILLING_LOG_EVENTS.REPRICE_FAILED]);
+      expect(storedSubscription()).toMatchObject({
+        stripeSubscriptionId: paid.stripeSubscriptionId,
+        billingCycle: MONTHLY,
+        currentPeriodStart: PERIOD_START,
+        currentPeriodEnd: PERIOD_END,
       });
     });
 
-    it('should answer false when no plan remembers the charge', async () => {
-      seedPaidTrainer(paidPlanRow({ tier: DIAMOND }));
+    it('should drop a scheduled downgrade and a pending upgrade', async () => {
+      const [charge] = seedUpgradedPlan({ subscription: { pendingTier: STARTER, stripePendingInvoiceId: 'in_pending' } });
 
-      await expect(undo()).resolves.toBe(false);
+      await undoRefundedUpgrade(world.prisma, charge, logger);
 
+      expect(storedSubscription()).toMatchObject({ pendingTier: null, stripePendingInvoiceId: null });
+    });
+
+    it('should keep only the students the cap of the starting tier allows', async () => {
+      const [charge] = seedUpgradedPlan({ fromTier: STARTER, fromPrice: amountOf(STARTER) });
+      seedStudents(STUDENT_COUNT);
+
+      await undoRefundedUpgrade(world.prisma, charge, logger);
+
+      expect(activeStudentIds(world, paid.trainerId)).toHaveLength(PLAN_LIMITS.STARTER.studentCap);
+    });
+
+    it('should restore the starting tier from any charge of the memory, and the other charge then changes nothing', async () => {
+      const [first, second] = seedUpgradedPlan({ fromTier: STARTER, fromPrice: amountOf(STARTER), invoices: [UPGRADE_INVOICE_ID, SECOND_UPGRADE_INVOICE_ID] });
+
+      const byTheSecond = await undoRefundedUpgrade(world.prisma, second, logger);
+      const byTheFirst = await undoRefundedUpgrade(world.prisma, first, logger);
+
+      expect(byTheSecond.undone).not.toBeNull();
+      expect(byTheFirst).toEqual({ matched: false, undone: null });
+      expect(storedSubscription()).toMatchObject({ tier: STARTER, priceAmount: amountOf(STARTER) });
+    });
+
+    it('should answer not matched when no plan remembers the charge', async () => {
+      seedPaid();
+      const stray = seedUpgradeCharge('in_not_remembered');
+
+      await expect(undoRefundedUpgrade(world.prisma, stray, logger)).resolves.toEqual({ matched: false, undone: null });
+      expect(storedSubscription().tier).toBe(PRO);
+    });
+
+    it('should answer not matched for a charge without a Stripe invoice', async () => {
+      await expect(undoRefundedUpgrade(world.prisma, { id: 'payment-legacy', stripeInvoiceId: null }, logger)).resolves.toEqual({ matched: false, undone: null });
+    });
+
+    it('should answer not matched when the tier it came from is not a paid tier', async () => {
+      const [charge] = seedUpgradedPlan({ fromTier: BETA, fromPrice: null });
+
+      await expect(undoRefundedUpgrade(world.prisma, charge, logger)).resolves.toEqual({ matched: false, undone: null });
       expect(storedSubscription().tier).toBe(DIAMOND);
-      expect(asaasClient.updateSubscription).not.toHaveBeenCalled();
     });
 
-    it('should answer false when the tier it came from is not purchasable', async () => {
-      ({ trainerId } = seedTrainer(world, { subscription: rowAfterPaidUpgrade({ from: FREE }) }));
+    it('should answer matched without undoing anything when the plan no longer holds its paid subscription', async () => {
+      const [charge] = seedUpgradedPlan({ subscription: { checkoutPendingSince: NOW } });
 
-      await expect(undo()).resolves.toBe(false);
-
+      await expect(undoRefundedUpgrade(world.prisma, charge, logger)).resolves.toEqual({ matched: true, undone: null });
       expect(storedSubscription().tier).toBe(DIAMOND);
-      expect(asaasClient.updateSubscription).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('repriceAfterUpgradeUndone', () => {
+    it('should switch the Stripe subscription back to the price of the starting tier without proration', async () => {
+      seedUpgradedPlan();
+
+      await repriceAfterUpgradeUndone(stripe, storedSubscription(), logger);
+
+      expect(stripe.subscriptions.update).toHaveBeenCalledWith(paid.stripeSubscriptionId, {
+        items: [expect.objectContaining({ price: priceIdOf(PRO, MONTHLY) })],
+        proration_behavior: PRORATION.NONE,
+      });
+    });
+
+    it('should use the founder price of the cycle for a founder plan', async () => {
+      seedUpgradedPlan({ cycle: YEARLY, founder: true, subscription: { founderPricing: true } });
+
+      await repriceAfterUpgradeUndone(stripe, storedSubscription(), logger);
+
+      expect(stripe.subscriptions.update.mock.calls[0][1].items[0].price).toBe(priceIdOf(PRO, YEARLY, true));
+    });
+
+    it('should not throw and log reprice_failed when Stripe refuses', async () => {
+      seedUpgradedPlan();
+      stripe.subscriptions.update.mockRejectedValueOnce(stripeApiError());
+
+      await expect(repriceAfterUpgradeUndone(stripe, storedSubscription(), logger)).resolves.toBeUndefined();
+      expect(loggedEvents('error')).toEqual([PLATFORM_BILLING_LOG_EVENTS.REPRICE_FAILED]);
     });
   });
 
   describe('refundUnderGuarantee', () => {
-    const refund = (subscription = storedSubscription(), paymentRow = storedPayment()) =>
-      refundService.refundUnderGuarantee(world.prisma, asaas(), { subscription, paymentRow }, logger);
+    const refund = () => refundUnderGuarantee(world.prisma, stripe, { subscription: storedSubscription(), paymentRow: storedPayment() }, logger);
 
-    beforeEach(() => {
-      seedPaidTrainer();
+    it('should refund the payment intent with one idempotency key per payment', async () => {
+      seedPaid();
+
+      await refund();
+
+      expect(stripe.refunds.create).toHaveBeenCalledWith({ payment_intent: paid.firstPaymentIntentId }, { idempotencyKey: `teufit:refund:${FIRST_PAYMENT_ROW_ID}` });
     });
 
-    it('should claim the payment, ask Asaas for the refund and move the plan to FREE', async () => {
-      await expect(refund()).resolves.toBeUndefined();
+    it('should mark the payment REFUNDED, move the plan to FREE and cancel the Stripe subscription now', async () => {
+      seedPaid();
 
-      expect(asaasClient.refundPayment).toHaveBeenCalledWith(httpClient, ASAAS_CONFIG, FIRST_PAYMENT_ID);
-      expect(storedPayment()).toMatchObject({ status: REFUNDED });
-      expect(storedSubscription()).toMatchObject(MOVED_TO_FREE);
+      await refund();
+
+      expect(storedPayment().status).toBe(REFUNDED);
+      expect(storedSubscription()).toMatchObject({ tier: FREE, stripeSubscriptionId: null });
+      expect(stripe.subscriptions.cancel).toHaveBeenCalledWith(paid.stripeSubscriptionId);
     });
 
-    it('should throw 409 and not call Asaas when the payment is no longer CONFIRMED', async () => {
-      const paymentRow = storedPayment();
-      await world.prisma.platformSubscriptionPayment.updateMany({ where: { asaasPaymentId: FIRST_PAYMENT_ID }, data: { status: REFUNDED } });
+    it('should throw 409 and not call Stripe when the payment is no longer CONFIRMED', async () => {
+      seedPaid({ payment: { status: REFUNDED } });
 
-      await expect(refund(storedSubscription(), paymentRow)).rejects.toMatchObject(CHECKOUT_CONFLICT);
-
-      expect(asaasClient.refundPayment).not.toHaveBeenCalled();
+      await expect(refund()).rejects.toMatchObject(CHECKOUT_CONFLICT);
+      expect(stripe.refunds.create).not.toHaveBeenCalled();
     });
 
-    it('should throw 502 refundFailed and roll the row back to CONFIRMED when Asaas refuses and the payment is still paid', async () => {
-      asaasClient.refundPayment.mockRejectedValue(asaasRefused());
-      asaasClient.getPayment.mockResolvedValue({ id: FIRST_PAYMENT_ID, status: CONFIRMED });
+    it('should throw 502 refundFailed, put the payment back to CONFIRMED and keep the plan when Stripe refuses', async () => {
+      seedPaid();
+      stripe.refunds.create.mockRejectedValueOnce(stripeApiError());
 
       await expect(refund()).rejects.toMatchObject(REFUND_FAILED);
-
-      expect(storedPayment()).toMatchObject({ status: CONFIRMED });
-      expect(storedSubscription().tier).toBe(PRO);
+      expect(storedPayment().status).toBe(CONFIRMED);
+      expect(storedSubscription()).toMatchObject({ tier: PRO, stripeSubscriptionId: paid.stripeSubscriptionId });
+      expect(stripe.subscriptions.cancel).not.toHaveBeenCalled();
     });
 
-    it('should not throw and log refund_not_revoked when the refund went through but no plan could be taken away', async () => {
-      const staleSubscription = { ...storedSubscription(), asaasSubscriptionId: OTHER_ASAAS_SUBSCRIPTION_ID };
+    it('should not throw and log refund_not_revoked when the refund went through but the plan could not be taken away', async () => {
+      seedPaid();
+      const readBefore = storedSubscription();
+      await world.prisma.platformSubscription.updateMany({ where: { trainerId: paid.trainerId }, data: { stripeSubscriptionId: 'sub_newer' } });
 
-      await expect(refund(staleSubscription)).resolves.toBeUndefined();
-
-      expect(storedPayment()).toMatchObject({ status: REFUNDED });
+      await expect(refundUnderGuarantee(world.prisma, stripe, { subscription: readBefore, paymentRow: storedPayment() }, logger)).resolves.toBeUndefined();
       expect(loggedEvents('error')).toContain(PLATFORM_BILLING_LOG_EVENTS.REFUND_NOT_REVOKED);
+      expect(storedSubscription()).toMatchObject({ tier: PRO, stripeSubscriptionId: 'sub_newer' });
     });
   });
 });

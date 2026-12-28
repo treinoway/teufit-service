@@ -1,4 +1,3 @@
-import { vi } from 'vitest';
 import {
   ASAAS_BILLING_TYPES,
   ASAAS_CYCLES,
@@ -7,11 +6,10 @@ import {
   PLATFORM_PLAN_TIERS,
   PLATFORM_SUBSCRIPTION_STATUSES,
 } from '../../src/constants/platform-plan.js';
-import { DAY_MS, LIST_PRICES, VALID_CPF, createAsaasClientMock } from './platform-billing-fixtures.js';
-import { wrapBillingPrisma } from './platform-billing-review-world.js';
+import { DAY_MS, LIST_PRICES, VALID_CPF } from './platform-billing-fixtures.js';
 
 const { PRO } = PLATFORM_PLAN_TIERS;
-const { CONFIRMED, REFUNDED } = ASAAS_PAYMENT_STATUSES;
+const { CONFIRMED } = ASAAS_PAYMENT_STATUSES;
 
 // The product rule under test: money back for seven days after the first payment, for at most twenty iArnold actions.
 export const GUARANTEE_DAYS = 7;
@@ -94,79 +92,4 @@ export function seedAiActions(world, trainerId, count, createdAt) {
   for (let index = 0; index < count; index += 1) {
     world.insert('aiUsageEvent', { trainerId, studentId: null, action: 'chat', billingMonth: '2026-12', createdAt });
   }
-}
-
-// Asaas payment object of a stored charge, as the PAYMENT_REFUNDED event carries it.
-export function refundedChargeOf(trainerId, overrides = {}) {
-  return {
-    id: FIRST_PAYMENT_ID,
-    subscription: ASAAS_SUBSCRIPTION_ID,
-    customer: ASAAS_CUSTOMER_ID,
-    value: LIST_PRICES.PRO.monthly,
-    dueDate: PAID_DAY,
-    status: REFUNDED,
-    billingType: ASAAS_BILLING_TYPES.CREDIT_CARD,
-    externalReference: `tier:${PRO}:trainer:${trainerId}`,
-    ...overrides,
-  };
-}
-
-// Builds the module mock of src/billing/asaas-client.js with the refund call the guarantee adds.
-export function createGuaranteeAsaasClientMock() {
-  return { ...createAsaasClientMock(), refundPayment: vi.fn() };
-}
-
-/**
- * Wraps the prisma of a billing world so another request refunds the payment right before this one tries to claim it.
- * @param {{ prisma: object }} world - the world of `createBillingWorld()`
- * @param {string} asaasPaymentId - the charge both requests want to refund
- * @returns {object} a prisma stand-in for the request that loses the claim
- */
-export function prismaLosingTheRefundClaim(world, asaasPaymentId) {
-  let claimedByTheOther = false;
-  const loseTheClaim = async (original, args) => {
-    if (!claimedByTheOther) {
-      claimedByTheOther = true;
-      await world.prisma.platformSubscriptionPayment.updateMany({ where: { asaasPaymentId, status: CONFIRMED }, data: { status: REFUNDED } });
-    }
-    return original(args);
-  };
-  return wrapBillingPrisma(world.prisma, { overrides: { platformSubscriptionPayment: { updateMany: loseTheClaim } } });
-}
-
-// Builds one spy per Prisma method a billing path could call on a model, all answering the given read result.
-function spyModel(readResult) {
-  return {
-    findFirst: vi.fn().mockResolvedValue(readResult),
-    findUnique: vi.fn().mockResolvedValue(readResult),
-    findMany: vi.fn().mockResolvedValue(readResult ? [readResult] : []),
-    count: vi.fn().mockResolvedValue(readResult ? 1 : 0),
-    groupBy: vi.fn().mockResolvedValue([]),
-    aggregate: vi.fn().mockResolvedValue({}),
-    update: vi.fn().mockResolvedValue(readResult),
-    updateMany: vi.fn().mockResolvedValue({ count: readResult ? 1 : 0 }),
-    upsert: vi.fn().mockResolvedValue(readResult),
-    deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
-  };
-}
-
-/**
- * Builds a spy-only prisma for the cancel path with platform billing off, where the exact call shape is the contract.
- * @param {{ subscription?: object | null, payment?: object | null }} [rows] - what the reads of each model answer
- * @returns {object} a prisma stand-in whose every method is a `vi.fn()`
- */
-export function createCancelSpyPrisma({ subscription = null, payment = null } = {}) {
-  return {
-    platformSubscription: spyModel(subscription),
-    platformSubscriptionPayment: spyModel(payment),
-    aiUsageEvent: spyModel(null),
-    trainerStudent: spyModel(null),
-  };
-}
-
-// Lists the names of the spied methods of a model that were called at least once.
-export function calledMethods(spiedModel) {
-  return Object.entries(spiedModel)
-    .filter(([, spy]) => spy.mock.calls.length > 0)
-    .map(([method]) => method);
 }

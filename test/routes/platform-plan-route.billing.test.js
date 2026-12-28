@@ -4,12 +4,8 @@ vi.mock('../../src/db.js', async () => {
   const { createBillingWorld } = await import('../helpers/platform-billing-world.js');
   return { prisma: createBillingWorld().prisma };
 });
-vi.mock('../../src/billing/asaas-client.js', async () =>
-  (await import('../helpers/platform-billing-fixtures.js')).createAsaasClientMock(),
-);
 
 import { prisma } from '../../src/db.js';
-import * as asaasClient from '../../src/billing/asaas-client.js';
 import { setupApp } from '../helpers/setup-app.js';
 import { Roles } from '../../src/constants/roles.js';
 import { UserStatus } from '../../src/constants/user-status.js';
@@ -27,10 +23,8 @@ import {
   FOUNDER_DISCOUNT_PERCENT,
   FOUNDER_EXPIRY_AFTER_BETA,
   FOUNDER_PRICES,
-  INVALID_CPF_CHECK_DIGITS,
   LIST_PRICES,
   TRIAL_DAYS,
-  VALID_CPF,
   enableBilling,
   restoreBillingConfig,
   setBillingConfig,
@@ -53,13 +47,7 @@ const STUDENT_IDS = [
 ];
 const FOREIGN_STUDENT_ID = 'b0000000-0000-4000-8000-000000000001';
 const FREE_CAP = 3;
-const ASAAS_CUSTOMER_ID = 'cus_route_1';
 const ASAAS_SUBSCRIPTION_ID = 'sub_route_1';
-const FIRST_PAYMENT_ID = 'pay_route_first';
-const FIRST_PAYMENT_URL = 'https://sandbox.asaas.com/i/pay_route_first';
-const PIX_QR_IMAGE = 'iVBORw0KGgo';
-const PIX_COPY_PASTE = '00020126580014br.gov.bcb.pix';
-const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 const VALIDATION_ERROR = 'VALIDATION_ERROR';
 const VALIDATION_MESSAGE_CODE = 'validation.failed';
 const MODELS = ['user', 'trainer', 'platformSubscription', 'platformSubscriptionPayment', 'trainerStudent', 'aiUsageEvent'];
@@ -113,16 +101,6 @@ describe('platform plan routes with platform billing', () => {
     });
     await prisma.trainer.create({ data: { id: TRAINER_ID, userId: USER_ID } });
     enableBilling({ betaEndDate: BETA_END_DATE });
-    asaasClient.createCustomer.mockResolvedValue({ id: ASAAS_CUSTOMER_ID });
-    asaasClient.getCustomer.mockResolvedValue({ id: ASAAS_CUSTOMER_ID });
-    asaasClient.updateCustomer.mockResolvedValue({ id: ASAAS_CUSTOMER_ID });
-    asaasClient.createSubscription.mockResolvedValue({ id: ASAAS_SUBSCRIPTION_ID });
-    asaasClient.updateSubscription.mockResolvedValue({ id: ASAAS_SUBSCRIPTION_ID });
-    asaasClient.getSubscription.mockResolvedValue({ id: ASAAS_SUBSCRIPTION_ID, billingType: ASAAS_BILLING_TYPES.PIX });
-    asaasClient.createPayment.mockResolvedValue({ id: FIRST_PAYMENT_ID, invoiceUrl: FIRST_PAYMENT_URL });
-    asaasClient.listSubscriptionPayments.mockResolvedValue({ data: [{ id: FIRST_PAYMENT_ID, invoiceUrl: FIRST_PAYMENT_URL }] });
-    asaasClient.listPaymentsBySubscription.mockResolvedValue({ data: [] });
-    asaasClient.getPaymentPixQrCode.mockResolvedValue({ encodedImage: PIX_QR_IMAGE, payload: PIX_COPY_PASTE });
   });
 
   afterEach(() => {
@@ -321,137 +299,13 @@ describe('platform plan routes with platform billing', () => {
   });
 
   describe('POST /trainer/platform-plan/checkout', () => {
-    beforeEach(async () => {
-      await seedSubscription({ tier: FREE });
-    });
-
-    it('should accept billingCycle and cpfCnpj and answer the first-payment fields', async () => {
-      const res = await call('POST', '/trainer/platform-plan/checkout', {
-        tier: PRO,
-        billingType: ASAAS_BILLING_TYPES.PIX,
-        billingCycle: YEARLY,
-        cpfCnpj: VALID_CPF,
-      });
-
-      expect(res.statusCode).toBe(200);
-      expect(res.json()).toMatchObject({
-        checkoutUrl: FIRST_PAYMENT_URL,
-        qrCode: PIX_QR_IMAGE,
-        pixCopyPaste: PIX_COPY_PASTE,
-        amount: LIST_PRICES.PRO.yearly,
-        billingCycle: YEARLY,
-        subscriptionId: ASAAS_SUBSCRIPTION_ID,
-      });
-      expect(res.json().firstChargeDate).toMatch(DATE_ONLY);
-    });
-
-    it('should pass the cycle and the cpfCnpj on to Asaas', async () => {
-      await call('POST', '/trainer/platform-plan/checkout', {
-        tier: PRO,
-        billingType: ASAAS_BILLING_TYPES.PIX,
-        billingCycle: YEARLY,
-        cpfCnpj: VALID_CPF,
-      });
-
-      expect(asaasClient.createCustomer.mock.calls[0][2].cpfCnpj.replace(/\D/g, '')).toBe(VALID_CPF);
-      expect(asaasClient.createSubscription.mock.calls[0][2]).toMatchObject({ cycle: YEARLY, value: LIST_PRICES.PRO.yearly });
-    });
-
-    it('should default billingCycle to MONTHLY', async () => {
-      const res = await call('POST', '/trainer/platform-plan/checkout', {
-        tier: PRO,
-        billingType: ASAAS_BILLING_TYPES.CREDIT_CARD,
-        cpfCnpj: VALID_CPF,
-      });
-
-      expect(res.json()).toMatchObject({ billingCycle: MONTHLY, amount: LIST_PRICES.PRO.monthly });
-    });
-
-    it('should accept STARTER as a purchasable tier', async () => {
-      const res = await call('POST', '/trainer/platform-plan/checkout', {
-        tier: STARTER,
-        billingType: ASAAS_BILLING_TYPES.PIX,
-        cpfCnpj: VALID_CPF,
-      });
-
-      expect(res.statusCode).toBe(200);
-      expect(res.json().amount).toBe(LIST_PRICES.STARTER.monthly);
-    });
-
-    it.each([
-      ['invalid', { cpfCnpj: INVALID_CPF_CHECK_DIGITS }],
-      ['missing', {}],
-    ])('should answer 400 invalidTaxId in the unified error shape when the cpfCnpj is %s', async (_label, taxId) => {
-      const res = await call('POST', '/trainer/platform-plan/checkout', {
-        tier: PRO,
-        billingType: ASAAS_BILLING_TYPES.PIX,
-        ...taxId,
-      });
-
-      expect(res.statusCode).toBe(400);
-      expect(res.json()).toMatchObject({
-        error: expect.any(String),
-        messageCode: 'platformPlan.invalidTaxId',
-        message: expect.any(String),
-      });
-    });
-
     it('should answer a 400 validation error for an unknown billingCycle', async () => {
-      const res = await call('POST', '/trainer/platform-plan/checkout', {
-        tier: PRO,
-        billingType: ASAAS_BILLING_TYPES.PIX,
-        billingCycle: 'WEEKLY',
-        cpfCnpj: VALID_CPF,
-      });
+      await seedSubscription({ tier: FREE });
+
+      const res = await call('POST', '/trainer/platform-plan/checkout', { tier: PRO, billingCycle: 'WEEKLY' });
 
       expect(res.statusCode).toBe(400);
       expect(res.json()).toMatchObject({ error: VALIDATION_ERROR, messageCode: VALIDATION_MESSAGE_CODE });
-    });
-
-    it('should answer 409 checkoutAlreadyActive for a trainer with a paid subscription', async () => {
-      await prisma.platformSubscription.update({
-        where: { trainerId: TRAINER_ID },
-        data: { tier: PRO, asaasCustomerId: ASAAS_CUSTOMER_ID, asaasSubscriptionId: 'sub_route_paid', cpfCnpj: VALID_CPF },
-      });
-
-      const res = await call('POST', '/trainer/platform-plan/checkout', { tier: DIAMOND, billingType: ASAAS_BILLING_TYPES.PIX });
-
-      expect(res.statusCode).toBe(409);
-      expect(res.json()).toMatchObject({ messageCode: 'platformPlan.checkoutAlreadyActive' });
-      expect(asaasClient.createSubscription).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('POST /trainer/platform-plan/change', () => {
-    const seedPaid = (tier) =>
-      seedSubscription({
-        tier,
-        asaasCustomerId: ASAAS_CUSTOMER_ID,
-        asaasSubscriptionId: ASAAS_SUBSCRIPTION_ID,
-        billingCycle: MONTHLY,
-        priceAmount: LIST_PRICES[tier].monthly,
-        cpfCnpj: VALID_CPF,
-        currentPeriodStart: new Date(Date.now() - 15 * DAY_MS),
-        currentPeriodEnd: new Date(Date.now() + 15 * DAY_MS),
-      });
-
-    it('should answer the pending tier and the prorated charge for an upgrade', async () => {
-      await seedPaid(PRO);
-
-      const res = await call('POST', '/trainer/platform-plan/change', { tier: DIAMOND });
-
-      expect(res.statusCode).toBe(200);
-      expect(res.json()).toMatchObject({ tier: PRO, pendingTier: DIAMOND, checkoutUrl: FIRST_PAYMENT_URL });
-      expect(res.json().amount).toBeCloseTo((LIST_PRICES.DIAMOND.monthly - LIST_PRICES.PRO.monthly) / 2, 1);
-    });
-
-    it('should answer the pending tier and its effective date for a downgrade', async () => {
-      await seedPaid(DIAMOND);
-
-      const res = await call('POST', '/trainer/platform-plan/change', { tier: PRO });
-
-      expect(res.statusCode).toBe(200);
-      expect(res.json()).toMatchObject({ tier: DIAMOND, pendingTier: PRO, effectiveAt: expect.any(String) });
     });
   });
 
@@ -461,7 +315,6 @@ describe('platform plan routes with platform billing', () => {
 
     beforeEach(async () => {
       const subscription = await seedSubscription({ tier: PRO, asaasSubscriptionId: ASAAS_SUBSCRIPTION_ID, billingCycle: MONTHLY });
-      const asaasPayments = [];
       for (const [asaasPaymentId, dueDate, status] of [
         ['pay_route_older', olderDueDate, ASAAS_PAYMENT_STATUSES.CONFIRMED],
         ['pay_route_newer', newerDueDate, ASAAS_PAYMENT_STATUSES.PENDING],
@@ -478,21 +331,7 @@ describe('platform plan routes with platform billing', () => {
             createdAt: new Date(`${dueDate}T00:00:00.000Z`),
           },
         });
-        asaasPayments.push({
-          id: asaasPaymentId,
-          subscription: ASAAS_SUBSCRIPTION_ID,
-          value: LIST_PRICES.PRO.monthly,
-          billingType: ASAAS_BILLING_TYPES.PIX,
-          status,
-          dueDate,
-          paymentDate: status === ASAAS_PAYMENT_STATUSES.CONFIRMED ? dueDate : null,
-          clientPaymentDate: status === ASAAS_PAYMENT_STATUSES.CONFIRMED ? dueDate : null,
-          description: 'Teufit PRO',
-          invoiceUrl: `https://sandbox.asaas.com/i/${asaasPaymentId}`,
-        });
       }
-      asaasClient.listSubscriptionPayments.mockResolvedValue({ data: asaasPayments });
-      asaasClient.listPaymentsBySubscription.mockResolvedValue({ data: asaasPayments });
     });
 
     it('should list the charges of the trainer, newest first, with date-only due dates', async () => {
@@ -520,8 +359,6 @@ describe('platform plan routes with platform billing', () => {
 
     it('should answer an empty list for a trainer who never paid', async () => {
       await prisma.platformSubscriptionPayment.deleteMany();
-      asaasClient.listSubscriptionPayments.mockResolvedValue({ data: [] });
-      asaasClient.listPaymentsBySubscription.mockResolvedValue({ data: [] });
 
       const res = await call('GET', '/trainer/platform-plan/payments');
 

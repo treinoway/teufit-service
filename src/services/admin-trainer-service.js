@@ -11,7 +11,7 @@ import {
 import { ADMIN_ACCOUNT_TYPE, ADMIN_INVITE_STATUS } from '../constants/admin-trainer-list.js';
 import { InviteStatus } from '../constants/trainer-invite.js';
 import { Roles } from '../constants/roles.js';
-import { isBillingEnabledForTrainer } from '../helpers/platform-billing.js';
+import { hasBillingSubscription, isBillingEnabledForTrainer } from '../helpers/platform-billing.js';
 import {
   getTrainerPlan,
   enforceStudentCapAfterDowngrade,
@@ -169,7 +169,7 @@ function toTrainerListItem({ trainerId, userId, user, subscription }, activeStud
     email: user.email ?? null,
     tier,
     subscriptionStatus: subscription?.status ?? null,
-    hasAsaasSubscription: Boolean(subscription?.asaasSubscriptionId),
+    hasAsaasSubscription: hasBillingSubscription(subscription),
     activeStudents,
     studentCap: toApiStudentCap(tier),
   };
@@ -213,7 +213,7 @@ async function listTrainerTable(prisma, { searchFilters, inviteFilter, page, pag
         id: true,
         userId: true,
         user: { select: { firstName: true, lastName: true, email: true } },
-        platformSubscription: { select: { tier: true, status: true, asaasSubscriptionId: true } },
+        platformSubscription: { select: { tier: true, status: true, asaasSubscriptionId: true, stripeSubscriptionId: true } },
       },
     }),
     prisma.trainer.count({ where }),
@@ -246,7 +246,7 @@ async function listUserTable(prisma, { searchFilters, inviteFilter, page, pageSi
         email: true,
         createdAt: true,
         trainer: {
-          select: { id: true, platformSubscription: { select: { tier: true, status: true, asaasSubscriptionId: true } } },
+          select: { id: true, platformSubscription: { select: { tier: true, status: true, asaasSubscriptionId: true, stripeSubscriptionId: true } } },
         },
       },
     }),
@@ -301,6 +301,7 @@ async function upsertTier(prisma, trainerId, tier) {
       pastDueSince: null,
       pendingTier: null,
       pendingUpgradePaymentId: null,
+      stripePendingInvoiceId: null,
       cancelAtPeriodEnd: false,
       ...upgradeReset,
     },
@@ -328,15 +329,15 @@ async function buildChangeResult(prisma, { trainerId, previousTier, tier, subscr
     tier,
     changed,
     subscriptionStatus: subscription?.status ?? PLATFORM_SUBSCRIPTION_STATUSES.ACTIVE,
-    hasAsaasSubscription: Boolean(subscription?.asaasSubscriptionId),
+    hasAsaasSubscription: hasBillingSubscription(subscription),
     activeStudents,
     studentCap: toApiStudentCap(tier),
   };
 }
 
-// Rejects BETA for trainers that still pay through Asaas, which would keep billing them.
+// Rejects BETA for trainers that still pay a subscription (Stripe or legacy Asaas), which would keep billing them.
 function assertBetaAllowed(tier, subscription) {
-  if (tier !== PLATFORM_PLAN_TIERS.BETA || !subscription?.asaasSubscriptionId) return;
+  if (tier !== PLATFORM_PLAN_TIERS.BETA || !hasBillingSubscription(subscription)) return;
   const { code, messageCode } = PLATFORM_PLAN_ERRORS.BETA_WITH_PAID_SUBSCRIPTION;
   throw new ConflictAppError({
     error: code,

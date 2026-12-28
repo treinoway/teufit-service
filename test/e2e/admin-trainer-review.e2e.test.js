@@ -15,18 +15,6 @@ import {
   PLATFORM_SUBSCRIPTION_STATUSES,
 } from '../../src/constants/platform-plan.js';
 
-vi.mock('../../src/billing/asaas-client.js', () => ({
-  createCustomer: vi.fn(),
-  getCustomer: vi.fn(),
-  createSubscription: vi.fn(),
-  updateSubscription: vi.fn(),
-  cancelSubscriptionAtNextCycle: vi.fn(),
-  deleteSubscription: vi.fn(),
-  getSubscription: vi.fn(),
-  getPayment: vi.fn(),
-  listPaymentsBySubscription: vi.fn(),
-}));
-
 const hasDatabaseUrl = !!process.env.DATABASE_URL;
 const e2eDescribe = hasDatabaseUrl ? describe : describe.skip;
 

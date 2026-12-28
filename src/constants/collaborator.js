@@ -135,6 +135,7 @@ export const COLLABORATOR_NEVER_DELEGABLE_ROUTES = Object.freeze([
   '/trainer/platform-plan/catalog',
   '/trainer/platform-plan/payments',
   '/trainer/platform-plan/active-students',
+  '/trainer/platform-plan/portal',
   '/trainer/import/primecoaching/preview',
   '/trainer/imported-students',
   '/trainer/imported-students/invite',

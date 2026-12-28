@@ -1,14 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-vi.mock('../../src/billing/asaas-client.js', async () =>
-  (await import('../helpers/platform-billing-fixtures.js')).createAsaasClientMock(),
-);
 vi.mock('../../src/services/email-verified-guard.js', () => ({
   assertEmailVerified: vi.fn(),
   isUserEmailVerified: vi.fn(),
 }));
 
-import * as asaasClient from '../../src/billing/asaas-client.js';
 import {
   ASAAS_CYCLES,
   PAST_DUE_GRACE_DAYS,
@@ -16,8 +12,8 @@ import {
   PLATFORM_SUBSCRIPTION_STATUSES,
 } from '../../src/constants/platform-plan.js';
 import { createBillingWorld } from '../helpers/platform-billing-world.js';
+import { createStripeFake } from '../helpers/stripe-billing-fixtures.js';
 import {
-  ASAAS_CONFIG,
   BETA_END,
   BETA_END_DATE,
   DAY_MS,
@@ -42,8 +38,8 @@ const { FREE, PRO, DIAMOND, BETA } = PLATFORM_PLAN_TIERS;
 const { ACTIVE, TRIALING, PAST_DUE } = PLATFORM_SUBSCRIPTION_STATUSES;
 const NOW = new Date('2027-01-10T15:00:00.000Z');
 const AFTER_BETA_END = new Date(BETA_END.getTime() + DAY_MS);
-const ABANDONED_CHECKOUT_HOURS = 24;
 const ASAAS_SUBSCRIPTION_ID = 'sub_asaas_job_1';
+const STRIPE_SUBSCRIPTION_ID = 'sub_stripe_job_1';
 const TRIAL_NOTICE_DAYS = [7, 3, 1];
 const BETA_NOTICE_DAYS = [45, 30, 14, 7, 3, 1];
 const RECENT_STUDENTS = ['student-1', 'student-2', 'student-3'];
@@ -61,12 +57,11 @@ function daysAfter(reference, days) {
 describe('runPlatformBillingJob', () => {
   let world;
   let emailHandler;
-  let httpClient;
   let logger;
 
   const runJob = async (now = NOW) => {
     const { runPlatformBillingJob } = await import(BILLING_SERVICE_MODULE);
-    return runPlatformBillingJob(world.prisma, { now, asaasConfig: ASAAS_CONFIG, httpClient, emailHandler, logger });
+    return runPlatformBillingJob(world.prisma, { now, stripe: createStripeFake(), emailHandler, logger });
   };
 
   const subscriptionOf = (trainerId) => world.row('platformSubscription', { trainerId });
@@ -85,9 +80,7 @@ describe('runPlatformBillingJob', () => {
   beforeEach(() => {
     world = createBillingWorld();
     emailHandler = createBillingEmailHandler();
-    httpClient = vi.fn();
     logger = createLogger();
-    asaasClient.deleteSubscription.mockResolvedValue({ deleted: true });
     enableBilling({ betaEndDate: BETA_END_DATE });
   });
 
@@ -189,12 +182,12 @@ describe('runPlatformBillingJob', () => {
       expect(subscriptionOf(trainerId)).toMatchObject({ tier: BETA, status: ACTIVE });
     });
 
-    it('should keep BETA after BETA_END_DATE for a trainer whose first charge is scheduled', async () => {
+    it('should keep BETA after BETA_END_DATE for a trainer whose first charge waits in a Stripe trial', async () => {
       const { trainerId } = seedTrainer(world, {
         subscription: {
           tier: BETA,
-          asaasSubscriptionId: ASAAS_SUBSCRIPTION_ID,
-          checkoutPendingSince: daysBefore(BETA_END, 10),
+          stripeSubscriptionId: STRIPE_SUBSCRIPTION_ID,
+          pendingTier: PRO,
           billingCycle: ASAAS_CYCLES.MONTHLY,
           priceAmount: FOUNDER_PRICES.PRO.monthly,
           founderPricing: true,
@@ -204,24 +197,8 @@ describe('runPlatformBillingJob', () => {
 
       await runJob(AFTER_BETA_END);
 
-      expect(subscriptionOf(trainerId)).toMatchObject({ tier: BETA, asaasSubscriptionId: ASAAS_SUBSCRIPTION_ID });
+      expect(subscriptionOf(trainerId)).toMatchObject({ tier: BETA, stripeSubscriptionId: STRIPE_SUBSCRIPTION_ID });
       expect(activeStudentIds(world, trainerId)).toHaveLength(5);
-    });
-
-    it('should not treat the deferred checkout of a BETA trainer as abandoned', async () => {
-      seedTrainer(world, {
-        subscription: {
-          tier: BETA,
-          asaasSubscriptionId: ASAAS_SUBSCRIPTION_ID,
-          checkoutPendingSince: daysBefore(NOW, 10),
-          founderPricing: true,
-        },
-      });
-
-      await runJob();
-      await runJob(AFTER_BETA_END);
-
-      expect(asaasClient.deleteSubscription).not.toHaveBeenCalled();
     });
   });
 
@@ -342,66 +319,6 @@ describe('runPlatformBillingJob', () => {
       const until = subscriptionOf(trainerId).founderEligibleUntil?.getTime();
       expect(until).toBeGreaterThanOrEqual(daysAfter(currentPeriodEnd, FOUNDER_GRACE_DAYS).getTime());
       expect(until).toBeLessThanOrEqual(daysAfter(NOW, FOUNDER_GRACE_DAYS).getTime());
-    });
-  });
-
-  describe('abandoned checkout', () => {
-    const seedPendingCheckout = (hoursAgo) =>
-      seedTrainer(world, {
-        subscription: {
-          tier: FREE,
-          asaasCustomerId: 'cus_job_1',
-          asaasSubscriptionId: ASAAS_SUBSCRIPTION_ID,
-          checkoutPendingSince: new Date(NOW.getTime() - hoursAgo * HOUR_MS),
-          billingCycle: ASAAS_CYCLES.MONTHLY,
-          priceAmount: LIST_PRICES.PRO.monthly,
-        },
-      });
-
-    it('should delete at Asaas a checkout that has been pending for more than 24 hours', async () => {
-      seedPendingCheckout(ABANDONED_CHECKOUT_HOURS + 1);
-
-      await runJob();
-
-      expect(asaasClient.deleteSubscription).toHaveBeenCalledOnce();
-      expect(asaasClient.deleteSubscription).toHaveBeenCalledWith(httpClient, ASAAS_CONFIG, ASAAS_SUBSCRIPTION_ID);
-    });
-
-    it('should clear the abandoned checkout from the subscription row and keep the tier', async () => {
-      const { trainerId } = seedPendingCheckout(ABANDONED_CHECKOUT_HOURS + 1);
-
-      await runJob();
-
-      expect(subscriptionOf(trainerId)).toMatchObject({
-        tier: FREE,
-        asaasSubscriptionId: null,
-        checkoutPendingSince: null,
-        asaasCustomerId: 'cus_job_1',
-      });
-    });
-
-    it('should keep a checkout that is younger than 24 hours', async () => {
-      const { trainerId } = seedPendingCheckout(ABANDONED_CHECKOUT_HOURS - 1);
-
-      await runJob();
-
-      expect(asaasClient.deleteSubscription).not.toHaveBeenCalled();
-      expect(subscriptionOf(trainerId).asaasSubscriptionId).toBe(ASAAS_SUBSCRIPTION_ID);
-    });
-
-    it('should never delete a paid subscription', async () => {
-      seedTrainer(world, {
-        subscription: {
-          tier: PRO,
-          asaasSubscriptionId: ASAAS_SUBSCRIPTION_ID,
-          checkoutPendingSince: null,
-          currentPeriodEnd: daysAfter(NOW, 10),
-        },
-      });
-
-      await runJob();
-
-      expect(asaasClient.deleteSubscription).not.toHaveBeenCalled();
     });
   });
 
@@ -602,7 +519,7 @@ describe('runPlatformBillingJob', () => {
       expect(subscriptionOf(trainerId)).toMatchObject({ tier: BETA, status: ACTIVE });
     });
 
-    it('should send no email and call Asaas for nothing', async () => {
+    it('should send no email', async () => {
       seedTrainer(world, { key: 'a', subscription: { tier: BETA } });
       seedTrainer(world, {
         key: 'b',
@@ -616,7 +533,6 @@ describe('runPlatformBillingJob', () => {
       await runJob(daysBefore(BETA_END, 14));
 
       expect(emailHandler.sendPlatformBetaEndingEmail).not.toHaveBeenCalled();
-      expect(asaasClient.deleteSubscription).not.toHaveBeenCalled();
     });
   });
 });

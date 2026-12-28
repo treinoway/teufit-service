@@ -23155,10 +23155,10 @@
                 "checkout"
               ]
             },
-            "description": "Create a checkout for a platform plan. tier: STARTER|PRO|DIAMOND (BETA is not purchasable: 400; PLATINUM was merged into PRO: still accepted by the schema, refused with 400 platformPlan.invalidTier). billingType: PIX|CREDIT_CARD|BOLETO|UNDEFINED (the web offers only PIX and CREDIT_CARD). billingCycle (optional): MONTHLY (default) | YEARLY. cpfCnpj (optional, max 18, digits or formatted): required with platform billing on when none is stored, otherwise 400 platformPlan.invalidTaxId. Returns checkoutUrl, qrCode (base64 PNG) and pixCopyPaste for the first charge (each may be null while Asaas has not created the charge yet, e.g. a BETA trainer's deferred first charge), dueDate and firstChargeDate (YYYY-MM-DD), amount, billingCycle, subscriptionId. 409 platformPlan.checkoutAlreadyActive when a paid subscription already exists.",
+            "description": "Opens a Stripe Checkout Session (card only, subscription mode) for a platform plan. tier: STARTER|PRO|DIAMOND (BETA is not purchasable: 400; PLATINUM was merged into PRO: still accepted by the schema, refused with 400 platformPlan.invalidTier). billingCycle (optional): MONTHLY (default) | YEARLY. billingType (optional) and cpfCnpj (optional) are accepted and ignored (kept for older app versions). Returns checkoutUrl (Stripe Checkout page; the tier changes only once Stripe confirms the payment by webhook), qrCode and pixCopyPaste (always null), dueDate (always null), firstChargeDate (YYYY-MM-DD), amount, billingCycle, subscriptionId. 404 while platform billing is off, 409 platformPlan.checkoutAlreadyActive when a paid subscription already exists, 502 platformPlan.checkoutFailed when Stripe fails.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tier\": \"PRO\",\n  \"billingType\": \"PIX\",\n  \"billingCycle\": \"MONTHLY\",\n  \"cpfCnpj\": \"123.456.789-09\"\n}",
+              "raw": "{\n  \"tier\": \"PRO\",\n  \"billingCycle\": \"MONTHLY\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -23194,10 +23194,10 @@
                     "checkout"
                   ]
                 },
-                "description": "Create a checkout for a platform plan. tier: STARTER|PRO|DIAMOND (BETA is not purchasable: 400; PLATINUM was merged into PRO: still accepted by the schema, refused with 400 platformPlan.invalidTier). billingType: PIX|CREDIT_CARD|BOLETO|UNDEFINED (the web offers only PIX and CREDIT_CARD). billingCycle (optional): MONTHLY (default) | YEARLY. cpfCnpj (optional, max 18, digits or formatted): required with platform billing on when none is stored, otherwise 400 platformPlan.invalidTaxId. Returns checkoutUrl, qrCode (base64 PNG) and pixCopyPaste for the first charge (each may be null while Asaas has not created the charge yet, e.g. a BETA trainer's deferred first charge), dueDate and firstChargeDate (YYYY-MM-DD), amount, billingCycle, subscriptionId. 409 platformPlan.checkoutAlreadyActive when a paid subscription already exists.",
+                "description": "Opens a Stripe Checkout Session (card only, subscription mode) for a platform plan. tier: STARTER|PRO|DIAMOND (BETA is not purchasable: 400; PLATINUM was merged into PRO: still accepted by the schema, refused with 400 platformPlan.invalidTier). billingCycle (optional): MONTHLY (default) | YEARLY. billingType (optional) and cpfCnpj (optional) are accepted and ignored (kept for older app versions). Returns checkoutUrl (Stripe Checkout page; the tier changes only once Stripe confirms the payment by webhook), qrCode and pixCopyPaste (always null), dueDate (always null), firstChargeDate (YYYY-MM-DD), amount, billingCycle, subscriptionId. 404 while platform billing is off, 409 platformPlan.checkoutAlreadyActive when a paid subscription already exists, 502 platformPlan.checkoutFailed when Stripe fails.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"tier\": \"PRO\",\n  \"billingType\": \"PIX\",\n  \"billingCycle\": \"MONTHLY\",\n  \"cpfCnpj\": \"123.456.789-09\"\n}",
+                  "raw": "{\n  \"tier\": \"PRO\",\n  \"billingCycle\": \"MONTHLY\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -23215,7 +23215,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"checkoutUrl\": \"https://sandbox.asaas.com/i/abc123def456\",\n  \"qrCode\": \"iVBORw0KGgoAAAANSUhEUgAA...\",\n  \"pixCopyPaste\": \"00020126580014br.gov.bcb.pix0136a1b2c3d4-e5f6-7890-abcd-ef1234567890520400005303986540547.905802BR5909TEUFIT6009SAO PAULO62070503***6304ABCD\",\n  \"dueDate\": \"2026-12-04\",\n  \"firstChargeDate\": \"2026-12-04\",\n  \"amount\": 47.9,\n  \"billingCycle\": \"MONTHLY\",\n  \"subscriptionId\": \"sub_9f8e7d6c5b4a\"\n}"
+              "body": "{\n  \"checkoutUrl\": \"https://checkout.stripe.com/c/pay/cs_test_a1b2c3d4e5f6\",\n  \"qrCode\": null,\n  \"pixCopyPaste\": null,\n  \"dueDate\": null,\n  \"firstChargeDate\": \"2026-12-04\",\n  \"amount\": 47.9,\n  \"billingCycle\": \"MONTHLY\",\n  \"subscriptionId\": \"7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d\"\n}"
             },
             {
               "name": "Checkout - 400 Invalid Tax Id",
@@ -23244,10 +23244,10 @@
                     "checkout"
                   ]
                 },
-                "description": "Create a checkout for a platform plan. tier: STARTER|PRO|DIAMOND (BETA is not purchasable: 400; PLATINUM was merged into PRO: still accepted by the schema, refused with 400 platformPlan.invalidTier). billingType: PIX|CREDIT_CARD|BOLETO|UNDEFINED (the web offers only PIX and CREDIT_CARD). billingCycle (optional): MONTHLY (default) | YEARLY. cpfCnpj (optional, max 18, digits or formatted): required with platform billing on when none is stored, otherwise 400 platformPlan.invalidTaxId. Returns checkoutUrl, qrCode (base64 PNG) and pixCopyPaste for the first charge (each may be null while Asaas has not created the charge yet, e.g. a BETA trainer's deferred first charge), dueDate and firstChargeDate (YYYY-MM-DD), amount, billingCycle, subscriptionId. 409 platformPlan.checkoutAlreadyActive when a paid subscription already exists.",
+                "description": "Opens a Stripe Checkout Session (card only, subscription mode) for a platform plan. tier: STARTER|PRO|DIAMOND (BETA is not purchasable: 400; PLATINUM was merged into PRO: still accepted by the schema, refused with 400 platformPlan.invalidTier). billingCycle (optional): MONTHLY (default) | YEARLY. billingType (optional) and cpfCnpj (optional) are accepted and ignored (kept for older app versions). Returns checkoutUrl (Stripe Checkout page; the tier changes only once Stripe confirms the payment by webhook), qrCode and pixCopyPaste (always null), dueDate (always null), firstChargeDate (YYYY-MM-DD), amount, billingCycle, subscriptionId. 404 while platform billing is off, 409 platformPlan.checkoutAlreadyActive when a paid subscription already exists, 502 platformPlan.checkoutFailed when Stripe fails.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"tier\": \"PRO\",\n  \"billingType\": \"PIX\",\n  \"billingCycle\": \"MONTHLY\",\n  \"cpfCnpj\": \"123.456.789-09\"\n}",
+                  "raw": "{\n  \"tier\": \"PRO\",\n  \"billingCycle\": \"MONTHLY\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -23294,10 +23294,10 @@
                     "checkout"
                   ]
                 },
-                "description": "Create a checkout for a platform plan. tier: STARTER|PRO|DIAMOND (BETA is not purchasable: 400; PLATINUM was merged into PRO: still accepted by the schema, refused with 400 platformPlan.invalidTier). billingType: PIX|CREDIT_CARD|BOLETO|UNDEFINED (the web offers only PIX and CREDIT_CARD). billingCycle (optional): MONTHLY (default) | YEARLY. cpfCnpj (optional, max 18, digits or formatted): required with platform billing on when none is stored, otherwise 400 platformPlan.invalidTaxId. Returns checkoutUrl, qrCode (base64 PNG) and pixCopyPaste for the first charge (each may be null while Asaas has not created the charge yet, e.g. a BETA trainer's deferred first charge), dueDate and firstChargeDate (YYYY-MM-DD), amount, billingCycle, subscriptionId. 409 platformPlan.checkoutAlreadyActive when a paid subscription already exists.",
+                "description": "Opens a Stripe Checkout Session (card only, subscription mode) for a platform plan. tier: STARTER|PRO|DIAMOND (BETA is not purchasable: 400; PLATINUM was merged into PRO: still accepted by the schema, refused with 400 platformPlan.invalidTier). billingCycle (optional): MONTHLY (default) | YEARLY. billingType (optional) and cpfCnpj (optional) are accepted and ignored (kept for older app versions). Returns checkoutUrl (Stripe Checkout page; the tier changes only once Stripe confirms the payment by webhook), qrCode and pixCopyPaste (always null), dueDate (always null), firstChargeDate (YYYY-MM-DD), amount, billingCycle, subscriptionId. 404 while platform billing is off, 409 platformPlan.checkoutAlreadyActive when a paid subscription already exists, 502 platformPlan.checkoutFailed when Stripe fails.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"tier\": \"PRO\",\n  \"billingType\": \"PIX\",\n  \"billingCycle\": \"MONTHLY\",\n  \"cpfCnpj\": \"123.456.789-09\"\n}",
+                  "raw": "{\n  \"tier\": \"PRO\",\n  \"billingCycle\": \"MONTHLY\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -23341,9 +23341,108 @@
                 "cancel"
               ]
             },
-            "description": "Schedule cancellation at the end of the current billing period. Subscription remains active until currentPeriodEnd. 409 PLATFORM_PLAN_NO_PAID_SUBSCRIPTION when the plan has no Asaas subscription (e.g. BETA).\n\nWith platform billing on the 200 also carries `refunded`:\n- inside the 7-day guarantee (`guarantee.eligible` of GET /trainer/platform-plan): the first payment is refunded at Asaas and the plan ends at once -> `{ \"cancelAtPeriodEnd\": false, \"refunded\": true }`\n- outside it: `{ \"cancelAtPeriodEnd\": true, \"refunded\": false }`\n- unpaid checkout dropped: `{ \"cancelAtPeriodEnd\": false }`\n\nWith platform billing off the answer stays `{ \"cancelAtPeriodEnd\": true }`.\n\nErrors: 409 PLATFORM_PLAN_CHECKOUT_CONFLICT (resource.conflict) when the plan or the payment changed meanwhile; 502 PLATFORM_PLAN_REFUND_FAILED (platformPlan.refundFailed) when Asaas refuses the refund - nothing changes and the call can be retried."
+            "description": "Schedule cancellation at the end of the current billing period. Subscription remains active until currentPeriodEnd. 409 PLATFORM_PLAN_NO_PAID_SUBSCRIPTION when the plan has no paid subscription (e.g. BETA).\n\nWith platform billing on the 200 also carries `refunded`:\n- inside the 7-day guarantee (`guarantee.eligible` of GET /trainer/platform-plan): the first payment is refunded in Stripe and the plan ends at once -> `{ \"cancelAtPeriodEnd\": false, \"refunded\": true }`\n- outside it: `{ \"cancelAtPeriodEnd\": true, \"refunded\": false }`\n- unpaid checkout dropped: `{ \"cancelAtPeriodEnd\": false }`\n\nWith platform billing off the answer stays `{ \"cancelAtPeriodEnd\": true }`.\n\nErrors: 409 PLATFORM_PLAN_CHECKOUT_CONFLICT (resource.conflict) when the plan or the payment changed meanwhile; 502 PLATFORM_PLAN_REFUND_FAILED (platformPlan.refundFailed) when Stripe refuses the refund - nothing changes and the call can be retried."
           },
           "response": []
+        },
+        {
+          "name": "Open Billing Portal",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/trainer/platform-plan/portal",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trainer",
+                "platform-plan",
+                "portal"
+              ]
+            },
+            "description": "Returns the URL of a Stripe Billing Portal session where the trainer updates the card and sees invoices; the trainer returns to /assinatura. Plan changes and cancellation stay in the app. Rate limited: 10 requests/minute. 404 while platform billing is off, 409 resource.conflict when the trainer never opened a checkout (no Stripe customer), 502 platformPlan.checkoutFailed when Stripe fails."
+          },
+          "response": [
+            {
+              "name": "Open Billing Portal - 200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/trainer/platform-plan/portal",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "trainer",
+                    "platform-plan",
+                    "portal"
+                  ]
+                },
+                "description": "Returns the URL of a Stripe Billing Portal session where the trainer updates the card and sees invoices; the trainer returns to /assinatura. Plan changes and cancellation stay in the app. Rate limited: 10 requests/minute. 404 while platform billing is off, 409 resource.conflict when the trainer never opened a checkout (no Stripe customer), 502 platformPlan.checkoutFailed when Stripe fails."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"url\": \"https://billing.stripe.com/p/session/test_YWNjdF8xVW5r\"\n}"
+            },
+            {
+              "name": "Open Billing Portal - 409 No Stripe Customer",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/trainer/platform-plan/portal",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "trainer",
+                    "platform-plan",
+                    "portal"
+                  ]
+                },
+                "description": "Returns the URL of a Stripe Billing Portal session where the trainer updates the card and sees invoices; the trainer returns to /assinatura. Plan changes and cancellation stay in the app. Rate limited: 10 requests/minute. 404 while platform billing is off, 409 resource.conflict when the trainer never opened a checkout (no Stripe customer), 502 platformPlan.checkoutFailed when Stripe fails."
+              },
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": \"CONFLICT\",\n  \"messageCode\": \"resource.conflict\",\n  \"message\": \"Resource conflict\",\n  \"details\": {}\n}"
+            }
+          ]
         },
         {
           "name": "Change Plan Tier",
@@ -23372,7 +23471,7 @@
                 "change"
               ]
             },
-            "description": "Upgrade or downgrade to a new tier. tier: STARTER|PRO|DIAMOND (BETA: 400; PLATINUM was merged into PRO: still accepted by the schema, refused with 400 platformPlan.invalidTier). Upgrade: returns the current tier plus pendingTier and the prorated charge (checkoutUrl, qrCode, pixCopyPaste, amount); when the prorated amount is under R$ 5,00 the upgrade is applied at once ({tier: <new>, pendingTier: null, links null, amount: 0}). Downgrade: scheduled for the end of the period, returns pendingTier and effectiveAt (ISO). Sending the current tier while a change is pending cancels it ({tier, pendingTier: null}); otherwise 409 platformPlan.alreadyOnTier. Requires a paid Asaas subscription, otherwise 409 PLATFORM_PLAN_NO_PAID_SUBSCRIPTION (e.g. BETA or admin-granted plans).",
+            "description": "Upgrade or downgrade to a new tier. tier: STARTER|PRO|DIAMOND (BETA: 400; PLATINUM was merged into PRO: still accepted by the schema, refused with 400 platformPlan.invalidTier). Upgrade: switches the Stripe price now and invoices the proration; applied at once when paid, otherwise returns the current tier plus pendingTier and checkoutUrl (Stripe hosted invoice page when the card needs authentication); qrCode and pixCopyPaste are always null. Downgrade: scheduled for the next renewal, returns pendingTier and effectiveAt (ISO). Sending the current tier while a change is pending cancels it ({tier, pendingTier: null}); otherwise 409 platformPlan.alreadyOnTier. Requires a paid subscription, otherwise 409 PLATFORM_PLAN_NO_PAID_SUBSCRIPTION (e.g. BETA or admin-granted plans). 404 while platform billing is off, 502 platformPlan.checkoutFailed when Stripe fails.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"tier\": \"DIAMOND\"\n}",
@@ -23411,7 +23510,7 @@
                     "change"
                   ]
                 },
-                "description": "Upgrade or downgrade to a new tier. tier: STARTER|PRO|DIAMOND (BETA: 400; PLATINUM was merged into PRO: still accepted by the schema, refused with 400 platformPlan.invalidTier). Upgrade: returns the current tier plus pendingTier and the prorated charge (checkoutUrl, qrCode, pixCopyPaste, amount); when the prorated amount is under R$ 5,00 the upgrade is applied at once ({tier: <new>, pendingTier: null, links null, amount: 0}). Downgrade: scheduled for the end of the period, returns pendingTier and effectiveAt (ISO). Sending the current tier while a change is pending cancels it ({tier, pendingTier: null}); otherwise 409 platformPlan.alreadyOnTier. Requires a paid Asaas subscription, otherwise 409 PLATFORM_PLAN_NO_PAID_SUBSCRIPTION (e.g. BETA or admin-granted plans).",
+                "description": "Upgrade or downgrade to a new tier. tier: STARTER|PRO|DIAMOND (BETA: 400; PLATINUM was merged into PRO: still accepted by the schema, refused with 400 platformPlan.invalidTier). Upgrade: switches the Stripe price now and invoices the proration; applied at once when paid, otherwise returns the current tier plus pendingTier and checkoutUrl (Stripe hosted invoice page when the card needs authentication); qrCode and pixCopyPaste are always null. Downgrade: scheduled for the next renewal, returns pendingTier and effectiveAt (ISO). Sending the current tier while a change is pending cancels it ({tier, pendingTier: null}); otherwise 409 platformPlan.alreadyOnTier. Requires a paid subscription, otherwise 409 PLATFORM_PLAN_NO_PAID_SUBSCRIPTION (e.g. BETA or admin-granted plans). 404 while platform billing is off, 502 platformPlan.checkoutFailed when Stripe fails.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"tier\": \"DIAMOND\"\n}",
@@ -23432,7 +23531,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"tier\": \"PRO\",\n  \"pendingTier\": \"DIAMOND\",\n  \"checkoutUrl\": \"https://sandbox.asaas.com/i/xyz789\",\n  \"qrCode\": \"iVBORw0KGgoAAAANSUhEUgAA...\",\n  \"pixCopyPaste\": \"00020126580014br.gov.bcb.pix0136a1b2c3d4-e5f6-7890-abcd-ef1234567890520400005303986540512.505802BR5909TEUFIT6009SAO PAULO62070503***6304ABCD\",\n  \"amount\": 12.5\n}"
+              "body": "{\n  \"tier\": \"PRO\",\n  \"pendingTier\": \"DIAMOND\",\n  \"checkoutUrl\": \"https://invoice.stripe.com/i/acct_1Unk/test_YWNjdF8xVW5r\",\n  \"qrCode\": null,\n  \"pixCopyPaste\": null,\n  \"amount\": 12.5\n}"
             },
             {
               "name": "Change Plan Tier - 200 OK (downgrade)",
@@ -23461,7 +23560,7 @@
                     "change"
                   ]
                 },
-                "description": "Upgrade or downgrade to a new tier. tier: STARTER|PRO|DIAMOND (BETA: 400; PLATINUM was merged into PRO: still accepted by the schema, refused with 400 platformPlan.invalidTier). Upgrade: returns the current tier plus pendingTier and the prorated charge (checkoutUrl, qrCode, pixCopyPaste, amount); when the prorated amount is under R$ 5,00 the upgrade is applied at once ({tier: <new>, pendingTier: null, links null, amount: 0}). Downgrade: scheduled for the end of the period, returns pendingTier and effectiveAt (ISO). Sending the current tier while a change is pending cancels it ({tier, pendingTier: null}); otherwise 409 platformPlan.alreadyOnTier. Requires a paid Asaas subscription, otherwise 409 PLATFORM_PLAN_NO_PAID_SUBSCRIPTION (e.g. BETA or admin-granted plans).",
+                "description": "Upgrade or downgrade to a new tier. tier: STARTER|PRO|DIAMOND (BETA: 400; PLATINUM was merged into PRO: still accepted by the schema, refused with 400 platformPlan.invalidTier). Upgrade: switches the Stripe price now and invoices the proration; applied at once when paid, otherwise returns the current tier plus pendingTier and checkoutUrl (Stripe hosted invoice page when the card needs authentication); qrCode and pixCopyPaste are always null. Downgrade: scheduled for the next renewal, returns pendingTier and effectiveAt (ISO). Sending the current tier while a change is pending cancels it ({tier, pendingTier: null}); otherwise 409 platformPlan.alreadyOnTier. Requires a paid subscription, otherwise 409 PLATFORM_PLAN_NO_PAID_SUBSCRIPTION (e.g. BETA or admin-granted plans). 404 while platform billing is off, 502 platformPlan.checkoutFailed when Stripe fails.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"tier\": \"STARTER\"\n}",
@@ -23515,7 +23614,7 @@
                 }
               ]
             },
-            "description": "Previews POST /trainer/platform-plan/change for ?tier=STARTER|PRO|DIAMOND (PLATINUM was merged into PRO: still accepted by the schema, refused with 400 platformPlan.invalidTier) without calling Asaas or writing anything. Answers {tier, kind: UPGRADE|DOWNGRADE, amount, effectiveAt}: for an upgrade, amount is exactly the prorated charge POST /change creates (0 when it is under R$ 5,00 and the upgrade applies at once) and effectiveAt is today (São Paulo, YYYY-MM-DD); for a downgrade, amount is null and effectiveAt is the renewal day (YYYY-MM-DD). Same refusals as POST /change (400 validation.failed for a missing or non-purchasable tier, 404 without a subscription, 409 for FREE/BETA/unpaid checkout/past due/cancelled/another change pending/period over/current tier). Asking for the current tier answers 409 platformPlan.alreadyOnTier even while a change is pending. Answers 404 resource.notFound while PLATFORM_BILLING_ENABLED is off."
+            "description": "Previews POST /trainer/platform-plan/change for ?tier=STARTER|PRO|DIAMOND (PLATINUM was merged into PRO: still accepted by the schema, refused with 400 platformPlan.invalidTier) without calling Stripe or writing anything. Answers {tier, kind: UPGRADE|DOWNGRADE, amount, effectiveAt}: for an upgrade, amount is exactly the prorated charge POST /change creates (0 when it is under R$ 5,00 and the upgrade applies at once) and effectiveAt is today (São Paulo, YYYY-MM-DD); for a downgrade, amount is null and effectiveAt is the renewal day (YYYY-MM-DD). Same refusals as POST /change (400 validation.failed for a missing or non-purchasable tier, 404 without a subscription, 409 for FREE/BETA/unpaid checkout/past due/cancelled/another change pending/period over/current tier). Asking for the current tier answers 409 platformPlan.alreadyOnTier even while a change is pending. Answers 404 resource.notFound while PLATFORM_BILLING_ENABLED is off. 502 platformPlan.checkoutFailed when Stripe fails."
           },
           "response": [
             {
@@ -23547,7 +23646,7 @@
                     }
                   ]
                 },
-                "description": "Previews POST /trainer/platform-plan/change for ?tier=STARTER|PRO|DIAMOND (PLATINUM was merged into PRO: still accepted by the schema, refused with 400 platformPlan.invalidTier) without calling Asaas or writing anything. Answers {tier, kind: UPGRADE|DOWNGRADE, amount, effectiveAt}: for an upgrade, amount is exactly the prorated charge POST /change creates (0 when it is under R$ 5,00 and the upgrade applies at once) and effectiveAt is today (São Paulo, YYYY-MM-DD); for a downgrade, amount is null and effectiveAt is the renewal day (YYYY-MM-DD). Same refusals as POST /change (400 validation.failed for a missing or non-purchasable tier, 404 without a subscription, 409 for FREE/BETA/unpaid checkout/past due/cancelled/another change pending/period over/current tier). Asking for the current tier answers 409 platformPlan.alreadyOnTier even while a change is pending. Answers 404 resource.notFound while PLATFORM_BILLING_ENABLED is off."
+                "description": "Previews POST /trainer/platform-plan/change for ?tier=STARTER|PRO|DIAMOND (PLATINUM was merged into PRO: still accepted by the schema, refused with 400 platformPlan.invalidTier) without calling Stripe or writing anything. Answers {tier, kind: UPGRADE|DOWNGRADE, amount, effectiveAt}: for an upgrade, amount is exactly the prorated charge POST /change creates (0 when it is under R$ 5,00 and the upgrade applies at once) and effectiveAt is today (São Paulo, YYYY-MM-DD); for a downgrade, amount is null and effectiveAt is the renewal day (YYYY-MM-DD). Same refusals as POST /change (400 validation.failed for a missing or non-purchasable tier, 404 without a subscription, 409 for FREE/BETA/unpaid checkout/past due/cancelled/another change pending/period over/current tier). Asking for the current tier answers 409 platformPlan.alreadyOnTier even while a change is pending. Answers 404 resource.notFound while PLATFORM_BILLING_ENABLED is off. 502 platformPlan.checkoutFailed when Stripe fails."
               },
               "status": "OK",
               "code": 200,
@@ -23590,7 +23689,7 @@
                     }
                   ]
                 },
-                "description": "Previews POST /trainer/platform-plan/change for ?tier=STARTER|PRO|DIAMOND (PLATINUM was merged into PRO: still accepted by the schema, refused with 400 platformPlan.invalidTier) without calling Asaas or writing anything. Answers {tier, kind: UPGRADE|DOWNGRADE, amount, effectiveAt}: for an upgrade, amount is exactly the prorated charge POST /change creates (0 when it is under R$ 5,00 and the upgrade applies at once) and effectiveAt is today (São Paulo, YYYY-MM-DD); for a downgrade, amount is null and effectiveAt is the renewal day (YYYY-MM-DD). Same refusals as POST /change (400 validation.failed for a missing or non-purchasable tier, 404 without a subscription, 409 for FREE/BETA/unpaid checkout/past due/cancelled/another change pending/period over/current tier). Asking for the current tier answers 409 platformPlan.alreadyOnTier even while a change is pending. Answers 404 resource.notFound while PLATFORM_BILLING_ENABLED is off."
+                "description": "Previews POST /trainer/platform-plan/change for ?tier=STARTER|PRO|DIAMOND (PLATINUM was merged into PRO: still accepted by the schema, refused with 400 platformPlan.invalidTier) without calling Stripe or writing anything. Answers {tier, kind: UPGRADE|DOWNGRADE, amount, effectiveAt}: for an upgrade, amount is exactly the prorated charge POST /change creates (0 when it is under R$ 5,00 and the upgrade applies at once) and effectiveAt is today (São Paulo, YYYY-MM-DD); for a downgrade, amount is null and effectiveAt is the renewal day (YYYY-MM-DD). Same refusals as POST /change (400 validation.failed for a missing or non-purchasable tier, 404 without a subscription, 409 for FREE/BETA/unpaid checkout/past due/cancelled/another change pending/period over/current tier). Asking for the current tier answers 409 platformPlan.alreadyOnTier even while a change is pending. Answers 404 resource.notFound while PLATFORM_BILLING_ENABLED is off. 502 platformPlan.checkoutFailed when Stripe fails."
               },
               "status": "OK",
               "code": 200,
@@ -23633,7 +23732,7 @@
                     }
                   ]
                 },
-                "description": "Previews POST /trainer/platform-plan/change for ?tier=STARTER|PRO|DIAMOND (PLATINUM was merged into PRO: still accepted by the schema, refused with 400 platformPlan.invalidTier) without calling Asaas or writing anything. Answers {tier, kind: UPGRADE|DOWNGRADE, amount, effectiveAt}: for an upgrade, amount is exactly the prorated charge POST /change creates (0 when it is under R$ 5,00 and the upgrade applies at once) and effectiveAt is today (São Paulo, YYYY-MM-DD); for a downgrade, amount is null and effectiveAt is the renewal day (YYYY-MM-DD). Same refusals as POST /change (400 validation.failed for a missing or non-purchasable tier, 404 without a subscription, 409 for FREE/BETA/unpaid checkout/past due/cancelled/another change pending/period over/current tier). Asking for the current tier answers 409 platformPlan.alreadyOnTier even while a change is pending. Answers 404 resource.notFound while PLATFORM_BILLING_ENABLED is off."
+                "description": "Previews POST /trainer/platform-plan/change for ?tier=STARTER|PRO|DIAMOND (PLATINUM was merged into PRO: still accepted by the schema, refused with 400 platformPlan.invalidTier) without calling Stripe or writing anything. Answers {tier, kind: UPGRADE|DOWNGRADE, amount, effectiveAt}: for an upgrade, amount is exactly the prorated charge POST /change creates (0 when it is under R$ 5,00 and the upgrade applies at once) and effectiveAt is today (São Paulo, YYYY-MM-DD); for a downgrade, amount is null and effectiveAt is the renewal day (YYYY-MM-DD). Same refusals as POST /change (400 validation.failed for a missing or non-purchasable tier, 404 without a subscription, 409 for FREE/BETA/unpaid checkout/past due/cancelled/another change pending/period over/current tier). Asking for the current tier answers 409 platformPlan.alreadyOnTier even while a change is pending. Answers 404 resource.notFound while PLATFORM_BILLING_ENABLED is off. 502 platformPlan.checkoutFailed when Stripe fails."
               },
               "status": "Conflict",
               "code": 409,
@@ -23676,7 +23775,7 @@
                     }
                   ]
                 },
-                "description": "Previews POST /trainer/platform-plan/change for ?tier=STARTER|PRO|DIAMOND (PLATINUM was merged into PRO: still accepted by the schema, refused with 400 platformPlan.invalidTier) without calling Asaas or writing anything. Answers {tier, kind: UPGRADE|DOWNGRADE, amount, effectiveAt}: for an upgrade, amount is exactly the prorated charge POST /change creates (0 when it is under R$ 5,00 and the upgrade applies at once) and effectiveAt is today (São Paulo, YYYY-MM-DD); for a downgrade, amount is null and effectiveAt is the renewal day (YYYY-MM-DD). Same refusals as POST /change (400 validation.failed for a missing or non-purchasable tier, 404 without a subscription, 409 for FREE/BETA/unpaid checkout/past due/cancelled/another change pending/period over/current tier). Asking for the current tier answers 409 platformPlan.alreadyOnTier even while a change is pending. Answers 404 resource.notFound while PLATFORM_BILLING_ENABLED is off."
+                "description": "Previews POST /trainer/platform-plan/change for ?tier=STARTER|PRO|DIAMOND (PLATINUM was merged into PRO: still accepted by the schema, refused with 400 platformPlan.invalidTier) without calling Stripe or writing anything. Answers {tier, kind: UPGRADE|DOWNGRADE, amount, effectiveAt}: for an upgrade, amount is exactly the prorated charge POST /change creates (0 when it is under R$ 5,00 and the upgrade applies at once) and effectiveAt is today (São Paulo, YYYY-MM-DD); for a downgrade, amount is null and effectiveAt is the renewal day (YYYY-MM-DD). Same refusals as POST /change (400 validation.failed for a missing or non-purchasable tier, 404 without a subscription, 409 for FREE/BETA/unpaid checkout/past due/cancelled/another change pending/period over/current tier). Asking for the current tier answers 409 platformPlan.alreadyOnTier even while a change is pending. Answers 404 resource.notFound while PLATFORM_BILLING_ENABLED is off. 502 platformPlan.checkoutFailed when Stripe fails."
               },
               "status": "Not Found",
               "code": 404,
@@ -23850,7 +23949,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"payments\": [\n    {\n      \"id\": \"7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d\",\n      \"description\": \"Teufit PRO — Mensal\",\n      \"amount\": 47.9,\n      \"billingType\": \"PIX\",\n      \"status\": \"CONFIRMED\",\n      \"dueDate\": \"2026-12-04\",\n      \"paidAt\": \"2026-12-04T13:21:00.000Z\",\n      \"invoiceUrl\": \"https://www.asaas.com/i/abc123example\"\n    }\n  ]\n}"
+              "body": "{\n  \"payments\": [\n    {\n      \"id\": \"7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d\",\n      \"description\": \"Teufit PRO — Mensal\",\n      \"amount\": 47.9,\n      \"billingType\": \"CREDIT_CARD\",\n      \"status\": \"CONFIRMED\",\n      \"dueDate\": \"2026-12-04\",\n      \"paidAt\": \"2026-12-04T13:21:00.000Z\",\n      \"invoiceUrl\": \"https://invoice.stripe.com/i/acct_1Unk/test_YWNjdF8xVW5r\"\n    }\n  ]\n}"
             },
             {
               "name": "List Platform Payments - 404 Billing Off",
@@ -24084,7 +24183,52 @@
       ]
     },
     {
-      "name": "Webhooks (Asaas)",
+      "name": "Webhooks (Stripe)",
+      "description": "Stripe billing events for the trainer platform subscription.",
+      "item": [
+        {
+          "name": "Webhook — invoice.paid",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Stripe-Signature",
+                "value": "t=1765000000,v1={{stripeSignature}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/webhooks/stripe",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "webhooks",
+                "stripe"
+              ]
+            },
+            "description": "Stripe-only receiver (not for app clients). The signature is verified on the raw body with STRIPE_WEBHOOK_SECRET: 400 on a bad or missing Stripe-Signature, 503 when the event cannot be processed yet (Stripe retries), 200 {received: true} otherwise. Send real events with the Stripe CLI (stripe listen --forward-to {{baseUrl}}/webhooks/stripe); a hand-built body fails the signature check.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"evt_1Unk000000000001\",\n  \"object\": \"event\",\n  \"type\": \"invoice.paid\",\n  \"data\": {\n    \"object\": {\n      \"id\": \"in_1Unk000000000001\",\n      \"subscription\": \"sub_1Unk000000000001\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Webhooks (Asaas, deprecated)",
       "item": [
         {
           "name": "Webhook — PAYMENT_CONFIRMED",
@@ -24112,7 +24256,7 @@
                 "asaas"
               ]
             },
-            "description": "Simulates an Asaas PAYMENT_CONFIRMED webhook. This flips the trainer tier to the target tier (parsed from externalReference) and sets status=ACTIVE.",
+            "description": "Deprecated: the endpoint acknowledges (200) and ignores the event since billing moved to Stripe. Previously: Simulates an Asaas PAYMENT_CONFIRMED webhook. This flips the trainer tier to the target tier (parsed from externalReference) and sets status=ACTIVE.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"event\": \"PAYMENT_CONFIRMED\",\n  \"payment\": {\n    \"id\": \"pay_sandbox_001\",\n    \"subscription\": \"sub_sandbox_001\",\n    \"value\": 49.9,\n    \"dueDate\": \"2026-05-16\",\n    \"billingType\": \"PIX\",\n    \"externalReference\": \"tier:PRO:trainer:{{trainerId}}\",\n    \"status\": \"CONFIRMED\"\n  }\n}",
@@ -24151,7 +24295,7 @@
                 "asaas"
               ]
             },
-            "description": "Simulates an Asaas PAYMENT_OVERDUE webhook. Sets subscription status=PAST_DUE. After 7 days without PAYMENT_CONFIRMED, the trainer is automatically downgraded to FREE on next plan read.",
+            "description": "Deprecated: the endpoint acknowledges (200) and ignores the event since billing moved to Stripe. Previously: Simulates an Asaas PAYMENT_OVERDUE webhook. Sets subscription status=PAST_DUE. After 7 days without PAYMENT_CONFIRMED, the trainer is automatically downgraded to FREE on next plan read.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"event\": \"PAYMENT_OVERDUE\",\n  \"payment\": {\n    \"id\": \"pay_sandbox_002\",\n    \"subscription\": \"sub_sandbox_001\",\n    \"value\": 49.9,\n    \"dueDate\": \"2026-05-01\",\n    \"billingType\": \"PIX\",\n    \"status\": \"OVERDUE\"\n  }\n}",
@@ -24190,7 +24334,7 @@
                 "asaas"
               ]
             },
-            "description": "Simulates an Asaas SUBSCRIPTION_DELETED webhook. Immediately downgrades trainer to FREE and triggers student soft-block enforcement.",
+            "description": "Deprecated: the endpoint acknowledges (200) and ignores the event since billing moved to Stripe. Previously: Simulates an Asaas SUBSCRIPTION_DELETED webhook. Immediately downgrades trainer to FREE and triggers student soft-block enforcement.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"event\": \"SUBSCRIPTION_DELETED\",\n  \"subscription\": {\n    \"id\": \"sub_sandbox_001\",\n    \"status\": \"INACTIVE\"\n  }\n}",
@@ -24203,7 +24347,8 @@
           },
           "response": []
         }
-      ]
+      ],
+      "description": "Deprecated: billing moved to Stripe. POST /webhooks/asaas stays registered, answers 200 and ignores the event; no token is checked."
     },
     {
       "name": "Tutorials - Admin",

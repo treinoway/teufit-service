@@ -120,9 +120,14 @@ Railway's deployment draining time (`RAILWAY_DEPLOYMENT_DRAINING_SECONDS` / the 
   should stay unset in both. If it's ever set explicitly, note it now accepts
   true/false, 1/0, yes/no, on/off, case-insensitive/trimmed (not just the exact
   string `"false"`).
-- `ASAAS_API_KEY` / `ASAAS_WEBHOOK_SECRET` / `ASAAS_ENV` — Asaas not live. **Warning:**
-  the day `ASAAS_API_KEY` is set in prod WITHOUT `ASAAS_WEBHOOK_SECRET`, the server
-  refuses to boot (intentional — `src/helpers/asaas-webhook-helpers.js:34`).
+- `ASAAS_API_KEY` / `ASAAS_WEBHOOK_SECRET` / `ASAAS_ENV` — no longer read: billing moved to Stripe.
+  `POST /webhooks/asaas` stays and answers 200 to any delivery without reading it; remove the
+  webhook at Asaas when convenient.
+- `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` — Stripe billing of the trainer platform plan (see
+  "Stripe go-live" below). Set **both together** or neither: with `STRIPE_SECRET_KEY` set in prod or
+  staging WITHOUT `STRIPE_WEBHOOK_SECRET` the server refuses to boot (intentional —
+  `src/helpers/stripe-webhook-helpers.js`). Without `STRIPE_SECRET_KEY` the checkout, change, preview,
+  cancel and portal routes answer 404, as with billing off.
 - `ENABLE_BRIEFING_CRON` — the daily briefing cron auto-enables when
   `NODE_ENV=production` (`api/server.js:380`). Expect it to run in prod with no var.
 - `ENABLE_SUBSCRIPTION_CYCLE_CRON` — the daily subscription-cycle generation cron
@@ -133,16 +138,14 @@ Railway's deployment draining time (`RAILWAY_DEPLOYMENT_DRAINING_SECONDS` / the 
   billing is off for that trainer. Existing TRIALING and BETA rows are kept and still handled (trial end,
   emails, caps). Plans sold: STARTER R$ 19,90, PRO R$ 79,90 (founder R$ 47,90), DIAMOND R$ 149,90 a
   month; PLATINUM was merged into PRO (migration `merge_platinum_into_pro`) and is no longer sold.
-  Unset/`false` (default) charges nothing and the three
-  `/trainer/platform-plan/{catalog,payments,active-students}` routes answer 404. Turn it on
-  only with `ASAAS_API_KEY`, `ASAAS_WEBHOOK_SECRET` and `ASAAS_ENV=production` set and the
-  Asaas webhook subscribed to `PAYMENT_*` (including `PAYMENT_CHARGEBACK_REQUESTED` and `PAYMENT_DELETED`) and
-  `SUBSCRIPTION_*` (including `SUBSCRIPTION_INACTIVATED`) events.
+  Unset/`false` (default) charges nothing and the
+  `/trainer/platform-plan/{checkout,change,change/preview,cancel,portal,catalog,payments,active-students}` routes answer 404.
+  Turn it on only after the "Stripe go-live" steps below.
   `admins` (trimmed, any case) turns billing on only for the trainers whose user holds the
   `admin` role in `users.roles` (read from the database on every decision, never from the JWT);
-  every other trainer keeps exactly the `false` behaviour (BETA from an invite, legacy checkout, the
-  billing-only routes answer 404, the billing job skips their rows). **Recommended for the first
-  production rollout**: bill the admins end to end with real Asaas charges, then switch to `true`.
+  every other trainer keeps exactly the `false` behaviour (BETA from an invite, the billing-only
+  routes answer 404, the billing job skips their rows). **Keep `admins` for the first Stripe
+  rollout**: bill the admins end to end with real card charges, then switch to `true`.
   Granting or removing the `admin` role switches billing for that trainer from the next request on.
   Do not remove the role (or go from `admins` to `false`) while that trainer has billed state — a
   trial, a paid plan or a scheduled cancellation: nothing records which regime created it, so the job
@@ -163,11 +166,12 @@ Railway's deployment draining time (`RAILWAY_DEPLOYMENT_DRAINING_SECONDS` / the 
 - Trial daily iArnold message cap (existing trial rows only; 30/day, `platformPlan.aiTrialDailyLimit`) counts today's `ai_interaction_logs`
   rows: keep `AI_INTERACTION_LOG_ENABLED` on and never purge the rows of the current day (America/Sao_Paulo), or the cap stops working.
 - Platform-billing alerts: alert on log entries whose `event` is `platform_billing.orphan_payment` (a payment needs a refund)
-  or `platform_billing.reprice_failed` (an upgrade was undone but Asaas kept the upgraded price; fix the subscription value by hand).
+  (Stripe took a payment no plan holds: check it in the Stripe Dashboard and refund it by hand)
+  or `platform_billing.reprice_failed` (an upgrade was undone but the Stripe subscription kept the upgraded price; switch the
+  price of the subscription in the Stripe Dashboard by hand, with no proration).
   Also `platform_billing.refund_not_revoked` (guarantee refund accepted but the plan was not removed) and
-  `platform_billing.subscription_not_deleted` (a revoked plan's Asaas subscription could not be deleted; delete it by hand), and
-  `platform_billing.refund_unverified` (a guarantee refund call failed and the payment could not be read back; check the payment
-  at Asaas by hand: if it was refunded, remove the plan and its Asaas subscription by hand).
+  `platform_billing.subscription_not_deleted` (a revoked plan's Stripe subscription could not be cancelled; cancel it in the
+  Stripe Dashboard by hand).
 - `ENABLE_PUSH` — push to the student app (Sunday reminder, Monday result, championship end,
   "Parabenizar"), sent by the 15-minute consistency close job through FCM HTTP v1. Unset/`false`
   (default) sends nothing. Turn it on only with `FIREBASE_PROJECT_ID`, `FCM_CLIENT_EMAIL` and
@@ -178,6 +182,29 @@ Railway's deployment draining time (`RAILWAY_DEPLOYMENT_DRAINING_SECONDS` / the 
   (only the students of trainers whose user holds the `admin` role).
 - `GIT_COMMIT` — Railway injects at build (falls back to package version).
 - `FRONTEND_REDIRECT_URL` — optional, falls back to `FRONTEND_URL`.
+
+## Stripe go-live (trainer platform plan)
+Do these once per environment (staging with a test-mode key, prod with the live key), before turning
+`PLATFORM_BILLING_ENABLED` on:
+1. Deploy with migration `20261228120000_stripe_billing` (additive: Stripe columns and the `stripe_webhook_events` table).
+2. Set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` together (see above).
+3. Dashboard → Developers → Webhooks: add the endpoint `https://<api-host>/webhooks/stripe` with the events
+   `checkout.session.completed`, `checkout.session.expired`, `invoice.paid`, `invoice.payment_failed`,
+   `customer.subscription.updated`, `customer.subscription.deleted`, `customer.subscription.pending_update_expired`,
+   `charge.refunded` and `charge.dispute.created`.
+   Its signing secret (`whsec_...`) is `STRIPE_WEBHOOK_SECRET`.
+4. Run `npm run stripe:sync` once with that environment's `STRIPE_SECRET_KEY` (e.g. `railway run npm run stripe:sync`). It creates
+   the 3 products, the 10 prices (lookup keys `teufit_<tier>_<cycle>[_founder]`) and the Billing Portal configuration (card update and
+   invoice history only). It is idempotent; re-run it after changing a plan price (a new price takes over the lookup key; existing
+   subscriptions keep their price). Running instances cache price ids: after a re-sync they pick up the new prices on the next
+   refusal of an archived price (that one request answers 502 and the retry works), or at once on a restart.
+5. Dashboard settings:
+   - Payment methods: **card only** (Checkout also forces `card`).
+   - Billing → Revenue recovery → Smart Retries: a retry window of **at least 1 week**, and **"cancel the subscription"** after the
+     final retry (the plan falls to FREE on `customer.subscription.deleted`; the app no longer runs its own past-due grace for Stripe rows).
+   - Billing → Customer emails: **on** (failed payment, card update and receipts come from Stripe).
+6. Keep `PLATFORM_BILLING_ENABLED=admins` for the first rollout; switch to `true` once an admin went through checkout, upgrade,
+   downgrade, cancel, refund and portal with a real card.
 
 ## Deploy note: subscription_payments.cycle_index
 Migration `20261005120000_add_payment_cycle_index` adds `cycle_index INTEGER NOT NULL`

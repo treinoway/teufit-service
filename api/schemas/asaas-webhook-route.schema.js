@@ -1,9 +1,7 @@
 /**
  * Asaas Webhook Route Schema
  *
- * Validates the incoming webhook body from Asaas.
- * The route returns 200 even on internal errors (to prevent Asaas retry storms).
- * Only structurally invalid bodies return 400.
+ * Kept for the deliveries still configured at Asaas: billing moved to Stripe and the route acknowledges and ignores them.
  */
 
 import { errorResponseSchema } from './error-response.schema.js';
@@ -39,12 +37,10 @@ const asaasSubscriptionShape = {
 
 export const webhookSchema = {
   tags: ['Webhooks'],
-  summary: 'Asaas webhook receiver',
+  summary: 'Asaas webhook receiver (retired)',
   description:
-    'Receives payment and subscription lifecycle events from Asaas. ' +
-    'Requires a valid `asaas-access-token` header (timing-safe compared against ' +
-    'the configured webhook secret). Always returns 200 for authenticated, ' +
-    'structurally valid requests, even on internal processing errors.',
+    'Billing moved to Stripe (POST /webhooks/stripe). This endpoint stays so deliveries still configured at Asaas ' +
+    'get a 200: the event is acknowledged and ignored, and no token is checked.',
   body: {
     type: 'object',
     required: ['event'],

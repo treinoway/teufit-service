@@ -4,31 +4,27 @@ vi.mock('../../src/db.js', async () => {
   const { createBillingWorld } = await import('../helpers/platform-billing-world.js');
   return { prisma: createBillingWorld().prisma };
 });
-vi.mock('../../src/billing/asaas-client.js', async () =>
-  (await import('../helpers/platform-billing-guarantee-world.js')).createGuaranteeAsaasClientMock(),
-);
 
 import { prisma } from '../../src/db.js';
-import * as asaasClient from '../../src/billing/asaas-client.js';
 import { setupApp } from '../helpers/setup-app.js';
 import { Roles } from '../../src/constants/roles.js';
 import { UserStatus } from '../../src/constants/user-status.js';
-import { ASAAS_PAYMENT_STATUSES, PLATFORM_PLAN_TIERS } from '../../src/constants/platform-plan.js';
-import { AppError } from '../../src/errors/app-error.js';
+import { ASAAS_CYCLES, ASAAS_PAYMENT_STATUSES, PLATFORM_PLAN_TIERS } from '../../src/constants/platform-plan.js';
 import { buildPlatformPlanForMe } from '../../src/services/platform-plan-service.js';
 import { cancelPlanSchema, getPlatformPlanSchema } from '../../api/schemas/platform-plan-route.schema.js';
 import { getMeSchema } from '../../api/schemas/user-route.schema.js';
 import { errorResponseSchema } from '../../api/schemas/error-response.schema.js';
 import { BETA_END_DATE, restoreBillingConfig, setBillingConfig } from '../helpers/platform-billing-fixtures.js';
+import { createStripeFake, restoreStripeConfig, stripeApiError, stripeSubscription, useStripeConfig } from '../helpers/stripe-billing-fixtures.js';
 import {
-  ASAAS_SUBSCRIPTION_ID,
   EIGHT_DAYS_AFTER_PAYING,
-  FIRST_PAYMENT_ID,
   GUARANTEE_ENDS_AT,
   GUARANTEE_MAX_AI_ACTIONS,
   INSIDE_GUARANTEE,
   NOT_ELIGIBLE_WITHOUT_END,
   PAID_AT,
+  PERIOD_END,
+  PERIOD_START,
   REFUND_FAILED,
   REFUND_FAILED_EN_US,
   REFUND_FAILED_PT_BR,
@@ -39,6 +35,11 @@ import {
 
 const { FREE, PRO, BETA } = PLATFORM_PLAN_TIERS;
 const { CONFIRMED, REFUNDED, PENDING } = ASAAS_PAYMENT_STATUSES;
+const STRIPE_CUSTOMER_ID = 'cus_guarantee_route';
+const STRIPE_SUBSCRIPTION_ID = 'sub_guarantee_route';
+const FIRST_INVOICE_ID = 'in_guarantee_route_first';
+const FIRST_PAYMENT_INTENT_ID = 'pi_guarantee_route_first';
+const STRIPE_LINK = Object.freeze({ asaasCustomerId: null, asaasSubscriptionId: null, cpfCnpj: null, stripeCustomerId: STRIPE_CUSTOMER_ID, stripeSubscriptionId: STRIPE_SUBSCRIPTION_ID });
 const USER_ID = '7d0f2b1c-6f0e-4a55-9f0e-0c1d2e3f4a5b';
 const TRAINER_ID = '1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed';
 const PLAN_URL = '/trainer/platform-plan';
@@ -67,19 +68,9 @@ function asIso(value) {
   return value === null || value === undefined ? value : new Date(value).toISOString();
 }
 
-// Builds the error the Asaas client throws when the refund endpoint answers an error status.
-function asaasRefused() {
-  return new AppError({
-    httpStatus: HTTP_BAD_GATEWAY,
-    error: 'ASAAS_API_ERROR',
-    messageCode: 'platformPlan.checkoutFailed',
-    message: 'Asaas API returned 400',
-    details: { asaasStatus: 400, asaasBody: { errors: [{ code: 'invalid_action' }] } },
-  });
-}
-
 describe('7-day guarantee in api/routes/platform-plan-route.js and the platform plan payload', () => {
   let app;
+  let stripe;
   let trainerToken;
 
   const authorization = () => ({ authorization: `Bearer ${trainerToken}` });
@@ -90,7 +81,18 @@ describe('7-day guarantee in api/routes/platform-plan-route.js and the platform 
 
   const storedSubscription = () => prisma.platformSubscription.findUnique({ where: { trainerId: TRAINER_ID } });
 
-  const storedPayment = (asaasPaymentId = FIRST_PAYMENT_ID) => prisma.platformSubscriptionPayment.findUnique({ where: { asaasPaymentId } });
+  const storedStripePayment = () => prisma.platformSubscriptionPayment.findUnique({ where: { stripeInvoiceId: FIRST_INVOICE_ID } });
+
+  const seedStripePaidPlan = async () => {
+    const subscription = await seedSubscription(paidPlanRow(STRIPE_LINK));
+    await prisma.platformSubscriptionPayment.create({
+      data: firstPaymentData(subscription.id, { asaasPaymentId: null, stripeInvoiceId: FIRST_INVOICE_ID, stripePaymentIntentId: FIRST_PAYMENT_INTENT_ID }),
+    });
+    stripe.state.subscriptions.set(
+      STRIPE_SUBSCRIPTION_ID,
+      stripeSubscription({ id: STRIPE_SUBSCRIPTION_ID, customer: STRIPE_CUSTOMER_ID, tier: PRO, cycle: ASAAS_CYCLES.MONTHLY, periodStart: PERIOD_START, periodEnd: PERIOD_END, trainerId: TRAINER_ID }),
+    );
+  };
 
   const seedSubscription = (data) => prisma.platformSubscription.create({ data: { trainerId: TRAINER_ID, ...data } });
 
@@ -113,13 +115,16 @@ describe('7-day guarantee in api/routes/platform-plan-route.js and the platform 
   };
 
   beforeAll(async () => {
-    app = await setupApp();
+    useStripeConfig();
+    stripe = createStripeFake();
+    app = await setupApp({ logger: false, stripe });
     await app.ready();
     trainerToken = app.jwt.sign({ sub: USER_ID, email: 'trainer@example.com', roles: [Roles.TRAINER], status: UserStatus.ACTIVE });
   });
 
   afterAll(async () => {
     if (app) await app.close();
+    restoreStripeConfig();
   });
 
   beforeEach(async () => {
@@ -130,9 +135,7 @@ describe('7-day guarantee in api/routes/platform-plan-route.js and the platform 
       data: { id: USER_ID, email: 'trainer@example.com', firstName: 'Bia', lastName: 'Teste', roles: [Roles.TRAINER] },
     });
     await prisma.trainer.create({ data: { id: TRAINER_ID, userId: USER_ID } });
-    asaasClient.refundPayment.mockResolvedValue({ id: FIRST_PAYMENT_ID });
-    asaasClient.deleteSubscription.mockResolvedValue({ deleted: true });
-    asaasClient.cancelSubscriptionAtNextCycle.mockResolvedValue({ id: ASAAS_SUBSCRIPTION_ID });
+    stripe.reset();
     setBillingConfig({ enabled: true, betaEndDate: BETA_END_DATE });
   });
 
@@ -274,7 +277,7 @@ describe('7-day guarantee in api/routes/platform-plan-route.js and the platform 
 
   describe('POST /trainer/platform-plan/cancel inside the guarantee', () => {
     beforeEach(async () => {
-      await seedPaidPlanWithFirstPayment();
+      await seedStripePaidPlan();
     });
 
     it('should answer 200 with the plan ended and refunded true', async () => {
@@ -284,13 +287,13 @@ describe('7-day guarantee in api/routes/platform-plan-route.js and the platform 
       expect(res.json()).toEqual({ cancelAtPeriodEnd: false, refunded: true });
     });
 
-    it('should refund the payment at Asaas and move the trainer to FREE', async () => {
+    it('should refund the payment at Stripe and move the trainer to FREE', async () => {
       await postCancel();
 
-      expect(asaasClient.refundPayment).toHaveBeenCalledTimes(1);
-      expect(asaasClient.refundPayment.mock.calls[0][2]).toBe(FIRST_PAYMENT_ID);
-      await expect(storedPayment()).resolves.toMatchObject({ status: REFUNDED });
-      await expect(storedSubscription()).resolves.toMatchObject({ tier: FREE, asaasSubscriptionId: null, cancelAtPeriodEnd: false });
+      expect(stripe.refunds.create).toHaveBeenCalledTimes(1);
+      expect(stripe.refunds.create.mock.calls[0][0]).toEqual({ payment_intent: FIRST_PAYMENT_INTENT_ID });
+      await expect(storedStripePayment()).resolves.toMatchObject({ status: REFUNDED });
+      await expect(storedSubscription()).resolves.toMatchObject({ tier: FREE, stripeSubscriptionId: null, cancelAtPeriodEnd: false });
     });
 
     it('should answer a plan that is FREE and no longer under guarantee afterwards', async () => {
@@ -302,10 +305,10 @@ describe('7-day guarantee in api/routes/platform-plan-route.js and the platform 
     });
   });
 
-  describe('POST /trainer/platform-plan/cancel when Asaas refuses the refund', () => {
+  describe('POST /trainer/platform-plan/cancel when Stripe refuses the refund', () => {
     beforeEach(async () => {
-      await seedPaidPlanWithFirstPayment();
-      asaasClient.refundPayment.mockRejectedValue(asaasRefused());
+      await seedStripePaidPlan();
+      stripe.refunds.create.mockRejectedValue(stripeApiError());
     });
 
     it('should answer 502 with the unified error contract of PLATFORM_PLAN_REFUND_FAILED', async () => {
@@ -321,25 +324,25 @@ describe('7-day guarantee in api/routes/platform-plan-route.js and the platform 
       expect(res.json()).toMatchObject({ messageCode: REFUND_FAILED.messageCode, message: REFUND_FAILED_EN_US });
     });
 
-    it('should not expose what Asaas answered', async () => {
+    it('should not expose what Stripe answered', async () => {
       const res = await postCancel();
 
       expect(res.statusCode).toBe(HTTP_BAD_GATEWAY);
-      expect(res.body).not.toContain('invalid_action');
+      expect(res.body).not.toMatch(/stripe/i);
     });
 
     it('should keep the paid plan and the payment CONFIRMED', async () => {
       await postCancel();
 
-      expect(asaasClient.refundPayment).toHaveBeenCalledTimes(1);
-      await expect(storedPayment()).resolves.toMatchObject({ status: CONFIRMED });
-      await expect(storedSubscription()).resolves.toMatchObject({ tier: PRO, asaasSubscriptionId: ASAAS_SUBSCRIPTION_ID, cancelAtPeriodEnd: false });
+      expect(stripe.refunds.create).toHaveBeenCalledTimes(1);
+      await expect(storedStripePayment()).resolves.toMatchObject({ status: CONFIRMED });
+      await expect(storedSubscription()).resolves.toMatchObject({ tier: PRO, stripeSubscriptionId: STRIPE_SUBSCRIPTION_ID, cancelAtPeriodEnd: false });
     });
   });
 
   describe('POST /trainer/platform-plan/cancel outside the guarantee', () => {
     beforeEach(async () => {
-      await seedPaidPlanWithFirstPayment();
+      await seedStripePaidPlan();
       vi.setSystemTime(EIGHT_DAYS_AFTER_PAYING);
     });
 
@@ -353,32 +356,9 @@ describe('7-day guarantee in api/routes/platform-plan-route.js and the platform 
     it('should keep the plan until the period ends and ask for no refund', async () => {
       await postCancel();
 
-      expect(asaasClient.refundPayment).not.toHaveBeenCalled();
-      await expect(storedPayment()).resolves.toMatchObject({ status: CONFIRMED });
+      expect(stripe.refunds.create).not.toHaveBeenCalled();
+      await expect(storedStripePayment()).resolves.toMatchObject({ status: CONFIRMED });
       await expect(storedSubscription()).resolves.toMatchObject({ tier: PRO, cancelAtPeriodEnd: true });
-    });
-  });
-
-  describe('POST /trainer/platform-plan/cancel with platform billing off (regression guard)', () => {
-    beforeEach(async () => {
-      setBillingConfig({ enabled: false });
-      await seedPaidPlanWithFirstPayment();
-    });
-
-    it('should schedule the cancellation as before, even for a payment made two days ago', async () => {
-      const res = await postCancel();
-
-      expect(res.statusCode).toBe(HTTP_OK);
-      expect(res.json()).toMatchObject({ cancelAtPeriodEnd: true });
-      await expect(storedSubscription()).resolves.toMatchObject({ tier: PRO, cancelAtPeriodEnd: true, asaasSubscriptionId: ASAAS_SUBSCRIPTION_ID });
-    });
-
-    it('should ask for no refund and keep the payment CONFIRMED', async () => {
-      const res = await postCancel();
-
-      expect(res.json().refunded ?? false).toBe(false);
-      expect(asaasClient.refundPayment).not.toHaveBeenCalled();
-      await expect(storedPayment()).resolves.toMatchObject({ status: CONFIRMED });
     });
   });
 });

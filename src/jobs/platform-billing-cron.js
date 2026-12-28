@@ -1,6 +1,6 @@
 /**
- * Platform billing cron job — ends trials, the beta, cancelled periods and past-due graces, deletes abandoned
- * checkouts at Asaas and sends the billing emails (trial ending, beta ending, payment failed, downgraded).
+ * Platform billing cron job — ends trials, the beta, legacy cancelled periods and past-due graces, and sends the billing
+ * emails (trial ending, beta ending, payment failed, downgraded). Stripe subscriptions are left to their webhooks.
  *
  * Schedule: every hour at minute 7, UTC (every step is driven by "due" rows, so a late or missed tick catches up).
  * Enabled: (NODE_ENV=production AND PLATFORM_BILLING_ENABLED=true|admins) OR ENABLE_PLATFORM_BILLING_CRON=true.
@@ -18,10 +18,10 @@ const PLATFORM_BILLING_CRON_EXPRESSION = '7 * * * *';
  * Schedules the hourly platform billing tick.
  * @param {import('@prisma/client').PrismaClient} prisma
  * @param {object} logger - Fastify logger (or compatible pino instance)
- * @param {{ asaasConfig: object, httpClient: Function, emailHandler: object }} dependencies - Asaas access and the email handler
+ * @param {{ stripe: object | null, emailHandler: object }} dependencies - the Stripe client and the email handler
  * @returns {import('node-cron').ScheduledTask}
  */
-export function startPlatformBillingCron(prisma, logger, { asaasConfig, httpClient, emailHandler }) {
+export function startPlatformBillingCron(prisma, logger, { stripe, emailHandler }) {
   let tickRunning = false;
   return cron.schedule(
     PLATFORM_BILLING_CRON_EXPRESSION,
@@ -32,7 +32,7 @@ export function startPlatformBillingCron(prisma, logger, { asaasConfig, httpClie
       }
       tickRunning = true;
       try {
-        const summary = await runPlatformBillingJob(prisma, { now: new Date(), asaasConfig, httpClient, emailHandler, logger });
+        const summary = await runPlatformBillingJob(prisma, { now: new Date(), stripe, emailHandler, logger });
         if (summary) logger.info(summary, '[cron:platform-billing] finished');
       } catch (err) {
         logger.error({ err }, '[cron:platform-billing] failed');

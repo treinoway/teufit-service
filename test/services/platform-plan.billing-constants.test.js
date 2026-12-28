@@ -3,7 +3,6 @@ import config from '../../config/index.js';
 import ptBR from '../../src/i18n/locales/pt-BR.js';
 import enUS from '../../src/i18n/locales/en-US.js';
 import {
-  ASAAS_WEBHOOK_EVENTS,
   PLAN_LIMITS,
   PLAN_PRICES,
   PLATFORM_PLAN_ERRORS,
@@ -137,16 +136,6 @@ describe.each(LOCALE_FILES)('translations of the new messageCodes in %s', (_loca
   it.each(NEW_MESSAGE_CODES)('should have its own text for %s', (messageCode) => {
     expect(messages.errors[messageCode]).toEqual(expect.any(String));
     expect(messages.errors[messageCode].trim()).not.toBe('');
-  });
-});
-
-describe('new Asaas webhook event names', () => {
-  it('should name the subscription inactivation event', () => {
-    expect(ASAAS_WEBHOOK_EVENTS.SUBSCRIPTION_INACTIVATED).toEqual(expect.any(String));
-  });
-
-  it('should name the chargeback event', () => {
-    expect(ASAAS_WEBHOOK_EVENTS.PAYMENT_CHARGEBACK_REQUESTED).toEqual(expect.any(String));
   });
 });
 
