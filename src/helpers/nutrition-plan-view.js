@@ -203,6 +203,7 @@ export function buildSnapshot(view, nutritionistUser) {
       lastName: nutritionistUser.lastName ?? null,
       avatarUrl: nutritionistUser.avatarUrl ?? null,
     },
+    goals: view.goals,
     guidance: view.guidance,
     meals: view.meals,
   };

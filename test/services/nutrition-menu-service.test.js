@@ -251,6 +251,54 @@ describe('nutrition-menu-service', () => {
       expectPlanMarked(prisma);
     });
 
+    it('should create the copied item and substitutes with exactly the row columns (toItemCreate)', async () => {
+      access.requireOwnedMeal.mockResolvedValue(makeMeal([1]));
+
+      await menu.addOption(prisma, { nutritionistId: NUTRITIONIST_ID, mealId: MEAL_ID });
+
+      expect(prisma.dietMealOption.create).toHaveBeenCalledWith({
+        data: {
+          mealId: MEAL_ID,
+          position: 2,
+          items: {
+            create: [
+              {
+                foodId: 'food-chicken',
+                source: 'TACO',
+                name: 'Chicken',
+                householdMeasure: null,
+                quantity: CHICKEN_QUANTITY,
+                unit: 'g',
+                swapBasis: 'protein',
+                order: 0,
+                kcalPer100g: 160,
+                proteinPer100g: CHICKEN_PROTEIN_PER_100G,
+                carbsPer100g: 0,
+                fatPer100g: 3,
+                fiberPer100g: 0,
+                substitutes: {
+                  create: [
+                    {
+                      foodId: 'food-beef',
+                      source: 'TACO',
+                      name: 'Lean beef',
+                      householdMeasure: null,
+                      quantity: 100,
+                      kcalPer100g: 150,
+                      proteinPer100g: LEAN_BEEF_PROTEIN_PER_100G,
+                      carbsPer100g: 0,
+                      fatPer100g: 5,
+                      fiberPer100g: 0,
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        },
+      });
+    });
+
     it('should lock the plan row and re-read the meal inside the transaction', async () => {
       access.requireOwnedMeal.mockResolvedValue(makeMeal([1]));
 

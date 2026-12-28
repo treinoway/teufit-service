@@ -236,7 +236,7 @@ describe('buildPlanView shape', () => {
 describe('buildSnapshot', () => {
   const nutritionist = { firstName: 'Ana', lastName: 'Nutri', avatarUrl: 'avatars/ana.png', email: 'secret@x.com' };
 
-  it('should expose only id, version, nutritionist identity, guidance and meals', () => {
+  it('should expose only id, version, nutritionist identity, goals, guidance and meals', () => {
     const view = buildPlanView(makePlanRow({ version: 4, meals: [makeMealRow()] }), REFERENCE_SHEET);
 
     const snapshot = buildSnapshot(view, nutritionist);
@@ -245,8 +245,39 @@ describe('buildSnapshot', () => {
       id: 'plan-1',
       version: 4,
       nutritionist: { firstName: 'Ana', lastName: 'Nutri', avatarUrl: 'avatars/ana.png' },
+      goals: view.goals,
       guidance: view.guidance,
       meals: view.meals,
+    });
+  });
+
+  it('should freeze the plan goals (every goals field) so a discard can restore them', () => {
+    const row = makePlanRow({
+      bmrFormula: BmrFormula.KATCH_MCARDLE,
+      activityFactor: '1.55',
+      activities: [{ name: 'Corrida', met: 8, minutes: 30, perWeek: 3, included: true }],
+      objective: Objective.DEFICIT_10,
+      kcalTarget: '1800',
+      proteinPerKg: '2',
+      fatPerKg: '0.8',
+      carbPerKg: '3',
+      carbIsRemainder: false,
+      fiberMinG: '25',
+    });
+
+    const snapshot = buildSnapshot(buildPlanView(row, REFERENCE_SHEET), nutritionist);
+
+    expect(snapshot.goals).toEqual({
+      bmrFormula: BmrFormula.KATCH_MCARDLE,
+      activityFactor: 1.55,
+      activities: [{ name: 'Corrida', met: 8, minutes: 30, perWeek: 3, included: true }],
+      objective: Objective.DEFICIT_10,
+      kcalTarget: 1800,
+      proteinPerKg: 2,
+      fatPerKg: 0.8,
+      carbPerKg: 3,
+      carbIsRemainder: false,
+      fiberMinG: 25,
     });
   });
 

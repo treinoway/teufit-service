@@ -16916,6 +16916,123 @@
           ]
         },
         {
+          "name": "Discard Plan Changes",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/nutritionist/plans/:planId/discard",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "nutritionist",
+                "plans",
+                ":planId",
+                "discard"
+              ],
+              "variable": [
+                {
+                  "key": "planId",
+                  "value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+                  "description": "planId (UUID unless stated)"
+                }
+              ]
+            },
+            "description": "Discard the unpublished changes: restores the draft (menu with the original ids, guidance and goals when stored) to the last published version. Idempotent when there are no pending changes. 422 NUTRITION_PLAN_NOT_PUBLISHED when the plan was never published. Requires the NUTRITIONIST role (Bearer token)."
+          },
+          "response": [
+            {
+              "name": "Discard Plan Changes - 200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/nutritionist/plans/:planId/discard",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "nutritionist",
+                    "plans",
+                    ":planId",
+                    "discard"
+                  ],
+                  "variable": [
+                    {
+                      "key": "planId",
+                      "value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+                      "description": "planId (UUID unless stated)"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"id\": \"5d1e8a90-3c27-4b7f-a6d2-91f0c4e8b123\",\n  \"patientId\": \"0b8f7c2a-1d34-4f6a-9c11-5e2a7d9b3f10\",\n  \"status\": \"published\",\n  \"version\": 1,\n  \"publishedAt\": \"2026-11-01T15:00:00.000Z\",\n  \"hasUnpublishedChanges\": false,\n  \"goals\": {\n    \"bmrFormula\": \"mifflin\",\n    \"activityFactor\": 1.375,\n    \"activities\": [\n      {\n        \"name\": \"Musculação\",\n        \"met\": 6,\n        \"minutes\": 60,\n        \"perWeek\": 4,\n        \"included\": true,\n        \"fromTraining\": true\n      }\n    ],\n    \"objective\": \"deficit_10\",\n    \"kcalTarget\": 1800,\n    \"proteinPerKg\": 2,\n    \"fatPerKg\": 0.9,\n    \"carbPerKg\": null,\n    \"carbIsRemainder\": true,\n    \"fiberMinG\": 25\n  },\n  \"guidance\": {\n    \"waterTargetMl\": 2500,\n    \"freeMealsPerWeek\": 1,\n    \"freeMealText\": \"Refeição livre aos sábados, sem exageros.\",\n    \"supplements\": [\n      {\n        \"name\": \"Whey protein\",\n        \"dose\": \"30 g\",\n        \"when\": \"Pós-treino\"\n      }\n    ],\n    \"observations\": \"Evitar jejum prolongado.\",\n    \"patientMessage\": \"Bom começo! Qualquer dúvida me chame.\"\n  },\n  \"meals\": [\n    {\n      \"id\": \"e1f2a3b4-2222-4333-8444-555566667777\",\n      \"name\": \"Café da manhã\",\n      \"time\": \"07:30\",\n      \"order\": 0,\n      \"tip\": \"Beba um copo de água antes.\",\n      \"options\": [\n        {\n          \"id\": \"f7a8b9c0-3333-4444-8555-666677778888\",\n          \"position\": 1,\n          \"items\": [\n            {\n              \"id\": \"c4d5e6f7-1111-4222-8333-444455556666\",\n              \"foodId\": \"3f2b6c1e-9a7d-4c55-8e1a-2b6f0d4a7c11\",\n              \"name\": \"Arroz, integral, cozido\",\n              \"source\": \"taco\",\n              \"householdMeasure\": \"4 colheres de servir\",\n              \"quantity\": 120,\n              \"unit\": \"g\",\n              \"per100g\": {\n                \"kcal\": 124,\n                \"protein\": 2.6,\n                \"carbs\": 25.8,\n                \"fat\": 1,\n                \"fiber\": 2.7\n              },\n              \"nutrients\": {\n                \"kcal\": 149,\n                \"protein\": 3.1,\n                \"carbs\": 31,\n                \"fat\": 1.2,\n                \"fiber\": 3.2\n              },\n              \"swapBasis\": \"kcal\",\n              \"substitutes\": [\n                {\n                  \"id\": \"9a3e1b77-52c8-4d0f-8b4e-6c1f2a7d5e90\",\n                  \"foodId\": \"3f2b6c1e-9a7d-4c55-8e1a-2b6f0d4a7c11\",\n                  \"name\": \"Batata-doce, cozida\",\n                  \"source\": \"taco\",\n                  \"householdMeasure\": \"1 unidade média\",\n                  \"quantity\": 150,\n                  \"nutrients\": {\n                    \"kcal\": 115,\n                    \"protein\": 1.3,\n                    \"carbs\": 26.9,\n                    \"fat\": 0.1,\n                    \"fiber\": 2.8\n                  }\n                }\n              ],\n              \"order\": 0\n            }\n          ],\n          \"totals\": {\n            \"kcal\": 149,\n            \"protein\": 3.1,\n            \"carbs\": 31,\n            \"fat\": 1.2,\n            \"fiber\": 3.2\n          }\n        }\n      ]\n    }\n  ],\n  \"computed\": {\n    \"bmr\": 1450,\n    \"tee\": 1994,\n    \"suggestedKcal\": 1795,\n    \"macros\": {\n      \"protein\": {\n        \"grams\": 137,\n        \"kcal\": 548,\n        \"pct\": 30.4\n      },\n      \"carbs\": {\n        \"grams\": 200,\n        \"kcal\": 800,\n        \"pct\": 44.4\n      },\n      \"fat\": {\n        \"grams\": 61,\n        \"kcal\": 549,\n        \"pct\": 30.5\n      },\n      \"totalKcal\": 1897,\n      \"diffKcal\": 97\n    },\n    \"dayTotals\": {\n      \"kcal\": 149,\n      \"protein\": 3.1,\n      \"carbs\": 31,\n      \"fat\": 1.2,\n      \"fiber\": 3.2\n    },\n    \"dayStatus\": {\n      \"kcal\": \"low\",\n      \"protein\": \"low\",\n      \"carbs\": \"low\",\n      \"fat\": \"low\",\n      \"fiber\": \"ok\"\n    }\n  }\n}"
+            },
+            {
+              "name": "Discard Plan Changes - 422 Not Published",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/nutritionist/plans/:planId/discard",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "nutritionist",
+                    "plans",
+                    ":planId",
+                    "discard"
+                  ],
+                  "variable": [
+                    {
+                      "key": "planId",
+                      "value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+                      "description": "planId (UUID unless stated)"
+                    }
+                  ]
+                }
+              },
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"NUTRITION_PLAN_NOT_PUBLISHED\",\n  \"messageCode\": \"nutrition.plan.notPublished\",\n  \"message\": \"O plano ainda não foi publicado: não há versão publicada para restaurar.\",\n  \"details\": {}\n}"
+            }
+          ]
+        },
+        {
           "name": "Create Meal",
           "request": {
             "method": "POST",

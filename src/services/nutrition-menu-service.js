@@ -3,6 +3,7 @@ import { assertCanAddOption, buildOptionCopy, recomputeSubstituteQuantities } fr
 import { equivalentQuantity } from '../helpers/nutrition-calc.js';
 import { foodPer100g, defaultQuantity } from '../helpers/nutrition-food.js';
 import { toItemView, per100gToColumns } from '../helpers/nutrition-plan-view.js';
+import { itemColumns, substituteColumns } from '../helpers/nutrition-plan-restore.js';
 import { lockDietProtocolForUpdate } from '../helpers/row-locks.js';
 import { requireAccessibleFood } from './food-service.js';
 import {
@@ -136,27 +137,7 @@ function nextFreePosition(options) {
 
 // Nested create payload of an item copy.
 function toItemCreate(copy) {
-  return {
-    foodId: copy.foodId,
-    source: copy.source,
-    name: copy.name,
-    householdMeasure: copy.householdMeasure,
-    quantity: copy.quantity,
-    unit: copy.unit,
-    swapBasis: copy.swapBasis,
-    order: copy.order,
-    ...per100gToColumns(copy.per100g),
-    substitutes: {
-      create: copy.substitutes.map((substitute) => ({
-        foodId: substitute.foodId,
-        source: substitute.source,
-        name: substitute.name,
-        householdMeasure: substitute.householdMeasure,
-        quantity: substitute.quantity,
-        ...per100gToColumns(substitute.per100g),
-      })),
-    },
-  };
+  return { ...itemColumns(copy), substitutes: { create: copy.substitutes.map(substituteColumns) } };
 }
 
 /**

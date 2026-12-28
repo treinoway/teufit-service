@@ -2,7 +2,7 @@ import { Roles } from '../../src/constants/roles.js';
 import { prisma } from '../../src/db.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
 import { attachNutritionist } from '../middleware/nutritionist.js';
-import { getOrCreatePlan, updateGoals, updateGuidance, publishPlan } from '../../src/services/nutrition-plan-service.js';
+import { getOrCreatePlan, updateGoals, updateGuidance, publishPlan, discardPlanChanges } from '../../src/services/nutrition-plan-service.js';
 import * as menu from '../../src/services/nutrition-menu-service.js';
 import { createCustomFood, updateCustomFood, deleteCustomFood } from '../../src/services/food-service.js';
 import * as schema from '../schemas/nutrition-plan-route.schema.js';
@@ -32,6 +32,8 @@ export async function nutritionPlanRoutes(fastify) {
     updateGuidance(prisma, { nutritionistId, planId: params.planId, data: body }));
   route('POST', '/nutritionist/plans/:planId/publish', schema.publishPlanSchema, ({ nutritionistId, params }) =>
     publishPlan(prisma, { nutritionistId, planId: params.planId }));
+  route('POST', '/nutritionist/plans/:planId/discard', schema.discardPlanChangesSchema, ({ nutritionistId, params }) =>
+    discardPlanChanges(prisma, { nutritionistId, planId: params.planId }));
 
   route('POST', '/nutritionist/plans/:planId/meals', schema.createMealSchema, ({ nutritionistId, params, body }) =>
     menu.createMeal(prisma, { nutritionistId, planId: params.planId, data: body }));
