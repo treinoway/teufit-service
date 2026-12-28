@@ -620,6 +620,7 @@ export default {
     },
     toolStatus: {
       import_from_template: 'Importando protocolo do template',
+      create_protocol: 'Criando rotina do aluno',
       add_training_to_protocol: 'Adicionando treino ao protocolo',
       create_exercise_template: 'Criando exercício',
       create_training_template: 'Criando treino',
