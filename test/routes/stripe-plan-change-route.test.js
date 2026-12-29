@@ -42,6 +42,7 @@ const NOW = new Date('2026-12-20T15:00:00.000Z');
 const TODAY_SAO_PAULO = '2026-12-20';
 const PERIOD_START = new Date(NOW.getTime() - 10 * DAY_MS);
 const PERIOD_END = new Date(NOW.getTime() + 20 * DAY_MS);
+const FOUNDER_WINDOW_END = new Date(NOW.getTime() + 5 * DAY_MS);
 const NEXT_PERIOD_END = new Date(PERIOD_END.getTime() + 31 * DAY_MS);
 const CHANGE_URL = '/trainer/platform-plan/change';
 const PREVIEW_URL = '/trainer/platform-plan/change/preview';
@@ -269,6 +270,30 @@ describe('POST /trainer/platform-plan/change and its preview on Stripe', () => {
       expect(updateCall()[1].items[0].price).toBe(priceIdOf(DIAMOND, MONTHLY, true));
     });
 
+    describe('from STARTER with the founder window still stored', () => {
+      let starter;
+
+      beforeEach(() => {
+        starter = seedPaid({ key: 's', tier: STARTER, subscription: { founderEligibleUntil: FOUNDER_WINDOW_END } });
+      });
+
+      it('should switch Stripe to the list price', async () => {
+        answerUpgrade(starter, { needsAction: false });
+
+        await changeTo(starter.userId, DIAMOND);
+
+        expect(updateCall()[1].items[0].price).toBe(priceIdOf(DIAMOND, MONTHLY));
+      });
+
+      it('should store the list price without the founder flag', async () => {
+        answerUpgrade(starter, { needsAction: false });
+
+        await changeTo(starter.userId, DIAMOND);
+
+        expect(storedRow(starter.trainerId)).toMatchObject({ tier: DIAMOND, priceAmount: amountOf(DIAMOND, MONTHLY), founderPricing: false });
+      });
+    });
+
     it('should answer 502 platformPlan.checkoutFailed and leave no pending change when Stripe refuses the update', async () => {
       stripe.subscriptions.update.mockRejectedValueOnce(stripeApiError());
 
@@ -326,6 +351,18 @@ describe('POST /trainer/platform-plan/change and its preview on Stripe', () => {
           }),
         }),
       );
+    });
+
+    it.each([
+      ['the list price for a STARTER trainer still inside the founder window', { tier: STARTER, subscription: { founderEligibleUntil: FOUNDER_WINDOW_END } }, false],
+      ['the founder price for a PRO founder', { tier: PRO, founder: true }, true],
+    ])('should preview DIAMOND at %s', async (_label, spec, founderPrice) => {
+      const trainer = seedPaid({ key: 'p', ...spec });
+
+      await preview(trainer.userId, DIAMOND);
+      const [params] = stripe.invoices.createPreview.mock.calls[0] ?? [];
+
+      expect(params.subscription_details.items[0].price).toBe(priceIdOf(DIAMOND, MONTHLY, founderPrice));
     });
 
     it('should change nothing at Stripe', async () => {

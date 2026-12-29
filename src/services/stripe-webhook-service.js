@@ -318,14 +318,14 @@ function isBetaOver(now) {
   return Boolean(betaEndsAt) && now.getTime() >= betaEndsAt.getTime();
 }
 
-// Ends the plan of a deleted subscription: FREE with the founder window open, or BETA unlinked while the beta runs; answers the email to send.
+// Ends the plan of a deleted subscription: FREE with no founder offer left once a subscription was paid, or BETA unlinked while the beta runs; answers the email to send.
 async function endDeletedSubscription(tx, deps, row) {
   const stillHolds = { stripeSubscriptionId: row.stripeSubscriptionId };
   if (row.tier === PLATFORM_PLAN_TIERS.BETA && !isBetaOver(deps.now)) {
     await tx.platformSubscription.updateMany({ where: { id: row.id, tier: PLATFORM_PLAN_TIERS.BETA, ...stillHolds }, data: NO_BOUGHT_PLAN });
     return null;
   }
-  const downgraded = await downgradeSubscriptionToFree(tx, row, { now: deps.now, releaseBillingLink: true, onlyIf: stillHolds });
+  const downgraded = await downgradeSubscriptionToFree(tx, row, { releaseBillingLink: true, onlyIf: stillHolds });
   if (!downgraded) return null;
   return () =>
     notifyOnce(deps.prisma, deps, row, {

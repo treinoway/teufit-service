@@ -134,7 +134,7 @@ export default {
     betaEndDate: parseBetaEndDate(process.env.BETA_END_DATE),
     trialDays: parsePositiveInt(process.env.PLATFORM_TRIAL_DAYS, 14),
     founderDiscountPercent: parsePositiveInt(process.env.FOUNDER_DISCOUNT_PERCENT, 40),
-    // Days a former founder keeps the offer without a subscription, and days after the beta end of the first charge.
+    // Days after the beta end that the founder offer lasts for a trainer who never subscribed, and that the first charge of a plan bought during the beta waits.
     founderGraceDays: parsePositiveInt(process.env.FOUNDER_GRACE_DAYS, 30),
   },
   // Push to the student app through FCM HTTP v1 (F4, AD-023). Read at tick time by the consistency close job.

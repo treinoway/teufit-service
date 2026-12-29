@@ -12,7 +12,7 @@ import { STRIPE_BILLING_REASONS, STRIPE_INVOICE_STATUSES, STRIPE_PENDING_IF_INCO
 import { callStripe, stripeFailure } from '../billing/stripe-client.js';
 import { callWithCatalogPrices, resolvePlanPriceId } from '../billing/stripe-prices.js';
 import { WITH_INVOICE_PAYMENTS, WITH_LATEST_INVOICE_PAYMENTS, fromCents, idOf, readSubscriptionTerms, subscriptionItemOf } from '../billing/stripe-objects.js';
-import { getPlanPrice, resolveFounderState } from '../helpers/platform-billing.js';
+import { getPlanPrice } from '../helpers/platform-billing.js';
 import { formatDateOnly } from '../helpers/date-helpers.js';
 import { reactivateStudentsUpToCap } from './platform-plan-service.js';
 import { recordPaidInvoice } from './platform-payment-records.js';
@@ -63,9 +63,9 @@ async function readChangeablePlan(prisma, trainerId, newTier) {
   return subscription;
 }
 
-// Terms of a change to another tier: the new tier's price for the cycle of the plan, founder price included when it applies.
+// Terms of a change to another tier: the new tier's price for the cycle of the plan, at the founder price only when the plan already has it.
 function buildTierChange(subscription, newTier, now) {
-  const founderEligible = subscription.founderPricing || resolveFounderState(subscription, now).eligible;
+  const founderEligible = subscription.founderPricing;
   const price = getPlanPrice(newTier, subscription.billingCycle, founderEligible);
   return { subscription, newTier, price, founderEligible, now };
 }
@@ -154,7 +154,6 @@ async function applyPaidUpgradeWrites(prisma, change, invoice) {
       tier: newTier,
       ...NO_PENDING_CHANGE,
       priceAmount: price.amount,
-      founderPricing: subscription.founderPricing || price.founderApplied,
       ...(paidUpgrade ? upgradeToUndo(subscription, invoice.id) : {}),
     },
   });
