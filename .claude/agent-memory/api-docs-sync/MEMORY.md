@@ -82,9 +82,9 @@
 - `ActivityLevel`: `sedentario`, `levemente_ativo`, `moderadamente_ativo`, `muito_ativo`, `extremamente_ativo`
 - Source: `src/constants/training.js` (training), `src/constants/diet.js` (diet)
 
-## Swagger — No Static Spec File
+## Swagger — Generated, With a Committed Export
 
-There is no checked-in `swagger.json`/`openapi.yaml` in this repo. Swagger/OpenAPI docs are generated fully dynamically at runtime by `@fastify/swagger` (registered in `api/server.js` ~line 238) from each route's inline `schema` property, then served via `@fastify/swagger-ui`. "Updating Swagger" for a new/changed route means: write a complete, well-formed `schema` object in the route file (or its `api/schemas/*.schema.js` companion) — there is no second artifact to hand-edit. Only `postman/Treinoway.postman_collection.json` is a static file requiring manual sync.
+Swagger/OpenAPI docs are generated at runtime by `@fastify/swagger` (registered in `api/server.js`) from each route's `schema`, then served via `@fastify/swagger-ui`. "Updating Swagger" means writing a complete, well-formed `schema` in the route file (or its `api/schemas/*.schema.js` companion), then running `npm run openapi:export` and committing `openapi/openapi.json`. Never edit that file by hand. The Stop hook and the `OpenAPI contract` CI job fail when it is stale. `postman/Treinoway.postman_collection.json` is the static file that needs manual sync.
 
 ## Error Response Contract
 
