@@ -1,51 +1,55 @@
 import 'dotenv/config';
-import { beforeAll, afterAll, beforeEach, describe, it, expect, vi } from 'vitest';
+import { beforeAll, afterAll, beforeEach, afterEach, describe, it, expect } from 'vitest';
 import { setupApp } from '../helpers/setup-app.js';
 import { cleanDatabase } from '../helpers/db-cleanup.js';
 import { provisionTrainerPlan } from '../helpers/platform-plan.js';
 import { createTrainerWithToken } from '../helpers/admin-users.js';
 import { prisma } from '../../src/db.js';
-import * as asaasClient from '../../src/billing/asaas-client.js';
-
-vi.mock('../../src/billing/asaas-client.js', () => ({
-  createCustomer: vi.fn().mockResolvedValue({ id: 'mock-asaas-cust-001' }),
-  getCustomer: vi.fn().mockResolvedValue({ id: 'mock-asaas-cust-001' }),
-  createSubscription: vi.fn().mockResolvedValue({ id: 'mock-asaas-sub-001', invoiceUrl: 'https://pay', qrCode: null }),
-  updateSubscription: vi.fn().mockResolvedValue({ id: 'mock-asaas-sub-001' }),
-  cancelSubscriptionAtNextCycle: vi.fn().mockResolvedValue({ id: 'mock-asaas-sub-001' }),
-  deleteSubscription: vi.fn().mockResolvedValue({}),
-  getSubscription: vi.fn().mockResolvedValue({ id: 'mock-asaas-sub-001' }),
-  getPayment: vi.fn().mockResolvedValue({ id: 'mock-pay-001' }),
-  listPaymentsBySubscription: vi.fn().mockResolvedValue({ data: [] }),
-}));
+import { PLATFORM_PLAN_TIERS } from '../../src/constants/platform-plan.js';
+import { DAY_MS, enableBilling, restoreBillingConfig } from '../helpers/platform-billing-fixtures.js';
+import {
+  STRIPE_EVENT_TYPES,
+  STRIPE_WEBHOOK_URL,
+  createStripeFake,
+  restoreStripeConfig,
+  signedWebhook,
+  stripeCheckoutSession,
+  stripeEvent,
+  stripeSubscription,
+  useStripeConfig,
+} from '../helpers/stripe-billing-fixtures.js';
 
 const hasDatabaseUrl = !!process.env.DATABASE_URL;
 const e2eDescribe = hasDatabaseUrl ? describe : describe.skip;
 
-const WEBHOOK_SECRET = 'test-webhook-secret-123';
-const ASAAS_SUBSCRIPTION_ID = 'mock-asaas-sub-001';
-const BETA_TIER = 'BETA';
+const { FREE, PRO, DIAMOND, BETA } = PLATFORM_PLAN_TIERS;
 const NO_PAID_SUBSCRIPTION_ERROR = 'PLATFORM_PLAN_NO_PAID_SUBSCRIPTION';
+const PERIOD_DAYS = 30;
 
 e2eDescribe('e2e: BETA plan review fixes', () => {
   let app;
+  let stripe;
 
   beforeAll(async () => {
-    app = await setupApp();
+    useStripeConfig();
+    stripe = createStripeFake();
+    app = await setupApp({ logger: false, stripe });
   });
 
   afterAll(async () => {
     if (app) await app.close();
+    restoreStripeConfig();
   });
 
   beforeEach(async () => {
     await cleanDatabase();
-    vi.clearAllMocks();
-    asaasClient.createCustomer.mockResolvedValue({ id: 'mock-asaas-cust-001' });
-    asaasClient.getCustomer.mockResolvedValue({ id: 'mock-asaas-cust-001' });
-    asaasClient.createSubscription.mockResolvedValue({ id: ASAAS_SUBSCRIPTION_ID, invoiceUrl: 'https://pay', qrCode: null });
-    asaasClient.updateSubscription.mockResolvedValue({ id: ASAAS_SUBSCRIPTION_ID });
-    asaasClient.cancelSubscriptionAtNextCycle.mockResolvedValue({ id: ASAAS_SUBSCRIPTION_ID });
+    await prisma.stripeWebhookEvent.deleteMany();
+    stripe.reset();
+    enableBilling();
+  });
+
+  afterEach(() => {
+    restoreBillingConfig();
   });
 
   function authHeader(accessToken, extra = {}) {
@@ -56,104 +60,91 @@ e2eDescribe('e2e: BETA plan review fixes', () => {
     return app.inject({ method: 'POST', url, headers: authHeader(accessToken), payload });
   }
 
+  function postEvent(event) {
+    const { payload, headers } = signedWebhook(event);
+    return app.inject({ method: 'POST', url: STRIPE_WEBHOOK_URL, headers, payload });
+  }
+
+  function storedSubscription(trainerId) {
+    return prisma.platformSubscription.findUnique({ where: { trainerId } });
+  }
+
   async function startCheckout(accessToken) {
-    const res = await post('/trainer/platform-plan/checkout', accessToken, { tier: 'PRO', billingType: 'PIX' });
+    const res = await post('/trainer/platform-plan/checkout', accessToken, { tier: PRO });
     expect(res.statusCode).toBe(200);
   }
 
-  function sendWebhook(payload) {
-    return app.inject({
-      method: 'POST',
-      url: '/webhooks/asaas',
-      headers: { 'content-type': 'application/json', 'asaas-access-token': WEBHOOK_SECRET },
-      payload,
-    });
+  async function completeCheckout(trainerId) {
+    const row = await storedSubscription(trainerId);
+    const stripeSubscriptionId = `sub_e2e_review_${trainerId.slice(0, 8)}`;
+    const now = new Date(Math.floor(Date.now() / 1000) * 1000);
+    stripe.state.subscriptions.set(
+      stripeSubscriptionId,
+      stripeSubscription({ id: stripeSubscriptionId, customer: row.stripeCustomerId, tier: PRO, periodStart: now, periodEnd: new Date(now.getTime() + PERIOD_DAYS * DAY_MS), trainerId }),
+    );
+    const session = stripeCheckoutSession({ id: row.stripeCheckoutSessionId, subscription: stripeSubscriptionId, customer: row.stripeCustomerId, trainerId });
+    stripe.state.sessions.set(session.id, session);
+    const res = await postEvent(stripeEvent(STRIPE_EVENT_TYPES.CHECKOUT_COMPLETED, session));
+    expect(res.statusCode).toBe(200);
   }
 
-  function confirmPayment(trainerId, tier) {
-    return sendWebhook({
-      event: 'PAYMENT_CONFIRMED',
-      payment: {
-        id: 'pay_review_001',
-        subscription: ASAAS_SUBSCRIPTION_ID,
-        value: 79.9,
-        dueDate: '2026-05-16',
-        billingType: 'PIX',
-        externalReference: `tier:${tier}:trainer:${trainerId}`,
-      },
-    });
+  async function expireCheckout(trainerId) {
+    const row = await storedSubscription(trainerId);
+    const session = stripeCheckoutSession({ id: row.stripeCheckoutSessionId, customer: row.stripeCustomerId, trainerId, status: 'expired', paymentStatus: 'unpaid' });
+    stripe.state.sessions.set(session.id, session);
+    const res = await postEvent(stripeEvent(STRIPE_EVENT_TYPES.CHECKOUT_EXPIRED, session));
+    expect(res.statusCode).toBe(200);
   }
 
-  describe.each(['FREE', BETA_TIER])('%s trainer with an unpaid checkout', (startingTier) => {
+  describe.each([FREE, BETA])('%s trainer with an unpaid checkout', (startingTier) => {
     it('should not be able to change tier before paying', async () => {
       const { trainerId, accessToken } = await createTrainerWithToken(app);
       await provisionTrainerPlan(trainerId, startingTier);
       await startCheckout(accessToken);
 
-      const res = await post('/trainer/platform-plan/change', accessToken, { tier: 'DIAMOND' });
+      const res = await post('/trainer/platform-plan/change', accessToken, { tier: DIAMOND });
 
       expect(res.statusCode).toBe(409);
       expect(res.json()).toMatchObject({ error: NO_PAID_SUBSCRIPTION_ERROR, messageCode: 'resource.conflict' });
-      const subscription = await prisma.platformSubscription.findUnique({ where: { trainerId } });
-      expect(subscription.tier).toBe(startingTier);
+      expect((await storedSubscription(trainerId)).tier).toBe(startingTier);
     });
 
-    it('should not be able to cancel before paying', async () => {
+    it('should be able to change tier once the checkout is paid', async () => {
       const { trainerId, accessToken } = await createTrainerWithToken(app);
       await provisionTrainerPlan(trainerId, startingTier);
       await startCheckout(accessToken);
+      await completeCheckout(trainerId);
 
-      const res = await post('/trainer/platform-plan/cancel', accessToken);
-
-      expect(res.statusCode).toBe(409);
-      expect(res.json().error).toBe(NO_PAID_SUBSCRIPTION_ERROR);
-    });
-
-    it('should be able to change tier once the payment is confirmed', async () => {
-      const { trainerId, accessToken } = await createTrainerWithToken(app);
-      await provisionTrainerPlan(trainerId, startingTier);
-      await startCheckout(accessToken);
-      await confirmPayment(trainerId, 'PRO');
-
-      const res = await post('/trainer/platform-plan/change', accessToken, { tier: 'DIAMOND' });
+      const res = await post('/trainer/platform-plan/change', accessToken, { tier: DIAMOND });
 
       expect(res.statusCode).toBe(200);
-      const subscription = await prisma.platformSubscription.findUnique({ where: { trainerId } });
-      expect(subscription).toMatchObject({ tier: 'DIAMOND', checkoutPendingSince: null });
+      expect(await storedSubscription(trainerId)).toMatchObject({ tier: DIAMOND, checkoutPendingSince: null });
     });
   });
 
   describe('BETA trainer who abandons a checkout', () => {
-    it('should keep BETA after PAYMENT_OVERDUE and drop the Asaas link', async () => {
+    it('should keep BETA and drop the checkout once Stripe expires the session', async () => {
       const { trainerId, accessToken } = await createTrainerWithToken(app);
-      await provisionTrainerPlan(trainerId, BETA_TIER);
+      await provisionTrainerPlan(trainerId, BETA);
       await startCheckout(accessToken);
 
-      await sendWebhook({
-        event: 'PAYMENT_OVERDUE',
-        payment: { id: 'pay_review_002', subscription: ASAAS_SUBSCRIPTION_ID, value: 79.9, dueDate: '2026-05-16' },
+      await expireCheckout(trainerId);
+
+      expect(await storedSubscription(trainerId)).toMatchObject({
+        tier: BETA,
+        status: 'ACTIVE',
+        stripeCheckoutSessionId: null,
+        checkoutPendingSince: null,
+        stripeSubscriptionId: null,
+        pastDueSince: null,
       });
-
-      const subscription = await prisma.platformSubscription.findUnique({ where: { trainerId } });
-      expect(subscription).toMatchObject({ tier: BETA_TIER, status: 'ACTIVE', asaasSubscriptionId: null, pastDueSince: null });
-    });
-
-    it('should keep BETA after SUBSCRIPTION_DELETED', async () => {
-      const { trainerId, accessToken } = await createTrainerWithToken(app);
-      await provisionTrainerPlan(trainerId, BETA_TIER);
-      await startCheckout(accessToken);
-
-      await sendWebhook({ event: 'SUBSCRIPTION_DELETED', subscription: { id: ASAAS_SUBSCRIPTION_ID } });
-
-      const subscription = await prisma.platformSubscription.findUnique({ where: { trainerId } });
-      expect(subscription).toMatchObject({ tier: BETA_TIER, status: 'ACTIVE', asaasSubscriptionId: null });
     });
   });
 
   describe('cancel route content-type handling', () => {
     it('should still reject a malformed JSON body sent with a content-length', async () => {
       const { trainerId, accessToken } = await createTrainerWithToken(app);
-      await provisionTrainerPlan(trainerId, 'PRO');
+      await provisionTrainerPlan(trainerId, PRO);
 
       const res = await app.inject({
         method: 'POST',

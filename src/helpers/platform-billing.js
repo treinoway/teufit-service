@@ -6,6 +6,8 @@ import {
   PLAN_PRICES,
   PLATFORM_BILLING_MODES,
   PLATFORM_PLAN_TIERS,
+  PLATFORM_SUBSCRIPTION_STATUSES,
+  isPaidTier,
 } from '../constants/platform-plan.js';
 import { Roles } from '../constants/roles.js';
 import { addMonthsClamped } from './date-helpers.js';
@@ -139,31 +141,47 @@ function betaFounderExpiry(settings) {
   return settings.betaEndsAt ? addDays(settings.betaEndsAt, settings.founderGraceDays) : null;
 }
 
-// Whether the row holds a founder-priced Asaas subscription that was already paid (an open checkout does not count).
-function hasFounderSubscription(subscription) {
-  return Boolean(subscription?.founderPricing && subscription.asaasSubscriptionId && !subscription.checkoutPendingSince);
+// Whether the row is linked to a paid subscription with any provider (Stripe today, Asaas for rows billed before the move).
+export function hasBillingSubscription(subscription) {
+  return Boolean(subscription?.stripeSubscriptionId || subscription?.asaasSubscriptionId);
 }
 
-// Describes the founder offer of a trainer: subscribed at the founder price, still eligible (BETA or inside the window) or not.
+// Whether a BETA row holds a Stripe trial: the bought plan's first charge waits for the end of the beta, nothing is paid yet.
+function isUnpaidStripeTrial(subscription) {
+  return subscription.tier === PLATFORM_PLAN_TIERS.BETA && Boolean(subscription.stripeSubscriptionId);
+}
+
+// Whether the row holds a founder-priced subscription that was already paid (an open checkout or a Stripe trial does not count).
+function hasFounderSubscription(subscription) {
+  if (!subscription?.founderPricing || subscription.checkoutPendingSince || isUnpaidStripeTrial(subscription)) return false;
+  return hasBillingSubscription(subscription);
+}
+
+// Whether the trainer started a paid subscription on this row: a legacy trial, an admin grant or an unpaid checkout has not.
+export function hasStartedSubscription(subscription) {
+  if (!isPaidTier(subscription?.tier) || subscription.status === PLATFORM_SUBSCRIPTION_STATUSES.TRIALING) return false;
+  return hasBillingSubscription(subscription) || Boolean(subscription.billingCycle && !subscription.checkoutPendingSince);
+}
+
+// Describes the founder offer of a trainer: subscribed at the founder price, still eligible for a first subscription (BETA or inside the window) or not.
 export function resolveFounderState(subscription, now, settings = getBillingSettings()) {
   const discountPercent = settings.founderDiscountPercent;
   if (hasFounderSubscription(subscription)) return { eligible: true, active: true, discountPercent, expiresAt: null };
   if (subscription?.tier === PLATFORM_PLAN_TIERS.BETA) {
     return { eligible: true, active: false, discountPercent, expiresAt: betaFounderExpiry(settings) };
   }
-  const until = subscription?.founderEligibleUntil ?? null;
+  const until = hasStartedSubscription(subscription) ? null : (subscription?.founderEligibleUntil ?? null);
   const eligible = until !== null && until.getTime() > now.getTime();
   return { eligible, active: false, discountPercent, expiresAt: eligible ? until : null };
 }
 
-// Until when a trainer may still buy at the founder price once the given subscription is moved to FREE now.
-export function nextFounderEligibleUntil(subscription, now, settings = getBillingSettings()) {
-  const candidates = [];
-  if (subscription.founderEligibleUntil) candidates.push(subscription.founderEligibleUntil);
-  if (subscription.tier === PLATFORM_PLAN_TIERS.BETA && settings.betaEndsAt) candidates.push(betaFounderExpiry(settings));
-  if (subscription.founderPricing) candidates.push(addDays(now, settings.founderGraceDays));
-  if (candidates.length === 0) return null;
-  return new Date(Math.max(...candidates.map((candidate) => candidate.getTime())));
+// Until when a trainer may still buy a first subscription at the founder price once the given row is moved to FREE; a started subscription ends the offer.
+export function nextFounderEligibleUntil(subscription) {
+  if (hasStartedSubscription(subscription)) return null;
+  const stored = subscription.founderEligibleUntil ?? null;
+  const betaExpiry = subscription.tier === PLATFORM_PLAN_TIERS.BETA ? betaFounderExpiry(getBillingSettings()) : null;
+  if (!stored || !betaExpiry) return stored ?? betaExpiry;
+  return stored.getTime() > betaExpiry.getTime() ? stored : betaExpiry;
 }
 
 // Moves an instant by calendar months in UTC, keeping the time of day and clamping to the last day of the month (Jan 31 + 1 = Feb 28).

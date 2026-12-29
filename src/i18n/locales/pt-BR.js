@@ -482,7 +482,7 @@ export default {
     'platformPlan.aiTrialDailyLimit': 'Você atingiu o limite de 30 mensagens por dia do iArnold no período de teste. Volte amanhã ou assine um plano.',
     'platformPlan.refundFailed': 'Não foi possível solicitar o reembolso agora. Tente novamente em instantes.',
 
-    // Asaas webhook (machine-to-machine — message rarely surfaced to a human, but
+    // Stripe webhook signature (machine-to-machine — message rarely surfaced to a human, but
     // must not read as a user auth error when someone is debugging the integration)
     'webhook.invalidSecret': 'Assinatura do webhook inválida ou ausente.',
 

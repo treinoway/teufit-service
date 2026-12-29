@@ -18,7 +18,7 @@ export const PLATFORM_PLAN_TIER_ORDER = Object.freeze([
   PLATFORM_PLAN_TIERS.BETA,
 ]);
 
-// Tiers a trainer can buy through Asaas checkout (BETA is granted by invite or admin only; PLATINUM is no longer sold).
+// Tiers a trainer can buy through checkout (BETA is granted by invite or admin only; PLATINUM is no longer sold).
 export const PURCHASABLE_TIERS = Object.freeze([
   PLATFORM_PLAN_TIERS.STARTER,
   PLATFORM_PLAN_TIERS.PRO,
@@ -33,7 +33,7 @@ export const PAID_TIERS = Object.freeze([
   PLATFORM_PLAN_TIERS.DIAMOND,
 ]);
 
-// Whether the tier can be bought through Asaas checkout.
+// Whether the tier can be bought through checkout.
 export function isPurchasableTier(tier) {
   return PURCHASABLE_TIERS.includes(tier);
 }
@@ -185,6 +185,11 @@ export const PLATFORM_PLAN_ERRORS = Object.freeze({
     messageCode: 'platformPlan.activeStudentsOverCap',
     status: 400,
   },
+  NO_BILLING_CUSTOMER: {
+    code: 'PLATFORM_PLAN_NO_BILLING_CUSTOMER',
+    messageCode: 'resource.conflict',
+    status: 409,
+  },
   REFUND_FAILED: {
     code: 'PLATFORM_PLAN_REFUND_FAILED',
     messageCode: 'platformPlan.refundFailed',
@@ -246,26 +251,11 @@ export const TIER_CHANGE_KINDS = Object.freeze({
   DOWNGRADE: 'DOWNGRADE',
 });
 
-// São Paulo days before its due day from which a Pix charge is announced by email.
-export const PIX_CHARGE_AVAILABLE_DAYS_BEFORE_DUE = 10;
-
-// São Paulo days before its due day from which the due-soon email of a Pix charge goes out (the day before and the due day).
-export const PIX_DUE_SOON_DAYS_BEFORE_DUE = 1;
-
-// Hours an unpaid checkout may stay open before the billing job deletes it at Asaas.
-export const ABANDONED_CHECKOUT_HOURS = 24;
-
-// Days after its due date a boleto checkout may still clear before the billing job deletes it at Asaas.
-export const BOLETO_ABANDONED_DAYS_AFTER_DUE = 5;
-
 // Days before the end of the trial on which the trainer is warned by email.
 export const TRIAL_NOTICE_DAYS = Object.freeze([7, 3, 1]);
 
 // Days before the end of the beta on which BETA trainers are warned by email.
 export const BETA_NOTICE_DAYS = Object.freeze([45, 30, 14, 7, 3, 1]);
-
-// Smallest charge Asaas accepts, in BRL; a prorated upgrade below it is applied without a charge.
-export const ASAAS_MINIMUM_CHARGE = 5;
 
 // Value of PLATFORM_BILLING_ENABLED (and of config.platformBilling.enabled) that turns platform billing on only for the trainers whose user holds the admin role.
 export const PLATFORM_BILLING_MODES = Object.freeze({
@@ -277,18 +267,31 @@ export const PLATFORM_BILLING_EVENTS = Object.freeze({
   BETA_ENDING: 'BETA_ENDING',
   PAYMENT_FAILED: 'PAYMENT_FAILED',
   PLAN_DOWNGRADED: 'PLAN_DOWNGRADED',
-  PIX_CHARGE_AVAILABLE: 'PIX_CHARGE_AVAILABLE',
-  PIX_CHARGE_DUE_SOON: 'PIX_CHARGE_DUE_SOON',
 });
 
-// Values of the `event` field of structured log entries that someone has to act on by hand.
+// Values of the `event` field of structured log entries of the platform billing (most need someone to act by hand).
 export const PLATFORM_BILLING_LOG_EVENTS = Object.freeze({
   ORPHAN_PAYMENT: 'platform_billing.orphan_payment',
   REPRICE_FAILED: 'platform_billing.reprice_failed',
   REFUND_NOT_REVOKED: 'platform_billing.refund_not_revoked',
   SUBSCRIPTION_NOT_DELETED: 'platform_billing.subscription_not_deleted',
-  REFUND_UNVERIFIED: 'platform_billing.refund_unverified',
+  INVOICE_NOT_VOIDED: 'platform_billing.invoice_not_voided',
+  CANCEL_ROLLBACK_FAILED: 'platform_billing.cancel_rollback_failed',
+  DEFAULT_CARD_NOT_UPDATED: 'platform_billing.default_card_not_updated',
+  PENDING_UPGRADE_NOT_READ: 'platform_billing.pending_upgrade_not_read',
+  RENEWAL_CARD_NOT_READ: 'platform_billing.renewal_card_not_read',
 });
+
+// State of the default card for the next charge: usable, none saved, over before the charge, or not read at Stripe.
+export const RENEWAL_CARD_STATUSES = Object.freeze({
+  OK: 'OK',
+  MISSING: 'MISSING',
+  EXPIRING: 'EXPIRING',
+  UNKNOWN: 'UNKNOWN',
+});
+
+// Age (by updatedAt) after which the claim of an upgrade still settling (pending tier, no invoice id) is taken as abandoned by a request that died.
+export const UPGRADE_CLAIM_ABANDONED_AFTER_MS = 10 * 60 * 1000;
 
 // Why the billing job or a webhook moved a subscription to FREE.
 export const PLATFORM_DOWNGRADE_REASONS = Object.freeze({
@@ -316,16 +319,8 @@ export const ASAAS_PAYMENT_STATUSES = Object.freeze({
   CONFIRMED: 'CONFIRMED',
   OVERDUE: 'OVERDUE',
   REFUNDED: 'REFUNDED',
+  FAILED: 'FAILED',
 });
-
-// Asaas payment statuses (GET /payments/{id}) under which the money already left or is leaving the platform.
-export const ASAAS_MONEY_GONE_STATUSES = Object.freeze([
-  'REFUNDED',
-  'REFUND_REQUESTED',
-  'REFUND_IN_PROGRESS',
-  'CHARGEBACK_REQUESTED',
-  'CHARGEBACK_DISPUTE',
-]);
 
 export const PLATFORM_SUBSCRIPTION_STATUSES = Object.freeze({
   ACTIVE: 'ACTIVE',
@@ -335,28 +330,6 @@ export const PLATFORM_SUBSCRIPTION_STATUSES = Object.freeze({
 });
 
 export const PAST_DUE_GRACE_DAYS = 7;
-
-export const ASAAS_WEBHOOK_ERRORS = Object.freeze({
-  INVALID_SECRET: {
-    code: 'UNAUTHORIZED',
-    messageCode: 'webhook.invalidSecret',
-    status: 401,
-  },
-});
-
-export const ASAAS_WEBHOOK_EVENTS = Object.freeze({
-  PAYMENT_CREATED: 'PAYMENT_CREATED',
-  PAYMENT_CONFIRMED: 'PAYMENT_CONFIRMED',
-  PAYMENT_RECEIVED: 'PAYMENT_RECEIVED',
-  PAYMENT_OVERDUE: 'PAYMENT_OVERDUE',
-  PAYMENT_REFUNDED: 'PAYMENT_REFUNDED',
-  PAYMENT_CHARGEBACK_REQUESTED: 'PAYMENT_CHARGEBACK_REQUESTED',
-  PAYMENT_DELETED: 'PAYMENT_DELETED',
-  SUBSCRIPTION_INACTIVATED: 'SUBSCRIPTION_INACTIVATED',
-  SUBSCRIPTION_CREATED: 'SUBSCRIPTION_CREATED',
-  SUBSCRIPTION_DELETED: 'SUBSCRIPTION_DELETED',
-  SUBSCRIPTION_UPDATED: 'SUBSCRIPTION_UPDATED',
-});
 
 export function getBillingMonth(date = new Date()) {
   const year = date.getUTCFullYear();

@@ -5,6 +5,7 @@ import {
   ASAAS_BILLING_TYPES,
   ASAAS_CYCLES,
   GUARANTEE_REASONS,
+  RENEWAL_CARD_STATUSES,
   TIER_CHANGE_KINDS,
 } from '../../src/constants/platform-plan.js';
 
@@ -61,9 +62,9 @@ export const platformPlanBillingProperties = {
 };
 
 const paymentLinkProperties = {
-  checkoutUrl: { ...NULLABLE_STRING, description: 'Invoice page of the charge; null while Asaas has not generated it' },
-  qrCode: { ...NULLABLE_STRING, description: 'Pix QR code, base64 PNG' },
-  pixCopyPaste: { ...NULLABLE_STRING, description: 'Pix copy-and-paste code' },
+  checkoutUrl: { ...NULLABLE_STRING, description: 'Stripe-hosted page to pay on (Checkout, or the invoice of an upgrade whose card needs authentication); null when there is nothing to pay' },
+  qrCode: { ...NULLABLE_STRING, description: 'Always null: card only since the move to Stripe (kept for older app versions)' },
+  pixCopyPaste: { ...NULLABLE_STRING, description: 'Always null: card only since the move to Stripe (kept for older app versions)' },
 };
 
 const authHeaders = {
@@ -135,6 +136,16 @@ const platformPlanResponseSchema = {
       description:
         'Why the 7-day guarantee does not refund a plan that was paid, the first that applies in this order: another payment was ever paid (OTHER_PAYMENT), the 7 days are over (WINDOW_ENDED), too many iArnold actions (AI_ACTIONS_EXCEEDED) or messages (AI_MESSAGES_EXCEEDED) since paying; null while eligible or when nothing was paid',
     },
+    pendingUpgradePayment: {
+      type: 'object',
+      nullable: true,
+      description: 'Open invoice a pending upgrade waits for; null when nothing is due or Stripe could not be read',
+      properties: {
+        amount: { type: 'number', description: 'What is left to pay, in BRL' },
+        invoiceUrl: { ...NULLABLE_STRING, description: 'Stripe-hosted page to pay the invoice on' },
+        expiresAt: { ...NULLABLE_DATE_TIME, description: 'When the upgrade is dropped if the invoice is still unpaid' },
+      },
+    },
     limits: limitsSchema,
     usage: usageSchema,
   },
@@ -160,20 +171,22 @@ export const getPlatformPlanSchema = {
 export const checkoutSchema = {
   tags: ['Platform Plan'],
   summary: 'Create a checkout for a platform plan',
+  description:
+    'Opens a Stripe Checkout Session (card only, subscription mode) and answers its URL as checkoutUrl. The tier changes only once Stripe confirms the payment (webhook). A BETA trainer before BETA_END_DATE gets a trial until the first charge (firstChargeDate). Answers 404 while platform billing is off or no Stripe key is configured, 409 when a paid subscription exists, 502 platformPlan.checkoutFailed when Stripe fails.',
   security: [{ bearerAuth: [] }],
   headers: authHeaders,
   body: {
     type: 'object',
-    required: ['tier', 'billingType'],
+    required: ['tier'],
     additionalProperties: false,
     properties: {
       tier: REQUESTED_TIER,
-      billingType: { type: 'string', enum: billingTypeValues },
+      billingType: { type: 'string', enum: billingTypeValues, description: 'Ignored: Stripe Checkout takes cards only (kept for older app versions)' },
       billingCycle: { type: 'string', enum: billingCycleValues, description: 'Defaults to MONTHLY' },
       cpfCnpj: {
         type: 'string',
         maxLength: MAX_TAX_ID_LENGTH,
-        description: 'CPF or CNPJ, digits or formatted. Required with platform billing on when none is stored (400 platformPlan.invalidTaxId).',
+        description: 'Ignored since the move to Stripe (kept for older app versions)',
       },
     },
   },
@@ -182,7 +195,7 @@ export const checkoutSchema = {
       type: 'object',
       properties: {
         ...paymentLinkProperties,
-        dueDate: { type: 'string', format: 'date' },
+        dueDate: { type: 'string', format: 'date', description: 'Date of the first charge (same as firstChargeDate)' },
         firstChargeDate: { type: 'string', format: 'date', description: 'Day of the first charge (deferred for BETA trainers)' },
         amount: { type: 'number' },
         billingCycle: { type: 'string', enum: billingCycleValues },
@@ -192,8 +205,10 @@ export const checkoutSchema = {
     400: badRequestErrorResponseSchema,
     401: errorResponseSchema,
     403: errorResponseSchema,
+    404: errorResponseSchema,
     409: errorResponseSchema,
     500: errorResponseSchema,
+    502: errorResponseSchema,
   },
 };
 
@@ -203,7 +218,7 @@ export const cancelPlanSchema = {
   tags: ['Platform Plan'],
   summary: 'Schedule cancellation at next renewal',
   description:
-    'Schedules the cancellation for the end of the paid period. With platform billing on and inside the 7-day guarantee (guarantee.eligible), the first payment is refunded and the plan ends at once instead.',
+    'Schedules the cancellation at Stripe for the end of the paid period. Inside the 7-day guarantee (guarantee.eligible) the first payment is refunded and the plan ends at once instead (502 platformPlan.refundFailed when Stripe refuses the refund). An unpaid checkout is dropped; a BETA trainer\'s plan bought during the beta is cancelled before its first charge. A pending upgrade invoice is voided first, and an upgrade request left settling for more than 10 minutes is taken as abandoned (its pending update is discarded at Stripe and it is cleared): 409 resource.conflict when the invoice was paid meanwhile, the upgrade is still settling or Stripe already bills it, or the plan changed meanwhile (the cancellation is then undone at Stripe); 502 platformPlan.checkoutFailed when Stripe fails. A plan already cancelled at the end of the period answers as scheduled, with no Stripe call. Answers 404 while platform billing is off.',
   security: [{ bearerAuth: [] }],
   headers: authHeaders,
   response: {
@@ -211,7 +226,46 @@ export const cancelPlanSchema = {
       type: 'object',
       properties: {
         cancelAtPeriodEnd: { type: 'boolean', description: 'false when the plan ended now (refund under the guarantee, or an unpaid checkout dropped)' },
-        refunded: { type: 'boolean', description: 'Whether the first payment was refunded under the 7-day guarantee; absent with platform billing off and when an unpaid checkout was dropped' },
+        refunded: { type: 'boolean', description: 'Whether the first payment was refunded under the 7-day guarantee' },
+      },
+    },
+    401: errorResponseSchema,
+    403: errorResponseSchema,
+    404: errorResponseSchema,
+    409: errorResponseSchema,
+    500: errorResponseSchema,
+    502: errorResponseSchema,
+  },
+};
+
+// ─── POST /trainer/platform-plan/reactivate ───────────────────────────────────
+
+export const reactivatePlanSchema = {
+  tags: ['Platform Plan'],
+  summary: 'Undo a scheduled cancellation',
+  description:
+    'Takes back a cancellation scheduled for the end of the period while the plan still runs. Nothing is charged now: the renewal goes back to its normal date and amount (the lower price when a downgrade is scheduled). A plan that is not cancelled answers the same. The card that paid the latest invoice becomes the default one, unless a newer card was saved. Answers 409 resource.conflict when there is no paid Stripe subscription, the plan is not active or its period is over, or it changed meanwhile; 502 platformPlan.checkoutFailed when Stripe fails; 404 while platform billing is off.',
+  security: [{ bearerAuth: [] }],
+  headers: authHeaders,
+  response: {
+    200: {
+      type: 'object',
+      required: ['cancelAtPeriodEnd', 'nextChargeAt', 'nextChargeAmount', 'cardStatus', 'card'],
+      properties: {
+        cancelAtPeriodEnd: { type: 'boolean', description: 'Always false: the plan renews' },
+        nextChargeAt: { type: 'string', format: 'date-time', description: 'When the renewal is charged' },
+        nextChargeAmount: { type: 'number', description: 'What the renewal charges, in BRL' },
+        cardStatus: {
+          type: 'string',
+          enum: Object.values(RENEWAL_CARD_STATUSES),
+          description: 'Default card for the renewal: OK, MISSING (none saved), EXPIRING (over before the charge) or UNKNOWN (Stripe could not be read)',
+        },
+        card: {
+          type: 'object',
+          nullable: true,
+          description: 'Default card; null when cardStatus is MISSING or UNKNOWN',
+          properties: { brand: { type: 'string' }, last4: { type: 'string' } },
+        },
       },
     },
     401: errorResponseSchema,
@@ -228,6 +282,8 @@ export const cancelPlanSchema = {
 export const changePlanSchema = {
   tags: ['Platform Plan'],
   summary: 'Upgrade or downgrade plan tier',
+  description:
+    'An upgrade switches the Stripe price now and invoices the proration: applied at once when paid (tier is the new one), or kept pending with checkoutUrl set to the invoice page when the card needs authentication. A downgrade switches the price from the next renewal and stays pending until it is paid. Posting the current tier while a change is pending undoes it; undoing a pending upgrade voids its invoice (an upgrade request left settling for more than 10 minutes is taken as abandoned and cleared the same way), 409 resource.conflict when that invoice was paid meanwhile, the upgrade is still settling or Stripe already bills it, or the plan changed meanwhile. Answers 404 while platform billing is off, 502 platformPlan.checkoutFailed when Stripe fails.',
   security: [{ bearerAuth: [] }],
   headers: authHeaders,
   body: {
@@ -252,8 +308,10 @@ export const changePlanSchema = {
     400: badRequestErrorResponseSchema,
     401: errorResponseSchema,
     403: errorResponseSchema,
+    404: errorResponseSchema,
     409: errorResponseSchema,
     500: errorResponseSchema,
+    502: errorResponseSchema,
   },
 };
 
@@ -283,7 +341,7 @@ export const previewPlanChangeSchema = {
         amount: {
           type: 'number',
           nullable: true,
-          description: 'Prorated charge POST /change would create for an upgrade (0 when it is below the Asaas minimum and the upgrade applies at once); null for a downgrade',
+          description: 'Prorated charge Stripe would invoice now for an upgrade; null for a downgrade',
         },
         effectiveAt: {
           type: 'string',
@@ -299,6 +357,7 @@ export const previewPlanChangeSchema = {
     404: errorResponseSchema,
     409: errorResponseSchema,
     500: errorResponseSchema,
+    502: errorResponseSchema,
   },
 };
 
@@ -419,5 +478,31 @@ export const setActiveStudentsSchema = {
     403: errorResponseSchema,
     404: errorResponseSchema,
     500: errorResponseSchema,
+  },
+};
+
+// ─── POST /trainer/platform-plan/portal ───────────────────────────────────────
+
+export const portalSchema = {
+  tags: ['Platform Plan'],
+  summary: 'Open the Stripe Billing Portal of the trainer',
+  description:
+    'Answers the URL of a Stripe Billing Portal session where the trainer updates the card and sees the invoices; the trainer comes back to /assinatura. Plan changes and cancellation stay in the app. Answers 409 resource.conflict when the trainer never opened a checkout (no Stripe customer), 404 while platform billing is off, 502 platformPlan.checkoutFailed when Stripe fails.',
+  security: [{ bearerAuth: [] }],
+  headers: authHeaders,
+  response: {
+    200: {
+      type: 'object',
+      required: ['url'],
+      properties: {
+        url: { type: 'string', description: 'Stripe-hosted Billing Portal page, valid for a short time' },
+      },
+    },
+    401: errorResponseSchema,
+    403: errorResponseSchema,
+    404: errorResponseSchema,
+    409: errorResponseSchema,
+    500: errorResponseSchema,
+    502: errorResponseSchema,
   },
 };

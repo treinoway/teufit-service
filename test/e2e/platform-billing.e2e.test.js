@@ -1,17 +1,11 @@
 import 'dotenv/config';
-import { beforeAll, afterAll, beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
-
-vi.mock('../../src/billing/asaas-client.js', async () =>
-  (await import('../helpers/platform-billing-fixtures.js')).createAsaasClientMock(),
-);
+import { beforeAll, afterAll, beforeEach, afterEach, describe, it, expect } from 'vitest';
 
 import { prisma } from '../../src/db.js';
-import * as asaasClient from '../../src/billing/asaas-client.js';
 import { setupApp } from '../helpers/setup-app.js';
 import { cleanDatabase } from '../helpers/db-cleanup.js';
 import { authHeader, createStudent, createTrainer, linkStudent } from '../helpers/billing-fixtures.js';
 import {
-  ASAAS_BILLING_TYPES,
   ASAAS_CYCLES,
   PLATFORM_PLAN_TIERS,
   PLATFORM_SUBSCRIPTION_STATUSES,
@@ -19,14 +13,13 @@ import {
 import {
   BETA_END_DATE,
   DAY_MS,
-  INVALID_CPF_CHECK_DIGITS,
   LIST_PRICES,
   TRIAL_DAYS,
-  VALID_CPF,
   enableBilling,
   restoreBillingConfig,
   setBillingConfig,
 } from '../helpers/platform-billing-fixtures.js';
+import { checkoutUrlOf, createStripeFake, priceIdOf, restoreStripeConfig, useStripeConfig } from '../helpers/stripe-billing-fixtures.js';
 
 const hasDatabaseUrl = !!process.env.DATABASE_URL;
 const e2eDescribe = hasDatabaseUrl ? describe : describe.skip;
@@ -35,19 +28,12 @@ const { FREE, PRO, DIAMOND } = PLATFORM_PLAN_TIERS;
 const STARTER = 'STARTER';
 const { ACTIVE, TRIALING } = PLATFORM_SUBSCRIPTION_STATUSES;
 const { MONTHLY, YEARLY } = ASAAS_CYCLES;
-const { PIX, CREDIT_CARD } = ASAAS_BILLING_TYPES;
 const PLAN_URL = '/trainer/platform-plan';
 const CHECKOUT_URL = '/trainer/platform-plan/checkout';
 const CATALOG_URL = '/trainer/platform-plan/catalog';
 const PAYMENTS_URL = '/trainer/platform-plan/payments';
 const ACTIVE_STUDENTS_URL = '/trainer/platform-plan/active-students';
 const BECOME_TRAINER_URL = '/become-trainer';
-const ASAAS_CUSTOMER_ID = 'cus_e2e_billing_1';
-const ASAAS_SUBSCRIPTION_ID = 'sub_e2e_billing_1';
-const FIRST_PAYMENT_ID = 'pay_e2e_first_1';
-const FIRST_PAYMENT_URL = 'https://sandbox.asaas.com/i/pay_e2e_first_1';
-const PIX_QR_IMAGE = 'iVBORw0KGgoAAAANSUhEUgAA';
-const PIX_COPY_PASTE = '00020126580014br.gov.bcb.pix0136e2e';
 const FREE_CAP = 3;
 const LINKED_STUDENTS = 5;
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
@@ -57,6 +43,7 @@ const UNKNOWN_STUDENT_ID = '7d0f2b1c-6f0e-4a55-9f0e-0c1d2e3f4a5b';
 
 e2eDescribe('e2e: platform billing', () => {
   let app;
+  let stripe;
 
   const call = (method, url, accessToken, payload) =>
     app.inject({
@@ -77,23 +64,20 @@ e2eDescribe('e2e: platform billing', () => {
       .sort();
 
   beforeAll(async () => {
-    app = await setupApp();
+    useStripeConfig();
+    stripe = createStripeFake();
+    app = await setupApp({ logger: false, stripe });
   });
 
   afterAll(async () => {
     if (app) await app.close();
+    restoreStripeConfig();
   });
 
   beforeEach(async () => {
     await cleanDatabase();
     enableBilling({ betaEndDate: BETA_END_DATE });
-    asaasClient.createCustomer.mockResolvedValue({ id: ASAAS_CUSTOMER_ID });
-    asaasClient.getCustomer.mockResolvedValue({ id: ASAAS_CUSTOMER_ID });
-    asaasClient.updateCustomer.mockResolvedValue({ id: ASAAS_CUSTOMER_ID });
-    asaasClient.createSubscription.mockResolvedValue({ id: ASAAS_SUBSCRIPTION_ID });
-    asaasClient.listSubscriptionPayments.mockResolvedValue({ data: [{ id: FIRST_PAYMENT_ID, invoiceUrl: FIRST_PAYMENT_URL }] });
-    asaasClient.listPaymentsBySubscription.mockResolvedValue({ data: [] });
-    asaasClient.getPaymentPixQrCode.mockResolvedValue({ encodedImage: PIX_QR_IMAGE, payload: PIX_COPY_PASTE });
+    stripe.reset();
   });
 
   afterEach(() => {
@@ -101,7 +85,7 @@ e2eDescribe('e2e: platform billing', () => {
   });
 
   describe('new trainer with the flag on', () => {
-    it('should create an ACTIVE FREE subscription with no trial and no Asaas link, not a DIAMOND trial', async () => {
+    it('should create an ACTIVE FREE subscription with no trial and no billing link, not a DIAMOND trial', async () => {
       const { trainerId } = await createTrainer(app);
 
       expect(await subscriptionOf(trainerId)).toMatchObject({
@@ -109,6 +93,7 @@ e2eDescribe('e2e: platform billing', () => {
         status: ACTIVE,
         trialEndsAt: null,
         asaasSubscriptionId: null,
+        stripeSubscriptionId: null,
       });
     });
 
@@ -180,99 +165,53 @@ e2eDescribe('e2e: platform billing', () => {
   });
 
   describe('POST /trainer/platform-plan/checkout', () => {
-    it('should create a YEARLY Asaas subscription for a customer with cpfCnpj and answer the first-payment link', async () => {
-      const { accessToken } = await createTrainer(app);
+    const sessionParams = () => stripe.checkout.sessions.create.mock.calls[0][0];
 
-      const res = await call('POST', CHECKOUT_URL, accessToken, { tier: PRO, billingType: PIX, billingCycle: YEARLY, cpfCnpj: VALID_CPF });
+    it('should open a YEARLY Stripe checkout at the list price and answer its URL', async () => {
+      const { trainerId, accessToken } = await createTrainer(app);
+
+      const res = await call('POST', CHECKOUT_URL, accessToken, { tier: PRO, billingCycle: YEARLY });
 
       expect(res.statusCode).toBe(200);
-      expect(res.json()).toMatchObject({
-        checkoutUrl: FIRST_PAYMENT_URL,
-        qrCode: PIX_QR_IMAGE,
-        pixCopyPaste: PIX_COPY_PASTE,
-        amount: LIST_PRICES.PRO.yearly,
-        billingCycle: YEARLY,
-        subscriptionId: ASAAS_SUBSCRIPTION_ID,
-      });
+      const { stripeCheckoutSessionId } = await subscriptionOf(trainerId);
+      expect(res.json()).toMatchObject({ checkoutUrl: checkoutUrlOf(stripeCheckoutSessionId), amount: LIST_PRICES.PRO.yearly, billingCycle: YEARLY });
       expect(res.json().firstChargeDate).toMatch(DATE_ONLY);
-      expect(res.json().dueDate).toMatch(DATE_ONLY);
-      expect(asaasClient.createCustomer.mock.calls[0][2].cpfCnpj.replace(/\D/g, '')).toBe(VALID_CPF);
-      expect(asaasClient.createSubscription.mock.calls[0][2]).toMatchObject({
-        customer: ASAAS_CUSTOMER_ID,
-        billingType: PIX,
-        cycle: YEARLY,
-        value: LIST_PRICES.PRO.yearly,
-      });
-      expect(asaasClient.createSubscription.mock.calls[0][2]).not.toHaveProperty('discount');
+      expect(sessionParams().line_items[0].price).toBe(priceIdOf(PRO, YEARLY));
     });
 
-    it('should store the cycle, the price and the cpfCnpj and keep a running trial until the payment is confirmed', async () => {
+    it('should store the cycle and the price and keep a running trial until the checkout is paid', async () => {
       const { trainerId, accessToken } = await createTrainer(app);
       await setSubscription(trainerId, { tier: DIAMOND, status: TRIALING, trialEndsAt: new Date(Date.now() + TRIAL_DAYS * DAY_MS) });
 
-      await call('POST', CHECKOUT_URL, accessToken, { tier: PRO, billingType: PIX, billingCycle: YEARLY, cpfCnpj: VALID_CPF });
+      await call('POST', CHECKOUT_URL, accessToken, { tier: PRO, billingCycle: YEARLY });
 
       const subscription = await subscriptionOf(trainerId);
-      expect(subscription).toMatchObject({
-        tier: DIAMOND,
-        status: TRIALING,
-        asaasSubscriptionId: ASAAS_SUBSCRIPTION_ID,
-        billingCycle: YEARLY,
-        founderPricing: false,
-      });
+      expect(subscription).toMatchObject({ tier: DIAMOND, status: TRIALING, billingCycle: YEARLY, founderPricing: false, stripeSubscriptionId: null });
+      expect(subscription.stripeCheckoutSessionId).toEqual(expect.any(String));
       expect(Number(subscription.priceAmount)).toBe(LIST_PRICES.PRO.yearly);
-      expect(subscription.cpfCnpj.replace(/\D/g, '')).toBe(VALID_CPF);
     });
 
-    it('should keep a new trainer on FREE until the payment is confirmed', async () => {
+    it('should keep a new trainer on FREE until the checkout is paid', async () => {
       const { trainerId, accessToken } = await createTrainer(app);
 
-      await call('POST', CHECKOUT_URL, accessToken, { tier: PRO, billingType: PIX, billingCycle: YEARLY, cpfCnpj: VALID_CPF });
+      await call('POST', CHECKOUT_URL, accessToken, { tier: PRO, billingCycle: YEARLY });
 
-      expect(await subscriptionOf(trainerId)).toMatchObject({
-        tier: FREE,
-        status: ACTIVE,
-        asaasSubscriptionId: ASAAS_SUBSCRIPTION_ID,
-        trialEndsAt: null,
-      });
+      expect(await subscriptionOf(trainerId)).toMatchObject({ tier: FREE, status: ACTIVE, stripeSubscriptionId: null, trialEndsAt: null });
     });
 
-    it('should default to MONTHLY and return only the invoice link for a credit card', async () => {
+    it('should default to MONTHLY', async () => {
       const { accessToken } = await createTrainer(app);
 
-      const res = await call('POST', CHECKOUT_URL, accessToken, { tier: STARTER, billingType: CREDIT_CARD, cpfCnpj: VALID_CPF });
+      const res = await call('POST', CHECKOUT_URL, accessToken, { tier: STARTER });
 
       expect(res.statusCode).toBe(200);
-      expect(res.json()).toMatchObject({
-        checkoutUrl: FIRST_PAYMENT_URL,
-        qrCode: null,
-        pixCopyPaste: null,
-        billingCycle: MONTHLY,
-        amount: LIST_PRICES.STARTER.monthly,
-      });
-    });
-
-    it.each([
-      ['invalid', { cpfCnpj: INVALID_CPF_CHECK_DIGITS }],
-      ['missing', {}],
-    ])('should answer 400 platformPlan.invalidTaxId when the cpfCnpj is %s', async (_label, taxId) => {
-      const { accessToken } = await createTrainer(app);
-
-      const res = await call('POST', CHECKOUT_URL, accessToken, { tier: PRO, billingType: PIX, ...taxId });
-
-      expect(res.statusCode).toBe(400);
-      expect(res.json()).toMatchObject({
-        error: expect.any(String),
-        messageCode: 'platformPlan.invalidTaxId',
-        message: expect.any(String),
-      });
-      expect(asaasClient.createSubscription).not.toHaveBeenCalled();
+      expect(res.json()).toMatchObject({ billingCycle: MONTHLY, amount: LIST_PRICES.STARTER.monthly });
     });
 
     it('should answer a 400 validation error for an unknown billingCycle', async () => {
       const { accessToken } = await createTrainer(app);
 
-      const res = await call('POST', CHECKOUT_URL, accessToken, { tier: PRO, billingType: PIX, billingCycle: 'WEEKLY', cpfCnpj: VALID_CPF });
+      const res = await call('POST', CHECKOUT_URL, accessToken, { tier: PRO, billingCycle: 'WEEKLY' });
 
       expect(res.statusCode).toBe(400);
       expect(res.json()).toMatchObject({ error: VALIDATION_ERROR, messageCode: VALIDATION_MESSAGE_CODE });
@@ -283,13 +222,12 @@ e2eDescribe('e2e: platform billing', () => {
       await setSubscription(trainerId, {
         tier: PRO,
         status: ACTIVE,
-        asaasCustomerId: ASAAS_CUSTOMER_ID,
-        asaasSubscriptionId: 'sub_e2e_paid_already',
+        stripeCustomerId: 'cus_e2e_paid_already',
+        stripeSubscriptionId: 'sub_e2e_paid_already',
         checkoutPendingSince: null,
-        cpfCnpj: VALID_CPF,
       });
 
-      const res = await call('POST', CHECKOUT_URL, accessToken, { tier: DIAMOND, billingType: PIX });
+      const res = await call('POST', CHECKOUT_URL, accessToken, { tier: DIAMOND });
 
       expect(res.statusCode).toBe(409);
       expect(res.json()).toMatchObject({
@@ -297,11 +235,11 @@ e2eDescribe('e2e: platform billing', () => {
         messageCode: 'platformPlan.checkoutAlreadyActive',
         message: expect.any(String),
       });
-      expect(asaasClient.createSubscription).not.toHaveBeenCalled();
+      expect(stripe.checkout.sessions.create).not.toHaveBeenCalled();
     });
 
     it('should answer 401 without a token', async () => {
-      const res = await call('POST', CHECKOUT_URL, null, { tier: PRO, billingType: PIX, cpfCnpj: VALID_CPF });
+      const res = await call('POST', CHECKOUT_URL, null, { tier: PRO });
 
       expect(res.statusCode).toBe(401);
     });

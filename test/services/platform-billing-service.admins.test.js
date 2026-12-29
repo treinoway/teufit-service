@@ -1,14 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-vi.mock('../../src/billing/asaas-client.js', async () =>
-  (await import('../helpers/platform-billing-fixtures.js')).createAsaasClientMock(),
-);
 vi.mock('../../src/services/email-verified-guard.js', () => ({
   assertEmailVerified: vi.fn(),
   isUserEmailVerified: vi.fn(),
 }));
 
-import * as asaasClient from '../../src/billing/asaas-client.js';
 import { runPlatformBillingJob } from '../../src/services/platform-billing-service.js';
 import {
   BETA_NOTICE_DAYS,
@@ -20,7 +16,6 @@ import {
 } from '../../src/constants/platform-plan.js';
 import { createBillingWorld } from '../helpers/platform-billing-world.js';
 import {
-  ASAAS_CONFIG,
   BETA_END,
   BETA_END_DATE,
   DAY_MS,
@@ -29,6 +24,7 @@ import {
   restoreBillingConfig,
 } from '../helpers/platform-billing-fixtures.js';
 import { enableBillingForAdmins, seedAdminTrainer, seedPlainTrainer } from '../helpers/platform-billing-admins.js';
+import { createStripeFake } from '../helpers/stripe-billing-fixtures.js';
 
 const { FREE, PRO, BETA } = PLATFORM_PLAN_TIERS;
 const { ACTIVE, TRIALING, PAST_DUE } = PLATFORM_SUBSCRIPTION_STATUSES;
@@ -53,7 +49,7 @@ describe('runPlatformBillingJob with PLATFORM_BILLING_ENABLED=admins', () => {
   let emailHandler;
 
   const runJob = (now = NOW) =>
-    runPlatformBillingJob(world.prisma, { now, asaasConfig: ASAAS_CONFIG, httpClient: vi.fn(), emailHandler, logger: createLogger() });
+    runPlatformBillingJob(world.prisma, { now, stripe: createStripeFake(), emailHandler, logger: createLogger() });
 
   const subscriptionOf = (trainerId) => world.row('platformSubscription', { trainerId });
 
@@ -62,7 +58,6 @@ describe('runPlatformBillingJob with PLATFORM_BILLING_ENABLED=admins', () => {
   beforeEach(() => {
     world = createBillingWorld();
     emailHandler = createBillingEmailHandler();
-    asaasClient.deleteSubscription.mockResolvedValue({ deleted: true });
     enableBillingForAdmins({ betaEndDate: BETA_END_DATE });
   });
 
@@ -111,14 +106,13 @@ describe('runPlatformBillingJob with PLATFORM_BILLING_ENABLED=admins', () => {
       expect(subscriptionOf(trainerId)).toMatchObject({ tier: FREE, status: ACTIVE });
     });
 
-    it('should leave a non-admin trainer past the grace period untouched and keep their Asaas subscription', async () => {
+    it('should leave a non-admin trainer past the grace period untouched and keep their legacy Asaas subscription', async () => {
       seedAdminTrainer(world, { subscription: longPastDue('admin') });
       const { trainerId } = seedPlainTrainer(world, { subscription: longPastDue('plain') });
 
       await runJob();
 
       expect(subscriptionOf(trainerId)).toMatchObject({ tier: PRO, status: PAST_DUE, asaasSubscriptionId: 'sub_admins_job_plain' });
-      expect(asaasClient.deleteSubscription).not.toHaveBeenCalledWith(expect.anything(), expect.anything(), 'sub_admins_job_plain');
     });
   });
 

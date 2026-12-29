@@ -11,21 +11,22 @@ import {
   setActiveStudents,
 } from '../../src/services/platform-plan-service.js';
 import { isBillingEnabledForUser } from '../../src/helpers/platform-billing.js';
-import {
-  createCheckout,
-  cancelAtPeriodEnd,
-  changeTier,
-} from '../../src/services/asaas-subscription-service.js';
-import { previewBillingTierChange } from '../../src/services/platform-checkout-service.js';
+import { createBillingCheckout } from '../../src/services/platform-checkout-service.js';
+import { changeBillingTier, previewBillingTierChange } from '../../src/services/platform-tier-change-service.js';
+import { getPendingUpgradePayment } from '../../src/services/platform-pending-upgrade-service.js';
+import { cancelPlan, createPortalSession } from '../../src/services/platform-subscription-service.js';
+import { reactivatePlan } from '../../src/services/platform-reactivate-service.js';
 import {
   getPlatformPlanSchema,
   checkoutSchema,
   cancelPlanSchema,
+  reactivatePlanSchema,
   changePlanSchema,
   previewPlanChangeSchema,
   getPlanCatalogSchema,
   listPlanPaymentsSchema,
   setActiveStudentsSchema,
+  portalSchema,
 } from '../schemas/platform-plan-route.schema.js';
 import config from '../../config/index.js';
 
@@ -36,7 +37,7 @@ function hasNoBody(headers) {
   return headers['transfer-encoding'] === undefined;
 }
 
-// Drops a JSON content-type sent without a body so the bodiless cancel call is not rejected by the JSON parser.
+// Drops a JSON content-type sent without a body so a bodiless call (cancel, reactivate, portal) is not rejected by the JSON parser.
 async function ignoreEmptyJsonContentType(request) {
   // deviation: locked e2e sends content-type json with empty body
   if (hasNoBody(request.headers)) delete request.headers['content-type'];
@@ -49,9 +50,15 @@ async function requireBillingEnabled(request) {
   }
 }
 
+// Answers 404 for the routes that call Stripe while no Stripe key is configured, as with billing off.
+async function requireStripeClient(request) {
+  if (!request.server.stripe) throw new NotFoundAppError({ message: 'Platform billing is not available.' });
+}
+
 export async function platformPlanRoutes(fastify) {
   const trainerOnly = [authenticate, requireRole(Roles.TRAINER)];
   const billingOnly = [...trainerOnly, requireBillingEnabled];
+  const stripeBillingOnly = [...billingOnly, requireStripeClient];
 
   // ─── GET /trainer/platform-plan ─────────────────────────────────────────────
 
@@ -76,7 +83,10 @@ export async function platformPlanRoutes(fastify) {
       ]);
 
       const totalAiActions = aiUsageByStudent.reduce((sum, row) => sum + row._count._all, 0);
-      const billingFields = await buildTrainerPlanBillingFields(prisma, subscription, trainer.id);
+      const [billingFields, pendingUpgradePayment] = await Promise.all([
+        buildTrainerPlanBillingFields(prisma, subscription, trainer.id),
+        getPendingUpgradePayment(fastify.stripe, subscription, request.log),
+      ]);
 
       return reply.send({
         tier,
@@ -85,6 +95,7 @@ export async function platformPlanRoutes(fastify) {
         currentPeriodEnd: subscription?.currentPeriodEnd ?? null,
         cancelAtPeriodEnd: subscription?.cancelAtPeriodEnd ?? false,
         ...billingFields,
+        pendingUpgradePayment,
         limits: {
           studentCap: limits.studentCap === Infinity ? null : limits.studentCap,
           aiActionsPerStudent: limits.aiActionsPerStudent === Infinity ? null : limits.aiActionsPerStudent,
@@ -117,20 +128,15 @@ export async function platformPlanRoutes(fastify) {
   fastify.post(
     '/trainer/platform-plan/checkout',
     {
-      preHandler: [authenticate, requireRole(Roles.TRAINER)],
+      preHandler: stripeBillingOnly,
       schema: checkoutSchema,
       config: { rateLimit: config.rateLimit.platformPlan.checkout },
     },
     async (request, reply) => {
       const trainer = await resolveTrainer(prisma, request.user.id);
-      const { tier, billingType, billingCycle, cpfCnpj } = request.body;
+      const { tier, billingCycle } = request.body;
 
-      const result = await createCheckout(
-        prisma,
-        config.asaas,
-        fetch,
-        { trainerId: trainer.id, tier, billingType, billingCycle, cpfCnpj },
-      );
+      const result = await createBillingCheckout(prisma, fastify.stripe, { trainerId: trainer.id, tier, billingCycle });
 
       return reply.send(result);
     },
@@ -142,16 +148,44 @@ export async function platformPlanRoutes(fastify) {
     '/trainer/platform-plan/cancel',
     {
       onRequest: ignoreEmptyJsonContentType,
-      preHandler: [authenticate, requireRole(Roles.TRAINER)],
+      preHandler: stripeBillingOnly,
       schema: cancelPlanSchema,
       config: { rateLimit: config.rateLimit.platformPlan.cancel },
     },
     async (request, reply) => {
       const trainer = await resolveTrainer(prisma, request.user.id);
 
-      const result = await cancelAtPeriodEnd(prisma, config.asaas, fetch, trainer.id, request.log);
+      const result = await cancelPlan(prisma, fastify.stripe, trainer.id, request.log);
 
       return reply.send(result);
+    },
+  );
+
+  fastify.post(
+    '/trainer/platform-plan/reactivate',
+    {
+      onRequest: ignoreEmptyJsonContentType,
+      preHandler: stripeBillingOnly,
+      schema: reactivatePlanSchema,
+      config: { rateLimit: config.rateLimit.platformPlan.reactivate },
+    },
+    async (request, reply) => {
+      const trainer = await resolveTrainer(prisma, request.user.id);
+      return reply.send(await reactivatePlan(prisma, fastify.stripe, trainer.id, request.log));
+    },
+  );
+
+  fastify.post(
+    '/trainer/platform-plan/portal',
+    {
+      onRequest: ignoreEmptyJsonContentType,
+      preHandler: stripeBillingOnly,
+      schema: portalSchema,
+      config: { rateLimit: config.rateLimit.platformPlan.portal },
+    },
+    async (request, reply) => {
+      const trainer = await resolveTrainer(prisma, request.user.id);
+      return reply.send(await createPortalSession(prisma, fastify.stripe, trainer.id));
     },
   );
 
@@ -160,7 +194,7 @@ export async function platformPlanRoutes(fastify) {
   fastify.post(
     '/trainer/platform-plan/change',
     {
-      preHandler: [authenticate, requireRole(Roles.TRAINER)],
+      preHandler: stripeBillingOnly,
       schema: changePlanSchema,
       config: { rateLimit: config.rateLimit.platformPlan.change },
     },
@@ -168,7 +202,7 @@ export async function platformPlanRoutes(fastify) {
       const trainer = await resolveTrainer(prisma, request.user.id);
       const { tier } = request.body;
 
-      const result = await changeTier(prisma, config.asaas, fetch, trainer.id, tier);
+      const result = await changeBillingTier(prisma, fastify.stripe, trainer.id, tier, request.log);
 
       return reply.send(result);
     },
@@ -176,10 +210,10 @@ export async function platformPlanRoutes(fastify) {
 
   fastify.get(
     '/trainer/platform-plan/change/preview',
-    { preHandler: billingOnly, schema: previewPlanChangeSchema },
+    { preHandler: stripeBillingOnly, schema: previewPlanChangeSchema },
     async (request, reply) => {
       const trainer = await resolveTrainer(prisma, request.user.id);
-      return reply.send(await previewBillingTierChange(prisma, trainer.id, request.query.tier));
+      return reply.send(await previewBillingTierChange(prisma, fastify.stripe, trainer.id, request.query.tier));
     },
   );
 

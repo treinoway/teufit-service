@@ -4,9 +4,6 @@ vi.mock('../../src/db.js', async () => {
   const { createBillingWorld } = await import('../helpers/platform-billing-world.js');
   return { prisma: createBillingWorld().prisma };
 });
-vi.mock('../../src/billing/asaas-client.js', async () =>
-  (await import('../helpers/platform-billing-fixtures.js')).createAsaasClientMock(),
-);
 
 import { prisma } from '../../src/db.js';
 import { setupApp } from '../helpers/setup-app.js';

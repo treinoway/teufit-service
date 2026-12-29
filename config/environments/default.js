@@ -120,10 +120,11 @@ export default {
     // Railway injects the deployed commit SHA; lets Rollbar tie errors to a deploy.
     codeVersion: process.env.RAILWAY_GIT_COMMIT_SHA || null,
   },
-  asaas: {
-    apiKey: process.env.ASAAS_API_KEY,
-    webhookSecret: process.env.ASAAS_WEBHOOK_SECRET,
-    env: process.env.ASAAS_ENV || 'sandbox',
+  // Stripe bills the trainer platform subscription. Without STRIPE_SECRET_KEY there is no client and the billing routes answer 404.
+  // Read at call time (the webhook secret too), never captured at import.
+  stripe: {
+    secretKey: process.env.STRIPE_SECRET_KEY,
+    webhookSecret: process.env.STRIPE_WEBHOOK_SECRET,
   },
   // Platform subscriptions of trainers. Read at call time by the services, never captured at import.
   platformBilling: {
@@ -133,7 +134,7 @@ export default {
     betaEndDate: parseBetaEndDate(process.env.BETA_END_DATE),
     trialDays: parsePositiveInt(process.env.PLATFORM_TRIAL_DAYS, 14),
     founderDiscountPercent: parsePositiveInt(process.env.FOUNDER_DISCOUNT_PERCENT, 40),
-    // Days a former founder keeps the offer without a subscription, and days after the beta end of the first charge.
+    // Days after the beta end that the founder offer lasts for a trainer who never subscribed, and that the first charge of a plan bought during the beta waits.
     founderGraceDays: parsePositiveInt(process.env.FOUNDER_GRACE_DAYS, 30),
   },
   // Push to the student app through FCM HTTP v1 (F4, AD-023). Read at tick time by the consistency close job.
@@ -349,7 +350,9 @@ export default {
     platformPlan: {
       checkout: { max: 5, timeWindow: '1 minute' },
       cancel: { max: 5, timeWindow: '1 minute' },
+      reactivate: { max: 5, timeWindow: '1 minute' },
       change: { max: 5, timeWindow: '1 minute' },
+      portal: { max: 10, timeWindow: '1 minute' },
       activeStudents: { max: 20, timeWindow: '1 minute' },
     },
     exerciseVideo: {

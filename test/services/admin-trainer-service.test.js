@@ -13,17 +13,6 @@ vi.mock('../../src/services/platform-plan-service.js', () => ({
   reactivateStudentsUpToCap: vi.fn(),
 }));
 
-vi.mock('../../src/billing/asaas-client.js', () => ({
-  createCustomer: vi.fn(),
-  getCustomer: vi.fn(),
-  createSubscription: vi.fn(),
-  cancelSubscriptionAtNextCycle: vi.fn(),
-  updateSubscription: vi.fn(),
-  deleteSubscription: vi.fn(),
-  getSubscription: vi.fn(),
-}));
-
-import * as asaasClient from '../../src/billing/asaas-client.js';
 import {
   getTrainerPlan,
   enforceStudentCapAfterDowngrade,
@@ -297,13 +286,7 @@ describe('setTrainerTier', () => {
     });
   });
 
-  describe('Asaas isolation', () => {
-    it('never calls the Asaas client', async () => {
-      await setTrainerTier(mockPrisma, { trainerId: TRAINER_ID, tier: PRO });
-
-      Object.values(asaasClient).forEach((fn) => expect(fn).not.toHaveBeenCalled());
-    });
-
+  describe('billing provider link', () => {
     it('reports hasAsaasSubscription true for a trainer billed through Asaas', async () => {
       stubCurrentPlan(PRO);
       stubUpsertResult(DIAMOND, { asaasSubscriptionId: 'sub_asaas_1' });

@@ -7,3 +7,4 @@
 - [Config-driven test-env defaults (betaInviteGate)](patterns-config-gate.md) — test env defaults the gate OFF; tests exercising the gate-enabled path must force it on and restore it
 - [Student invite / email verification patterns](patterns-student-invite.md) — capture codes via spy, cooldown backdating, single-file e2e command
 - [Reading vitest results under rtk](tooling-test-output.md) — rtk truncates verbose output; use rtk proxy + JSON reporter
+- [Stripe billing harness](patterns-stripe-billing.md) — injected Stripe fake, hoisted world db mock, signed webhooks, no Roles.STUDENT

@@ -4,9 +4,6 @@ vi.mock('../../src/db.js', async () => {
   const { createBillingWorld } = await import('../helpers/platform-billing-world.js');
   return { prisma: createBillingWorld().prisma };
 });
-vi.mock('../../src/billing/asaas-client.js', async () =>
-  (await import('../helpers/platform-billing-fixtures.js')).createAsaasClientMock(),
-);
 
 import { prisma } from '../../src/db.js';
 import { setupApp } from '../helpers/setup-app.js';
@@ -16,14 +13,12 @@ import {
   ASAAS_BILLING_TYPES,
   ASAAS_CYCLES,
   ASAAS_PAYMENT_STATUSES,
-  ASAAS_WEBHOOK_EVENTS,
   PLAN_LIMITS,
   PLATFORM_PLAN_TIERS,
   PLATFORM_SUBSCRIPTION_STATUSES,
 } from '../../src/constants/platform-plan.js';
-import { handleWebhookEvent } from '../../src/services/asaas-webhook-service.js';
 import { buildPlatformPlanForMe } from '../../src/services/platform-plan-service.js';
-import { BETA_END, BETA_END_DATE, createLogger, enableBilling, restoreBillingConfig } from '../helpers/platform-billing-fixtures.js';
+import { BETA_END, BETA_END_DATE, enableBilling, restoreBillingConfig } from '../helpers/platform-billing-fixtures.js';
 import {
   EARLY_PAYMENT_ID,
   FOUNDER_PRO_MONTHLY,
@@ -31,8 +26,6 @@ import {
   PAID_PERIOD_END_MONTHLY,
   PAID_PERIOD_START,
   betaRowPaidEarly,
-  betaRowWithOpenCheckout,
-  firstChargeOf,
 } from '../helpers/platform-billing-early-paid-beta.js';
 
 const { PRO, BETA } = PLATFORM_PLAN_TIERS;
@@ -108,15 +101,20 @@ describe('GET /trainer/platform-plan for a BETA trainer who paid the first charg
     vi.useRealTimers();
   });
 
-  describe('once the webhook confirmed a charge that is due after the beta', () => {
+  describe('once a Stripe checkout started the trial that defers the first charge until after the beta', () => {
     beforeEach(async () => {
-      await seedSubscription(betaRowWithOpenCheckout());
+      await seedSubscription({
+        tier: BETA,
+        status: ACTIVE,
+        pendingTier: PRO,
+        founderPricing: true,
+        billingCycle: ASAAS_CYCLES.MONTHLY,
+        priceAmount: FOUNDER_PRO_MONTHLY,
+        currentPeriodStart: PAID_PERIOD_START,
+        stripeCustomerId: 'cus_early_beta_route',
+        stripeSubscriptionId: 'sub_early_beta_route',
+      });
       await seedActiveStudents();
-      await handleWebhookEvent(
-        prisma,
-        { event: ASAAS_WEBHOOK_EVENTS.PAYMENT_CONFIRMED, payment: firstChargeOf(TRAINER_ID) },
-        createLogger(),
-      );
     });
 
     it('should still answer tier BETA with the BETA limits', async () => {

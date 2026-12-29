@@ -1,7 +1,5 @@
 import {
-  ASAAS_BILLING_TYPES,
   ASAAS_CYCLES,
-  ASAAS_PAYMENT_STATUSES,
   PLAN_LIMITS,
   PLATFORM_PLAN_TIERS,
   PLATFORM_SUBSCRIPTION_STATUSES,
@@ -33,7 +31,6 @@ export const PAID_PERIOD_END_YEARLY = new Date('2028-03-17T00:00:00.000Z');
 export const EARLY_ASAAS_CUSTOMER_ID = 'cus_early_beta_1';
 export const EARLY_ASAAS_SUBSCRIPTION_ID = 'sub_early_beta_1';
 export const EARLY_PAYMENT_ID = 'pay_early_beta_1';
-export const EARLY_INVOICE_URL = 'https://sandbox.asaas.com/i/early_beta_1';
 export const FOUNDER_PRO_MONTHLY = FOUNDER_PRICES.PRO.monthly;
 
 // A founder with more active students than the bought plan allows (PRO keeps 50).
@@ -67,22 +64,6 @@ export function betaRowPaidEarly(overrides = {}) {
     currentPeriodEnd: PAID_PERIOD_END_MONTHLY,
     ...overrides,
   });
-}
-
-// Asaas payment object of the first charge of the checkout, as the PAYMENT_CONFIRMED and PAYMENT_RECEIVED events carry it.
-export function firstChargeOf(trainerId, overrides = {}) {
-  return {
-    id: EARLY_PAYMENT_ID,
-    subscription: EARLY_ASAAS_SUBSCRIPTION_ID,
-    customer: EARLY_ASAAS_CUSTOMER_ID,
-    value: FOUNDER_PRO_MONTHLY,
-    dueDate: FIRST_DUE_DATE,
-    status: ASAAS_PAYMENT_STATUSES.CONFIRMED,
-    billingType: ASAAS_BILLING_TYPES.CREDIT_CARD,
-    invoiceUrl: EARLY_INVOICE_URL,
-    externalReference: `tier:${PRO}:trainer:${trainerId}`,
-    ...overrides,
-  };
 }
 
 // Id of the student in the given position of the recency order (1 trained most recently).

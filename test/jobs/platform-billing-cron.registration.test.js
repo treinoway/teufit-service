@@ -8,7 +8,6 @@ vi.mock('../../src/jobs/consistency-close-cron.js', () => ({ startConsistencyClo
 vi.mock('../../src/jobs/student-feedback-cron.js', () => ({ startStudentFeedbackCron: vi.fn() }));
 
 import { prisma } from '../../src/db.js';
-import config from '../../config/index.js';
 import emailHandler from '../../src/config/email-handler.js';
 import { setupApp } from '../helpers/setup-app.js';
 import { startPlatformBillingCron } from '../../src/jobs/platform-billing-cron.js';
@@ -60,13 +59,12 @@ describe('registration of the platform-billing-cron at server boot', () => {
   );
 
   it(
-    'should give the job prisma, the server logger, the Asaas config, the HTTP client and the email handler',
+    'should give the job prisma, the server logger, the Stripe client of the app and the email handler',
     async () => {
       await boot({ nodeEnv: TEST, billingEnabled: true, force: 'true' });
 
       expect(startPlatformBillingCron).toHaveBeenCalledWith(prisma, app.log, {
-        asaasConfig: config.asaas,
-        httpClient: fetch,
+        stripe: app.stripe,
         emailHandler,
       });
     },

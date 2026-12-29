@@ -1,14 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-vi.mock('../../src/billing/asaas-client.js', async () =>
-  (await import('../helpers/platform-billing-fixtures.js')).createAsaasClientMock(),
-);
 vi.mock('../../src/services/email-verified-guard.js', () => ({
   assertEmailVerified: vi.fn(),
   isUserEmailVerified: vi.fn(),
 }));
 
-import * as asaasClient from '../../src/billing/asaas-client.js';
 import { runPlatformBillingJob } from '../../src/services/platform-billing-service.js';
 import {
   ASAAS_CYCLES,
@@ -18,7 +14,6 @@ import {
 } from '../../src/constants/platform-plan.js';
 import { createBillingWorld } from '../helpers/platform-billing-world.js';
 import {
-  ASAAS_CONFIG,
   DAY_MS,
   HOUR_MS,
   LIST_PRICES,
@@ -32,6 +27,7 @@ import {
   seedTrainer,
   setBillingConfig,
 } from '../helpers/platform-billing-fixtures.js';
+import { createStripeFake } from '../helpers/stripe-billing-fixtures.js';
 
 const { FREE, STARTER, PRO, DIAMOND } = PLATFORM_PLAN_TIERS;
 const { ACTIVE, TRIALING } = PLATFORM_SUBSCRIPTION_STATUSES;
@@ -85,6 +81,30 @@ const ROWS_THE_SWEEP_LEAVES_ALONE = [
     },
   ],
   [
+    'a PRO tier with a Stripe checkout session open',
+    {
+      tier: PRO,
+      status: ACTIVE,
+      stripeCustomerId: 'cus_stripe_sweep',
+      stripeCheckoutSessionId: 'cs_stripe_sweep',
+      checkoutPendingSince: new Date(NOW.getTime() - HOUR_MS),
+      billingCycle: MONTHLY,
+      priceAmount: LIST_PRICES.DIAMOND.monthly,
+    },
+  ],
+  [
+    'a paid PRO plan linked to its Stripe subscription',
+    {
+      tier: PRO,
+      status: ACTIVE,
+      stripeCustomerId: 'cus_stripe_sweep',
+      stripeSubscriptionId: 'sub_stripe_sweep',
+      billingCycle: MONTHLY,
+      priceAmount: LIST_PRICES.PRO.monthly,
+      currentPeriodEnd: PERIOD_STILL_RUNNING,
+    },
+  ],
+  [
     'a PRO tier whose checkout is being opened right now (claimed, not linked yet)',
     { tier: PRO, status: ACTIVE, checkoutPendingSince: new Date(NOW.getTime() - 1000), billingCycle: MONTHLY, priceAmount: LIST_PRICES.PRO.monthly },
   ],
@@ -102,11 +122,10 @@ const ROWS_THE_SWEEP_LEAVES_ALONE = [
   ],
 ];
 
-describe('runPlatformBillingJob sweep of paid tiers without an Asaas link (review round 2)', () => {
+describe('runPlatformBillingJob sweep of paid tiers without a provider link (review round 2)', () => {
   let world;
   let trainerId;
   let emailHandler;
-  let httpClient;
   let logger;
 
   const seedPlan = (subscription) => {
@@ -118,17 +137,14 @@ describe('runPlatformBillingJob sweep of paid tiers without an Asaas link (revie
 
   const subscriptionRow = () => world.row('platformSubscription', { trainerId });
 
-  const runJob = () => runPlatformBillingJob(world.prisma, { now: NOW, asaasConfig: ASAAS_CONFIG, httpClient, emailHandler, logger });
+  const runJob = () => runPlatformBillingJob(world.prisma, { now: NOW, stripe: createStripeFake(), emailHandler, logger });
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW);
     world = createBillingWorld();
     emailHandler = createBillingEmailHandler();
-    httpClient = vi.fn();
     logger = createLogger();
-    asaasClient.deleteSubscription.mockResolvedValue({ deleted: true });
-    asaasClient.listSubscriptionPayments.mockResolvedValue({ data: [] });
     enableBilling();
   });
 
