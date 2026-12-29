@@ -395,6 +395,7 @@ export default {
     'nutrition.plan.notFound': 'Meal plan not found.',
     'nutrition.plan.noMeals': 'Add at least one meal before publishing the plan.',
     'nutrition.plan.noKcalTarget': 'Set the calorie target before publishing the plan.',
+    'nutrition.plan.notPublished': 'The plan has not been published yet: there is no published version to restore.',
     'nutrition.meal.notFound': 'Meal not found.',
     'nutrition.meal.maxOptions': 'Each meal can have at most 3 options.',
     'nutrition.meal.firstOptionRequired': 'The first option of a meal cannot be removed.',

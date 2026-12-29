@@ -399,6 +399,7 @@ export default {
     'nutrition.plan.notFound': 'Plano alimentar não encontrado.',
     'nutrition.plan.noMeals': 'Adicione ao menos uma refeição antes de publicar o plano.',
     'nutrition.plan.noKcalTarget': 'Defina a meta de calorias antes de publicar o plano.',
+    'nutrition.plan.notPublished': 'O plano ainda não foi publicado: não há versão publicada para restaurar.',
     'nutrition.meal.notFound': 'Refeição não encontrada.',
     'nutrition.meal.maxOptions': 'Cada refeição pode ter no máximo 3 opções.',
     'nutrition.meal.firstOptionRequired': 'A primeira opção da refeição não pode ser removida.',
