@@ -15,10 +15,12 @@ import { createBillingCheckout } from '../../src/services/platform-checkout-serv
 import { changeBillingTier, previewBillingTierChange } from '../../src/services/platform-tier-change-service.js';
 import { getPendingUpgradePayment } from '../../src/services/platform-pending-upgrade-service.js';
 import { cancelPlan, createPortalSession } from '../../src/services/platform-subscription-service.js';
+import { reactivatePlan } from '../../src/services/platform-reactivate-service.js';
 import {
   getPlatformPlanSchema,
   checkoutSchema,
   cancelPlanSchema,
+  reactivatePlanSchema,
   changePlanSchema,
   previewPlanChangeSchema,
   getPlanCatalogSchema,
@@ -35,7 +37,7 @@ function hasNoBody(headers) {
   return headers['transfer-encoding'] === undefined;
 }
 
-// Drops a JSON content-type sent without a body so the bodiless cancel call is not rejected by the JSON parser.
+// Drops a JSON content-type sent without a body so a bodiless call (cancel, reactivate, portal) is not rejected by the JSON parser.
 async function ignoreEmptyJsonContentType(request) {
   // deviation: locked e2e sends content-type json with empty body
   if (hasNoBody(request.headers)) delete request.headers['content-type'];
@@ -156,6 +158,20 @@ export async function platformPlanRoutes(fastify) {
       const result = await cancelPlan(prisma, fastify.stripe, trainer.id, request.log);
 
       return reply.send(result);
+    },
+  );
+
+  fastify.post(
+    '/trainer/platform-plan/reactivate',
+    {
+      onRequest: ignoreEmptyJsonContentType,
+      preHandler: stripeBillingOnly,
+      schema: reactivatePlanSchema,
+      config: { rateLimit: config.rateLimit.platformPlan.reactivate },
+    },
+    async (request, reply) => {
+      const trainer = await resolveTrainer(prisma, request.user.id);
+      return reply.send(await reactivatePlan(prisma, fastify.stripe, trainer.id, request.log));
     },
   );
 

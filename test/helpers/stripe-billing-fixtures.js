@@ -210,9 +210,13 @@ export function stripeInvoice({
   };
 }
 
+// Card details of a fake payment method unless told otherwise.
+export const DEFAULT_CARD_DETAILS = Object.freeze({ brand: 'visa', last4: '4242', exp_month: 12, exp_year: 2027 });
+
 // Builds a saved Stripe payment method (a card unless told otherwise); a null customer means it was not saved.
-export function stripePaymentMethod({ id, customer, created, type = 'card' }) {
-  return { id, object: 'payment_method', type, created: toUnix(created), customer };
+export function stripePaymentMethod({ id, customer, created, type = 'card', card = {} }) {
+  const method = { id, object: 'payment_method', type, created: toUnix(created), customer };
+  return type === 'card' ? { ...method, card: { ...DEFAULT_CARD_DETAILS, ...card } } : method;
 }
 
 // Builds a Stripe charge of a payment intent.

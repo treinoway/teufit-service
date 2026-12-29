@@ -1,7 +1,7 @@
 import { inspect } from 'node:util';
 import { describe, it, expect, beforeEach } from 'vitest';
 
-import { adoptPayingCardQuietly } from '../../src/services/platform-default-card-service.js';
+import { adoptPayingCardQuietly, readRenewalCard } from '../../src/services/platform-default-card-service.js';
 import { PLATFORM_PLAN_TIERS } from '../../src/constants/platform-plan.js';
 import { createLogger } from '../helpers/platform-billing-fixtures.js';
 import {
@@ -199,6 +199,86 @@ describe('adoptPayingCardQuietly', () => {
         expect.any(String),
       );
       expect(inspect(logger.error.mock.calls, { depth: null })).not.toContain(STRIPE_MESSAGE);
+    });
+  });
+});
+
+describe('readRenewalCard', () => {
+  const NEXT_CHARGE_AT = new Date('2027-01-31T12:00:00.000Z');
+  const RENEWAL_CARD_NOT_READ = 'platform_billing.renewal_card_not_read';
+  const EXPIRES_IN_CHARGE_MONTH = { exp_month: 1, exp_year: 2027 };
+  let stripe;
+  let logger;
+
+  const seed = ({ customerCard = null, subscriptionCard = null } = {}) => {
+    seedInvoiceCards(stripe, { customerId: CUSTOMER_ID, paymentIntentId: PAYMENT_INTENT_ID, payingCard: null, defaultCard: customerCard });
+    if (subscriptionCard) stripe.state.paymentMethods.set(subscriptionCard.id, subscriptionCard);
+    stripe.state.subscriptions.set(
+      SUBSCRIPTION_ID,
+      stripeSubscription({
+        id: SUBSCRIPTION_ID,
+        customer: CUSTOMER_ID,
+        tier: PLATFORM_PLAN_TIERS.PRO,
+        periodStart: PAID_AT,
+        periodEnd: NEXT_CHARGE_AT,
+        defaultPaymentMethod: subscriptionCard?.id ?? null,
+      }),
+    );
+  };
+  const read = (nextChargeAt = NEXT_CHARGE_AT) =>
+    readRenewalCard(stripe, { stripeSubscription: structuredClone(stripe.state.subscriptions.get(SUBSCRIPTION_ID)), trainerId: TRAINER_ID, nextChargeAt }, logger);
+
+  beforeEach(() => {
+    stripe = createStripeFake();
+    logger = createLogger();
+  });
+
+  it('should answer OK with the brand and last4 of the default card of the customer', async () => {
+    seed({ customerCard: card(DEFAULT_CARD_ID) });
+
+    expect(await read()).toEqual({ cardStatus: 'OK', card: { brand: 'visa', last4: '4242' } });
+  });
+
+  it('should prefer the default card of the subscription over the one of the customer', async () => {
+    seed({ customerCard: card(DEFAULT_CARD_ID), subscriptionCard: card('pm_subscription', { card: { brand: 'mastercard', last4: '4444' } }) });
+
+    expect(await read()).toEqual({ cardStatus: 'OK', card: { brand: 'mastercard', last4: '4444' } });
+  });
+
+  it('should answer MISSING with no card when neither has a default card', async () => {
+    seed();
+
+    expect(await read()).toEqual({ cardStatus: 'MISSING', card: null });
+  });
+
+  it.each([
+    ['OK', 'charged on the last day of its last month', '2027-01-31T12:00:00.000Z', EXPIRES_IN_CHARGE_MONTH],
+    ['EXPIRING', 'charged on the first day after its last month', '2027-02-01T12:00:00.000Z', EXPIRES_IN_CHARGE_MONTH],
+    ['OK', 'expiring in December and charged that month', '2026-12-31T12:00:00.000Z', { exp_month: 12, exp_year: 2026 }],
+    ['EXPIRING', 'expiring in December and charged in January', '2027-01-01T12:00:00.000Z', { exp_month: 12, exp_year: 2026 }],
+    ['OK', 'expiring in an earlier month of a later year', '2027-12-15T12:00:00.000Z', { exp_month: 1, exp_year: 2028 }],
+  ])('should answer %s for a card %s', async (cardStatus, _label, nextChargeAt, expiry) => {
+    seed({ customerCard: card(DEFAULT_CARD_ID, { card: expiry }) });
+
+    expect(await read(new Date(nextChargeAt))).toEqual({ cardStatus, card: { brand: 'visa', last4: '4242' } });
+  });
+
+  describe('when Stripe fails', () => {
+    beforeEach(() => {
+      seed({ customerCard: card(DEFAULT_CARD_ID) });
+      stripe.customers.retrieve.mockRejectedValue(stripeApiError(STRIPE_MESSAGE));
+    });
+
+    it('should answer UNKNOWN with no card', async () => {
+      expect(await read()).toEqual({ cardStatus: 'UNKNOWN', card: null });
+    });
+
+    it('should log the failure with the trainer and without the Stripe message', async () => {
+      await read();
+      const logged = [...logger.warn.mock.calls, ...logger.error.mock.calls];
+
+      expect(logged).toEqual([[expect.objectContaining({ event: RENEWAL_CARD_NOT_READ, trainerId: TRAINER_ID }), expect.any(String)]]);
+      expect(inspect(logged, { depth: null })).not.toContain(STRIPE_MESSAGE);
     });
   });
 });

@@ -23346,6 +23346,105 @@
           "response": []
         },
         {
+          "name": "Reactivate Plan (undo cancellation)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/trainer/platform-plan/reactivate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trainer",
+                "platform-plan",
+                "reactivate"
+              ]
+            },
+            "description": "Takes back a cancellation scheduled for the end of the period while the plan still runs. Nothing is charged now: the renewal goes back to its normal date and amount (the lower price when a downgrade is scheduled). A plan that is not cancelled answers the same. The card that paid the latest invoice becomes the default one, unless a newer card was saved. Answers 409 resource.conflict when there is no paid Stripe subscription, the plan is not active or its period is over, or it changed meanwhile; 502 platformPlan.checkoutFailed when Stripe fails; 404 while platform billing is off. Rate limited: 5 requests/minute."
+          },
+          "response": [
+            {
+              "name": "Reactivate Plan - 200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/trainer/platform-plan/reactivate",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "trainer",
+                    "platform-plan",
+                    "reactivate"
+                  ]
+                },
+                "description": "Takes back a cancellation scheduled for the end of the period while the plan still runs. Nothing is charged now: the renewal goes back to its normal date and amount (the lower price when a downgrade is scheduled). A plan that is not cancelled answers the same. The card that paid the latest invoice becomes the default one, unless a newer card was saved. Answers 409 resource.conflict when there is no paid Stripe subscription, the plan is not active or its period is over, or it changed meanwhile; 502 platformPlan.checkoutFailed when Stripe fails; 404 while platform billing is off. Rate limited: 5 requests/minute."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"cancelAtPeriodEnd\": false,\n  \"nextChargeAt\": \"2027-01-20T15:00:00.000Z\",\n  \"nextChargeAmount\": 79.9,\n  \"cardStatus\": \"OK\",\n  \"card\": {\n    \"brand\": \"visa\",\n    \"last4\": \"4242\"\n  }\n}"
+            },
+            {
+              "name": "Reactivate Plan - 409 Not Allowed",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/trainer/platform-plan/reactivate",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "trainer",
+                    "platform-plan",
+                    "reactivate"
+                  ]
+                },
+                "description": "Takes back a cancellation scheduled for the end of the period while the plan still runs. Nothing is charged now: the renewal goes back to its normal date and amount (the lower price when a downgrade is scheduled). A plan that is not cancelled answers the same. The card that paid the latest invoice becomes the default one, unless a newer card was saved. Answers 409 resource.conflict when there is no paid Stripe subscription, the plan is not active or its period is over, or it changed meanwhile; 502 platformPlan.checkoutFailed when Stripe fails; 404 while platform billing is off. Rate limited: 5 requests/minute."
+              },
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": \"PLATFORM_PLAN_CHANGE_NOT_ALLOWED\",\n  \"messageCode\": \"resource.conflict\",\n  \"message\": \"This plan can no longer be reactivated.\",\n  \"details\": {}\n}"
+            }
+          ]
+        },
+        {
           "name": "Open Billing Portal",
           "request": {
             "method": "POST",

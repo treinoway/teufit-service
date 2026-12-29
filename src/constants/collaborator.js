@@ -130,6 +130,7 @@ export const COLLABORATOR_NEVER_DELEGABLE_ROUTES = Object.freeze([
   '/trainer/platform-plan',
   '/trainer/platform-plan/checkout',
   '/trainer/platform-plan/cancel',
+  '/trainer/platform-plan/reactivate',
   '/trainer/platform-plan/change',
   '/trainer/platform-plan/change/preview',
   '/trainer/platform-plan/catalog',

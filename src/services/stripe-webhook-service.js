@@ -20,6 +20,7 @@ import {
   isTierUpgrade,
 } from '../constants/platform-plan.js';
 import {
+  LIVE_STRIPE_SUBSCRIPTION_STATUSES,
   STRIPE_BILLING_REASONS,
   STRIPE_ERRORS,
   STRIPE_EVENT_TYPES,
@@ -45,7 +46,6 @@ import { WITH_RECIPIENT, notifyOnce } from './platform-billing-notifications.js'
 
 const TRANSACTION_TIMEOUT_MS = 15_000;
 const LOG_PREFIX = '[stripe-webhook]';
-const LIVE_SUBSCRIPTION_STATUSES = Object.freeze([STRIPE_SUBSCRIPTION_STATUSES.ACTIVE, STRIPE_SUBSCRIPTION_STATUSES.TRIALING]);
 const NO_OPEN_CHECKOUT = Object.freeze({ stripeCheckoutSessionId: null, checkoutPendingSince: null });
 const NO_CHECKOUT_TERMS = Object.freeze({ ...NO_OPEN_CHECKOUT, billingCycle: null, priceAmount: null, founderPricing: false });
 
@@ -122,7 +122,7 @@ function isChargedInvoice(invoice) {
 // Links the paid checkout to the row while it still holds the session and records its first payment; the students follow the cap of the new tier.
 async function linkPaidCheckout(tx, deps, event, { row, session, stripeSubscription, invoice }) {
   const terms = readSubscriptionTerms(stripeSubscription);
-  if (!terms || !LIVE_SUBSCRIPTION_STATUSES.includes(stripeSubscription.status)) {
+  if (!terms || !LIVE_STRIPE_SUBSCRIPTION_STATUSES.includes(stripeSubscription.status)) {
     reportOrphan(deps, event, { trainerId: row.trainerId, stripeSubscriptionId: stripeSubscription.id, status: stripeSubscription.status });
     return null;
   }
