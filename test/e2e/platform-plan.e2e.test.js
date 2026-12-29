@@ -5,7 +5,8 @@ import { setupApp } from '../helpers/setup-app.js';
 import { cleanDatabase } from '../helpers/db-cleanup.js';
 import { signupVerified } from '../helpers/signup-user.js';
 import { DAY_MS, enableBilling, restoreBillingConfig } from '../helpers/platform-billing-fixtures.js';
-import { amountOf, checkoutUrlOf, createStripeFake, restoreStripeConfig, stripeSubscription, useStripeConfig } from '../helpers/stripe-billing-fixtures.js';
+import { amountOf, checkoutUrlOf, createStripeFake, hostedInvoiceUrlOf, restoreStripeConfig, stripeSubscription, useStripeConfig } from '../helpers/stripe-billing-fixtures.js';
+import { useIncludablePayments } from '../helpers/stripe-review-fixes-fakes.js';
 
 const hasDatabaseUrl = !!process.env.DATABASE_URL;
 const e2eDescribe = hasDatabaseUrl ? describe : describe.skip;
@@ -118,6 +119,27 @@ e2eDescribe('e2e: platform plan routes', () => {
       expect(body.usage.students.cap).toBe(3);
       expect(body.usage.aiActions.total).toBe(0);
       expect(body.cancelAtPeriodEnd).toBe(false);
+    });
+
+    it('returns the open invoice of a pending upgrade in pendingUpgradePayment', async () => {
+      const { trainerId, accessToken } = await createTrainerWithToken();
+      const invoiceId = 'in_e2e_pending_upgrade';
+      const subscriptionId = 'sub_e2e_pending_upgrade';
+      const expiresAt = 1798652609;
+      await seedStripePaidPlan(trainerId, subscriptionId);
+      await prisma.platformSubscription.update({ where: { trainerId }, data: { pendingTier: 'DIAMOND', stripePendingInvoiceId: invoiceId } });
+      useIncludablePayments(stripe);
+      Object.assign(stripe.state.subscriptions.get(subscriptionId), { latest_invoice: invoiceId, pending_update: { expires_at: expiresAt, subscription_items: [] } });
+      stripe.state.invoices.set(invoiceId, { id: invoiceId, object: 'invoice', status: 'open', amount_due: 6000, amount_remaining: 6000, hosted_invoice_url: hostedInvoiceUrlOf(invoiceId) });
+
+      const res = await app.inject({
+        method: 'GET',
+        url: '/trainer/platform-plan',
+        headers: { authorization: `Bearer ${accessToken}` },
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.json().pendingUpgradePayment).toEqual({ amount: 60, invoiceUrl: hostedInvoiceUrlOf(invoiceId), expiresAt: new Date(expiresAt * 1000).toISOString() });
     });
 
     it('returns 401 without auth', async () => {

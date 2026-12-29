@@ -269,13 +269,15 @@ export const PLATFORM_BILLING_EVENTS = Object.freeze({
   PLAN_DOWNGRADED: 'PLAN_DOWNGRADED',
 });
 
-// Values of the `event` field of structured log entries that someone has to act on by hand.
+// Values of the `event` field of structured log entries of the platform billing (most need someone to act by hand).
 export const PLATFORM_BILLING_LOG_EVENTS = Object.freeze({
   ORPHAN_PAYMENT: 'platform_billing.orphan_payment',
   REPRICE_FAILED: 'platform_billing.reprice_failed',
   REFUND_NOT_REVOKED: 'platform_billing.refund_not_revoked',
   SUBSCRIPTION_NOT_DELETED: 'platform_billing.subscription_not_deleted',
   CANCEL_ROLLBACK_FAILED: 'platform_billing.cancel_rollback_failed',
+  DEFAULT_CARD_NOT_UPDATED: 'platform_billing.default_card_not_updated',
+  PENDING_UPGRADE_NOT_READ: 'platform_billing.pending_upgrade_not_read',
 });
 
 // Age (by updatedAt) after which the claim of an upgrade still settling (pending tier, no invoice id) is taken as abandoned by a request that died.

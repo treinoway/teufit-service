@@ -13,6 +13,7 @@ import {
 import { isBillingEnabledForUser } from '../../src/helpers/platform-billing.js';
 import { createBillingCheckout } from '../../src/services/platform-checkout-service.js';
 import { changeBillingTier, previewBillingTierChange } from '../../src/services/platform-tier-change-service.js';
+import { getPendingUpgradePayment } from '../../src/services/platform-pending-upgrade-service.js';
 import { cancelPlan, createPortalSession } from '../../src/services/platform-subscription-service.js';
 import {
   getPlatformPlanSchema,
@@ -80,7 +81,10 @@ export async function platformPlanRoutes(fastify) {
       ]);
 
       const totalAiActions = aiUsageByStudent.reduce((sum, row) => sum + row._count._all, 0);
-      const billingFields = await buildTrainerPlanBillingFields(prisma, subscription, trainer.id);
+      const [billingFields, pendingUpgradePayment] = await Promise.all([
+        buildTrainerPlanBillingFields(prisma, subscription, trainer.id),
+        getPendingUpgradePayment(fastify.stripe, subscription, request.log),
+      ]);
 
       return reply.send({
         tier,
@@ -89,6 +93,7 @@ export async function platformPlanRoutes(fastify) {
         currentPeriodEnd: subscription?.currentPeriodEnd ?? null,
         cancelAtPeriodEnd: subscription?.cancelAtPeriodEnd ?? false,
         ...billingFields,
+        pendingUpgradePayment,
         limits: {
           studentCap: limits.studentCap === Infinity ? null : limits.studentCap,
           aiActionsPerStudent: limits.aiActionsPerStudent === Infinity ? null : limits.aiActionsPerStudent,
