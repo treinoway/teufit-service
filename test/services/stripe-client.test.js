@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import Stripe from 'stripe';
 
-import { createStripeClient } from '../../src/billing/stripe-client.js';
+import { createStripeClient, stripeFailure } from '../../src/billing/stripe-client.js';
 import { assertStripeWebhookSecretConfigured } from '../../src/helpers/stripe-webhook-helpers.js';
 import { STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET } from '../helpers/stripe-billing-fixtures.js';
 
@@ -28,6 +28,30 @@ describe('createStripeClient', () => {
 
   it('should answer null when the stripe config block is missing altogether', () => {
     expect(createStripeClient({ env: PRODUCTION })).toBeNull();
+  });
+});
+
+describe('stripeFailure', () => {
+  it('should keep type, code, param, status and request id of the Stripe error as cause, without its message', () => {
+    const error = new Stripe.errors.StripeInvalidRequestError({
+      message: `Invalid API Key provided: ${STRIPE_SECRET_KEY}`,
+      code: 'parameter_unknown',
+      param: 'payment_method_types',
+      statusCode: 400,
+      requestId: 'req_unit_1',
+    });
+
+    expect(stripeFailure(error).cause).toEqual({
+      type: 'StripeInvalidRequestError',
+      code: 'parameter_unknown',
+      param: 'payment_method_types',
+      statusCode: 400,
+      requestId: 'req_unit_1',
+    });
+  });
+
+  it('should fill the cause with nulls when there is no Stripe error behind the failure', () => {
+    expect(stripeFailure(null).cause).toEqual({ type: null, code: null, param: null, statusCode: null, requestId: null });
   });
 });
 
