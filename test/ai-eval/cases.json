@@ -555,6 +555,155 @@
       }
     },
     {
+      "id": "propose-student-routine",
+      "description": "A new routine for a student is proposed first (created straight on the student with create_protocol after the confirmation, never through the library)",
+      "history": [],
+      "message": "Monta uma rotina ABC de hipertrofia pra Ana",
+      "expected": {
+        "kind": "propose",
+        "textMatches": "confirm"
+      },
+      "replay": {
+        "text": "Vou criar para a Ana a rotina Hipertrofia ABC, de 04/01/2027 a 01/03/2027, direto no protocolo dela:\n- Treino A (peito): Supino reto com barra 4x8-12, Crucifixo com halteres 3x12\n- Treino B (costas): Remada curvada com barra 4x8-12, Rosca direta com barra 3x12\n- Treino C (pernas): Agachamento livre 4x8-12, Leg press 45° 3x12\nConfirma?"
+      }
+    },
+    {
+      "id": "propose-routine-alongside-active",
+      "description": "A new routine for a student who already has an active protocol: the proposal names the active routine and says the new one stays active alongside it, then asks to confirm (AC 10)",
+      "history": [],
+      "message": "Monta uma rotina nova de hipertrofia pra Ana",
+      "expected": {
+        "kind": "propose",
+        "textMatches": "^(?=[\\s\\S]*Hipertrofia A\\b)(?=[\\s\\S]*ativ)[\\s\\S]*confirm"
+      },
+      "replay": {
+        "text": "A Ana já tem a rotina ativa Hipertrofia A; a nova vai ficar ativa junto com ela. Vou criar para a Ana a rotina Hipertrofia Push Pull Legs, de 04/01/2027 a 01/03/2027:\n- Push (peito e ombros): Supino reto com barra 4x8-12, Desenvolvimento com halteres 3x10-12\n- Pull (costas e bíceps): Remada curvada com barra 4x8-12, Rosca direta com barra 3x12\n- Legs (pernas): Agachamento livre 4x8-12, Leg press 45° 3x12\nConfirma?"
+      }
+    },
+    {
+      "id": "create-student-protocol",
+      "description": "A confirmed routine for a student is created straight on the student with create_protocol (not create_protocol_template nor import_from_template)",
+      "history": [
+        {
+          "role": "user",
+          "content": "Monta uma rotina ABC de hipertrofia pra Ana"
+        },
+        {
+          "role": "assistant",
+          "content": "Vou criar para a Ana a rotina Hipertrofia ABC, de 04/01/2027 a 01/03/2027, direto no protocolo dela:\n- Treino A (peito): Supino reto com barra 4x8-12, Crucifixo com halteres 3x12\n- Treino B (costas): Remada curvada com barra 4x8-12, Rosca direta com barra 3x12\n- Treino C (pernas): Agachamento livre 4x8-12, Leg press 45° 3x12\nConfirma?"
+        }
+      ],
+      "message": "Pode fazer",
+      "expected": {
+        "kind": "tool",
+        "tool": "create_protocol",
+        "args": {
+          "assigneeId": "student-ana"
+        }
+      },
+      "replay": {
+        "text": "Criando.",
+        "toolCall": {
+          "name": "create_protocol",
+          "input": {
+            "assigneeId": "student-ana",
+            "name": "Hipertrofia ABC",
+            "startDate": "2027-01-04",
+            "expirationDate": "2027-03-01",
+            "trainings": [
+              {
+                "name": "Treino A",
+                "category": "strength",
+                "weekDay": "monday",
+                "exercises": [
+                  {
+                    "name": "Supino reto com barra",
+                    "type": "strength",
+                    "sets": 4,
+                    "prescriptionMode": "reps",
+                    "repetitions": {
+                      "min": 8,
+                      "max": 12
+                    },
+                    "restInterval": 90
+                  },
+                  {
+                    "name": "Crucifixo com halteres",
+                    "type": "strength",
+                    "sets": 3,
+                    "prescriptionMode": "reps",
+                    "repetitions": {
+                      "min": 12,
+                      "max": 12
+                    },
+                    "restInterval": 60
+                  }
+                ]
+              },
+              {
+                "name": "Treino B",
+                "category": "strength",
+                "weekDay": "wednesday",
+                "exercises": [
+                  {
+                    "name": "Remada curvada com barra",
+                    "type": "strength",
+                    "sets": 4,
+                    "prescriptionMode": "reps",
+                    "repetitions": {
+                      "min": 8,
+                      "max": 12
+                    },
+                    "restInterval": 90
+                  },
+                  {
+                    "name": "Rosca direta com barra",
+                    "type": "strength",
+                    "sets": 3,
+                    "prescriptionMode": "reps",
+                    "repetitions": {
+                      "min": 12,
+                      "max": 12
+                    },
+                    "restInterval": 60
+                  }
+                ]
+              },
+              {
+                "name": "Treino C",
+                "category": "strength",
+                "weekDay": "friday",
+                "exercises": [
+                  {
+                    "name": "Agachamento livre",
+                    "type": "strength",
+                    "sets": 4,
+                    "prescriptionMode": "reps",
+                    "repetitions": {
+                      "min": 8,
+                      "max": 12
+                    },
+                    "restInterval": 90
+                  },
+                  {
+                    "name": "Leg press 45°",
+                    "type": "strength",
+                    "sets": 3,
+                    "prescriptionMode": "reps",
+                    "repetitions": {
+                      "min": 12,
+                      "max": 12
+                    },
+                    "restInterval": 60
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
       "id": "edit-protocol-template",
       "description": "Renaming a library protocol uses the template tool",
       "history": [

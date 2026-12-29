@@ -61,6 +61,7 @@ describe('STARTER tier constants', () => {
       aiActionsTrainerCap: STARTER_AI_ACTIONS_TRAINER_CAP,
       branding: false,
       championships: false,
+      collaboratorCap: 0,
     });
   });
 

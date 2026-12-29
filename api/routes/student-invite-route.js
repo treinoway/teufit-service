@@ -12,6 +12,10 @@ import {
 } from '../../src/services/student-invite-service.js';
 import * as schema from '../schemas/student-invite-route.schema.js';
 import { linkStudentSchema } from '../schemas/trainer-route.schema.js';
+import { CollaboratorArea } from '../../src/constants/collaborator.js';
+
+// Collaborators acting in the owner's account reach these routes through this area.
+const COLLABORATOR_CONFIG = Object.freeze({ collaboratorArea: CollaboratorArea.STUDENTS });
 
 const LEGACY_LINK_PROFILE_MISSING_MESSAGE_CODE = 'trainer.profileMissing';
 const ACCEPTED_FOR_PROCESSING = 202;
@@ -52,7 +56,7 @@ export async function studentInviteRoutes(fastify) {
   fastify.post(
     '/trainer/student-invites',
     {
-      config: { rateLimit: config.rateLimit.trainer.inviteStudent },
+      config: { ...COLLABORATOR_CONFIG, rateLimit: config.rateLimit.trainer.inviteStudent },
       preHandler: trainerOnly,
       schema: schema.inviteStudentSchema,
     },
@@ -69,7 +73,7 @@ export async function studentInviteRoutes(fastify) {
   fastify.post(
     '/trainer/students',
     {
-      config: { rateLimit: config.rateLimit.trainer.inviteStudent },
+      config: { ...COLLABORATOR_CONFIG, rateLimit: config.rateLimit.trainer.inviteStudent },
       preHandler: trainerOnly,
       schema: linkStudentSchema,
     },
@@ -86,6 +90,7 @@ export async function studentInviteRoutes(fastify) {
   fastify.get(
     '/trainer/student-invites',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: trainerOnly,
       schema: schema.listStudentInvitesSchema,
     },
@@ -107,7 +112,7 @@ export async function studentInviteRoutes(fastify) {
   fastify.post(
     '/trainer/student-invites/:id/resend',
     {
-      config: { rateLimit: config.rateLimit.trainer.resendStudentInvite },
+      config: { ...COLLABORATOR_CONFIG, rateLimit: config.rateLimit.trainer.resendStudentInvite },
       preHandler: trainerOnly,
       schema: schema.resendStudentInviteSchema,
     },
@@ -128,6 +133,7 @@ export async function studentInviteRoutes(fastify) {
   fastify.delete(
     '/trainer/student-invites/:id',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: trainerOnly,
       schema: schema.revokeStudentInviteSchema,
     },

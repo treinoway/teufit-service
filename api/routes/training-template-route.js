@@ -5,6 +5,17 @@ import * as schema from '../schemas/training-template-route.schema.js';
 import { AppError } from '../../src/errors/app-error.js';
 import { AdvancedTechniqueErrorCode } from '../../src/constants/advanced-technique.js';
 import { ExerciseVideoErrorCode } from '../../src/constants/exercise-video.js';
+import { CollaboratorActivityVerb, CollaboratorArea, CollaboratorLevel } from '../../src/constants/collaborator.js';
+
+// Collaborators acting in the owner's account reach these routes through this area.
+const COLLABORATOR_CONFIG = Object.freeze({ collaboratorArea: CollaboratorArea.LIBRARY });
+// Batch delete is sent as POST but deletes: logged with the delete verb.
+const COLLABORATOR_BATCH_DELETE_CONFIG = Object.freeze({ ...COLLABORATOR_CONFIG, collaboratorVerb: CollaboratorActivityVerb.DELETE });
+// Library reads also open to students:edit, for the routine builder pickers.
+const COLLABORATOR_PICKER_CONFIG = Object.freeze({
+  ...COLLABORATOR_CONFIG,
+  alsoAllowedBy: [{ area: CollaboratorArea.STUDENTS, level: CollaboratorLevel.EDIT }],
+});
 
 const unifiedDomainErrorCodes = new Set([...Object.values(AdvancedTechniqueErrorCode), ...Object.values(ExerciseVideoErrorCode)]);
 
@@ -18,6 +29,7 @@ export async function trainingTemplateRoutes(fastify) {
   fastify.post(
     '/trainer/training-templates',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.createTrainingTemplateSchema,
     },
@@ -43,6 +55,7 @@ export async function trainingTemplateRoutes(fastify) {
   fastify.get(
     '/trainer/training-templates',
     {
+      config: COLLABORATOR_PICKER_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.getTrainingTemplatesSchema,
     },
@@ -65,6 +78,7 @@ export async function trainingTemplateRoutes(fastify) {
   fastify.post(
     '/trainer/training-templates/batch-delete',
     {
+      config: COLLABORATOR_BATCH_DELETE_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.batchDeleteTrainingTemplatesSchema,
     },
@@ -84,6 +98,7 @@ export async function trainingTemplateRoutes(fastify) {
   fastify.get(
     '/trainer/training-templates/public',
     {
+      config: COLLABORATOR_PICKER_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.getPublicTemplatesSchema,
     },
@@ -103,6 +118,7 @@ export async function trainingTemplateRoutes(fastify) {
   fastify.get(
     '/trainer/training-templates/:id',
     {
+      config: COLLABORATOR_PICKER_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.getTrainingTemplateByIdSchema,
     },
@@ -128,6 +144,7 @@ export async function trainingTemplateRoutes(fastify) {
   fastify.patch(
     '/trainer/training-templates/:id',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.updateTrainingTemplateSchema,
     },
@@ -160,6 +177,7 @@ export async function trainingTemplateRoutes(fastify) {
   fastify.post(
     '/trainer/training-templates/:templateId/exercises',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.createTrainingTemplateExerciseSchema,
     },
@@ -192,6 +210,7 @@ export async function trainingTemplateRoutes(fastify) {
   fastify.post(
     '/trainer/training-templates/:templateId/exercises/from-template',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.createTrainingTemplateExerciseFromTemplateSchema,
     },
@@ -225,6 +244,7 @@ export async function trainingTemplateRoutes(fastify) {
   fastify.delete(
     '/trainer/training-templates/:templateId/exercises/:exerciseId',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.deleteTrainingTemplateExerciseSchema,
     },
@@ -258,6 +278,7 @@ export async function trainingTemplateRoutes(fastify) {
   fastify.patch(
     '/trainer/training-templates/:templateId/exercises/:exerciseId',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.updateTrainingTemplateExerciseSchema,
     },
@@ -291,6 +312,7 @@ export async function trainingTemplateRoutes(fastify) {
   fastify.post(
     '/trainer/training-templates/:templateId/supersets',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.createTemplateSupersetSchema,
     },
@@ -308,6 +330,7 @@ export async function trainingTemplateRoutes(fastify) {
   fastify.patch(
     '/trainer/training-templates/:templateId/supersets/:groupId',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.updateTemplateSupersetRestIntervalSchema,
     },
@@ -325,6 +348,7 @@ export async function trainingTemplateRoutes(fastify) {
   fastify.delete(
     '/trainer/training-templates/:templateId/supersets/:groupId',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.dissolveTemplateSupersetSchema,
     },
@@ -342,6 +366,7 @@ export async function trainingTemplateRoutes(fastify) {
   fastify.delete(
     '/trainer/training-templates/:id',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.deleteTrainingTemplateSchema,
     },

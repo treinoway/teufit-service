@@ -76,6 +76,10 @@ import {
   updateConfigSchema,
   updateMilestoneTemplatesSchema,
 } from '../schemas/student-feedback-route.schema.js';
+import { CollaboratorArea } from '../../src/constants/collaborator.js';
+
+// Collaborators acting in the owner's account reach these routes through this area.
+const COLLABORATOR_CONFIG = Object.freeze({ collaboratorArea: CollaboratorArea.FEEDBACKS });
 
 const TRAINER_PROFILE_MISSING_MESSAGE_CODE = 'trainer.notFound';
 const TEMPLATES_PATH = '/trainer/student-feedbacks/templates';
@@ -145,29 +149,29 @@ function registerStudentPhotoRoutes(fastify) {
 
 // Registers the inbox and settings endpoints of the trainer
 function registerTrainerInboxRoutes(fastify, preHandler) {
-  fastify.get('/trainer/student-feedbacks', { preHandler, schema: listInboxSchema }, async (request, reply) => {
+  fastify.get('/trainer/student-feedbacks', { config: COLLABORATOR_CONFIG, preHandler, schema: listInboxSchema }, async (request, reply) => {
     const trainerId = await requireTrainerId(request.user.id);
     const inbox = await listInbox(prisma, trainerId, request.query, new Date());
     const items = await Promise.all(inbox.items.map(async (item) => ({ ...item, student: await withAvatarUrl(item.student) })));
     return reply.send({ ...inbox, items });
   });
 
-  fastify.get('/trainer/student-feedbacks/unread-count', { preHandler, schema: countUnreadSchema }, async (request, reply) => {
+  fastify.get('/trainer/student-feedbacks/unread-count', { config: COLLABORATOR_CONFIG, preHandler, schema: countUnreadSchema }, async (request, reply) => {
     const trainerId = await requireTrainerId(request.user.id);
     return reply.send(await countUnread(prisma, trainerId));
   });
 
-  fastify.get('/trainer/student-feedbacks/config', { preHandler, schema: getConfigSchema }, async (request, reply) => {
+  fastify.get('/trainer/student-feedbacks/config', { config: COLLABORATOR_CONFIG, preHandler, schema: getConfigSchema }, async (request, reply) => {
     const trainerId = await requireTrainerId(request.user.id);
     return reply.send(await getConfig(prisma, trainerId));
   });
 
-  fastify.put('/trainer/student-feedbacks/config', { preHandler, schema: updateConfigSchema }, async (request, reply) => {
+  fastify.put('/trainer/student-feedbacks/config', { config: COLLABORATOR_CONFIG, preHandler, schema: updateConfigSchema }, async (request, reply) => {
     const trainerId = await requireTrainerId(request.user.id);
     return reply.send(await updateConfig(prisma, trainerId, request.body ?? {}, new Date()));
   });
 
-  fastify.patch('/trainer/student-feedbacks/:id/read', { preHandler, schema: markAsReadSchema }, async (request, reply) => {
+  fastify.patch('/trainer/student-feedbacks/:id/read', { config: COLLABORATOR_CONFIG, preHandler, schema: markAsReadSchema }, async (request, reply) => {
     const trainerId = await requireTrainerId(request.user.id);
     return reply.send(await markAsRead(prisma, trainerId, request.params.id, new Date()));
   });
@@ -175,13 +179,13 @@ function registerTrainerInboxRoutes(fastify, preHandler) {
 
 // Registers the per-student history and ad-hoc send endpoints of the trainer
 function registerTrainerStudentRoutes(fastify, preHandler) {
-  fastify.get('/trainer/students/:studentId/feedbacks', { preHandler, schema: getStudentHistorySchema }, async (request, reply) => {
+  fastify.get('/trainer/students/:studentId/feedbacks', { config: COLLABORATOR_CONFIG, preHandler, schema: getStudentHistorySchema }, async (request, reply) => {
     const trainerId = await requireTrainerId(request.user.id);
     const history = await getStudentHistory(prisma, trainerId, request.params.studentId, new Date());
     return reply.send({ ...history, student: await withAvatarUrl(history.student) });
   });
 
-  fastify.post('/trainer/students/:studentId/feedbacks', { preHandler, schema: sendAdhocFeedbackSchema }, async (request, reply) => {
+  fastify.post('/trainer/students/:studentId/feedbacks', { config: COLLABORATOR_CONFIG, preHandler, schema: sendAdhocFeedbackSchema }, async (request, reply) => {
     const trainerId = await requireTrainerId(request.user.id);
     // why: the options argument is passed only with a picked template, so a send without body keeps the call it always had.
     const options = request.body?.templateId ? [{ templateId: request.body.templateId }] : [];
@@ -192,33 +196,33 @@ function registerTrainerStudentRoutes(fastify, preHandler) {
 
 // Registers the read, create, duplicate, save and delete endpoints of the trainer's templates
 function registerTemplateRoutes(fastify, preHandler) {
-  fastify.get(TEMPLATES_PATH, { preHandler, schema: listTemplatesSchema }, async (request, reply) => {
+  fastify.get(TEMPLATES_PATH, { config: COLLABORATOR_CONFIG, preHandler, schema: listTemplatesSchema }, async (request, reply) => {
     const trainerId = await requireTrainerId(request.user.id);
     return reply.send({ templates: await listTemplates(prisma, trainerId) });
   });
 
-  fastify.post(TEMPLATES_PATH, { preHandler, schema: createTemplateSchema }, async (request, reply) => {
+  fastify.post(TEMPLATES_PATH, { config: COLLABORATOR_CONFIG, preHandler, schema: createTemplateSchema }, async (request, reply) => {
     const trainerId = await requireTrainerId(request.user.id);
     const template = await createTemplate(prisma, trainerId, request.body, getRequestLanguage(request));
     return reply.code(201).send({ template });
   });
 
-  fastify.get(`${TEMPLATES_PATH}/:id`, { preHandler, schema: getTemplateSchema }, async (request, reply) => {
+  fastify.get(`${TEMPLATES_PATH}/:id`, { config: COLLABORATOR_CONFIG, preHandler, schema: getTemplateSchema }, async (request, reply) => {
     const trainerId = await requireTrainerId(request.user.id);
     return reply.send({ template: await getTemplate(prisma, trainerId, request.params.id) });
   });
 
-  fastify.post(`${TEMPLATES_PATH}/:id/duplicate`, { preHandler, schema: duplicateTemplateSchema }, async (request, reply) => {
+  fastify.post(`${TEMPLATES_PATH}/:id/duplicate`, { config: COLLABORATOR_CONFIG, preHandler, schema: duplicateTemplateSchema }, async (request, reply) => {
     const trainerId = await requireTrainerId(request.user.id);
     return reply.code(201).send({ template: await duplicateTemplate(prisma, trainerId, request.params.id) });
   });
 
-  fastify.put(`${TEMPLATES_PATH}/:id`, { preHandler, schema: saveTemplateSchema }, async (request, reply) => {
+  fastify.put(`${TEMPLATES_PATH}/:id`, { config: COLLABORATOR_CONFIG, preHandler, schema: saveTemplateSchema }, async (request, reply) => {
     const trainerId = await requireTrainerId(request.user.id);
     return reply.send({ template: await saveTemplate(prisma, trainerId, request.params.id, request.body) });
   });
 
-  fastify.delete(`${TEMPLATES_PATH}/:id`, { preHandler, schema: deleteTemplateSchema }, async (request, reply) => {
+  fastify.delete(`${TEMPLATES_PATH}/:id`, { config: COLLABORATOR_CONFIG, preHandler, schema: deleteTemplateSchema }, async (request, reply) => {
     const trainerId = await requireTrainerId(request.user.id);
     await deleteTemplate(prisma, trainerId, request.params.id);
     return reply.code(204).send();
@@ -227,12 +231,12 @@ function registerTemplateRoutes(fastify, preHandler) {
 
 // Registers the endpoints that choose the template of each milestone
 function registerMilestoneTemplateRoutes(fastify, preHandler) {
-  fastify.get(MILESTONE_TEMPLATES_PATH, { preHandler, schema: getMilestoneTemplatesSchema }, async (request, reply) => {
+  fastify.get(MILESTONE_TEMPLATES_PATH, { config: COLLABORATOR_CONFIG, preHandler, schema: getMilestoneTemplatesSchema }, async (request, reply) => {
     const trainerId = await requireTrainerId(request.user.id);
     return reply.send({ milestoneTemplates: await getMilestoneTemplates(prisma, trainerId) });
   });
 
-  fastify.put(MILESTONE_TEMPLATES_PATH, { preHandler, schema: updateMilestoneTemplatesSchema }, async (request, reply) => {
+  fastify.put(MILESTONE_TEMPLATES_PATH, { config: COLLABORATOR_CONFIG, preHandler, schema: updateMilestoneTemplatesSchema }, async (request, reply) => {
     const trainerId = await requireTrainerId(request.user.id);
     return reply.send({ milestoneTemplates: await updateMilestoneTemplates(prisma, trainerId, request.body ?? {}) });
   });

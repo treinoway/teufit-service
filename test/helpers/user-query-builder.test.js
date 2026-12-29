@@ -15,6 +15,13 @@ describe('buildUserSelect', () => {
       expect(select).toHaveProperty('gender', true);
       expect(select).toHaveProperty('birthDate', true);
       expect(select).toHaveProperty('avatarUrl', true);
+      expect(select).toHaveProperty('phone', true);
+    });
+
+    it('includes phone as a base field even when socials are requested', () => {
+      const select = buildUserSelect(['socials']);
+
+      expect(select).toHaveProperty('phone', true);
     });
 
     it('always includes base fields even with relations', () => {

@@ -2,6 +2,10 @@ import { Roles } from '../../src/constants/roles.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
 import * as service from '../../src/services/training-protocol-service.js';
 import * as schema from '../schemas/training-protocol-route.schema.js';
+import { CollaboratorArea } from '../../src/constants/collaborator.js';
+
+// Collaborators acting in the owner's account reach these routes through this area.
+const COLLABORATOR_CONFIG = Object.freeze({ collaboratorArea: CollaboratorArea.STUDENTS });
 
 export async function trainingProtocolRoutes(fastify) {
   // ========== TRAINER ROUTES ==========
@@ -11,6 +15,7 @@ export async function trainingProtocolRoutes(fastify) {
   fastify.post(
     '/trainer/protocols',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.createProtocolSchema,
     },
@@ -36,6 +41,7 @@ export async function trainingProtocolRoutes(fastify) {
   fastify.post(
     '/trainer/protocols/with-trainings',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.createProtocolWithTrainingsSchema,
     },
@@ -50,6 +56,7 @@ export async function trainingProtocolRoutes(fastify) {
   fastify.get(
     '/trainer/protocols',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.getTrainerProtocolsSchema,
     },
@@ -75,6 +82,7 @@ export async function trainingProtocolRoutes(fastify) {
   fastify.get(
     '/trainer/protocols/:id',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.getProtocolByIdSchema,
     },
@@ -100,6 +108,7 @@ export async function trainingProtocolRoutes(fastify) {
   fastify.patch(
     '/trainer/protocols/:id',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.updateProtocolSchema,
     },
@@ -128,6 +137,7 @@ export async function trainingProtocolRoutes(fastify) {
   fastify.delete(
     '/trainer/protocols/:id',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.deleteProtocolSchema,
     },
@@ -156,6 +166,7 @@ export async function trainingProtocolRoutes(fastify) {
   fastify.post(
     '/trainer/protocols/import-from-template',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.importFromTemplateSchema,
     },

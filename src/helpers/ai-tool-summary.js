@@ -1,3 +1,21 @@
+// Whitelisted prescription of one exercise (template junction row or student exercise).
+function summarizeExercise(exercise) {
+  return {
+    name: exercise.name || exercise.exerciseTemplate?.name || "exercício",
+    sets: exercise.sets ?? null,
+    repetitions: exercise.repetitions ?? null,
+    restInterval: exercise.restInterval ?? null,
+    hasLoad: exercise.hasLoad ?? null,
+    suggestedLoad: exercise.suggestedLoad ?? null,
+  };
+}
+
+// Exercises of a summarized training: the template's rows, else the student training's own exercises; undefined when neither.
+function trainingExercises(training) {
+  if (training.trainingTemplate) return training.trainingTemplate.trainingTemplateExerciseTemplates;
+  return Array.isArray(training.exercises) ? training.exercises : undefined;
+}
+
 // Summarizes a tool result into the short shape the model needs (the raw Prisma response can be huge).
 export function summarizeToolResult(toolResult) {
   if (!toolResult.success) {
@@ -17,19 +35,15 @@ export function summarizeToolResult(toolResult) {
       name: data.name,
       type: data.type,
       trainingsCount: data.trainings.length,
-      trainings: data.trainings.map((t) => ({
-        name: t.trainingTemplate?.name || t.name,
-        weekDay: t.weekDay,
-        exercisesCount: t.trainingTemplate?.trainingTemplateExerciseTemplates?.length ?? null,
-        exercises: t.trainingTemplate?.trainingTemplateExerciseTemplates?.map((e) => ({
-          name: e.name || e.exerciseTemplate?.name || "exercício",
-          sets: e.sets ?? null,
-          repetitions: e.repetitions ?? null,
-          restInterval: e.restInterval ?? null,
-          hasLoad: e.hasLoad ?? null,
-          suggestedLoad: e.suggestedLoad ?? null,
-        })) ?? [],
-      })),
+      trainings: data.trainings.map((t) => {
+        const exercises = trainingExercises(t);
+        return {
+          name: t.trainingTemplate?.name || t.name,
+          weekDay: t.weekDay,
+          exercisesCount: exercises?.length ?? null,
+          exercises: exercises?.map(summarizeExercise) ?? [],
+        };
+      }),
     };
   }
 
@@ -42,14 +56,7 @@ export function summarizeToolResult(toolResult) {
       name: data.name,
       category: data.category,
       exercisesCount: data.trainingTemplateExerciseTemplates.length,
-      exercises: data.trainingTemplateExerciseTemplates.map((e) => ({
-        name: e.name || e.exerciseTemplate?.name || "exercício",
-        sets: e.sets ?? null,
-        repetitions: e.repetitions ?? null,
-        restInterval: e.restInterval ?? null,
-        hasLoad: e.hasLoad ?? null,
-        suggestedLoad: e.suggestedLoad ?? null,
-      })),
+      exercises: data.trainingTemplateExerciseTemplates.map(summarizeExercise),
     };
   }
 

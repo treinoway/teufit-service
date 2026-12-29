@@ -2,6 +2,10 @@ import { Roles } from '../../src/constants/roles.js';
 import { authenticate, requireRole } from '../middleware/auth.js';
 import * as service from '../../src/services/training-service.js';
 import * as schema from '../schemas/training-route.schema.js';
+import { CollaboratorArea } from '../../src/constants/collaborator.js';
+
+// Collaborators acting in the owner's account reach these routes through this area.
+const COLLABORATOR_CONFIG = Object.freeze({ collaboratorArea: CollaboratorArea.STUDENTS });
 
 export async function trainingRoutes(fastify) {
   // ========== TRAINER ROUTES ==========
@@ -10,6 +14,7 @@ export async function trainingRoutes(fastify) {
   fastify.post(
     '/trainer/protocols/:protocolId/trainings',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.createTrainingSchema,
     },
@@ -37,6 +42,7 @@ export async function trainingRoutes(fastify) {
   fastify.get(
     '/trainer/protocols/:protocolId/trainings',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.getTrainingsSchema,
     },
@@ -61,6 +67,7 @@ export async function trainingRoutes(fastify) {
   fastify.get(
     '/trainer/trainings/:id',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.getTrainingByIdSchema,
     },
@@ -85,6 +92,7 @@ export async function trainingRoutes(fastify) {
   fastify.patch(
     '/trainer/trainings/:id',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.updateTrainingSchema,
     },
@@ -112,6 +120,7 @@ export async function trainingRoutes(fastify) {
   fastify.delete(
     '/trainer/trainings/:id',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.deleteTrainingSchema,
     },
@@ -136,6 +145,7 @@ export async function trainingRoutes(fastify) {
   fastify.post(
     '/trainer/trainings/from-template',
     {
+      config: COLLABORATOR_CONFIG,
       preHandler: [authenticate, requireRole(Roles.TRAINER)],
       schema: schema.importTrainingFromTemplateSchema,
     },

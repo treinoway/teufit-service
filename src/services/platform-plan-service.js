@@ -30,6 +30,7 @@ import {
 import { BUSINESS_TIMEZONE } from '../constants/subscription.js';
 import { civilDateInTimeZone, formatDateOnly, zonedWallClockToInstant } from '../helpers/date-helpers.js';
 import { assertEmailVerified } from './email-verified-guard.js';
+import { CollaboratorErrorCode, CollaboratorMessageCode } from '../constants/collaborator.js';
 
 const FREE_TIER = 'FREE';
 const FREE_LIMITS = PLAN_LIMITS.FREE;
@@ -189,6 +190,40 @@ export async function assertCanUseBranding(prisma, trainerId) {
   if (!limits.branding) {
     throwPlanError(PLATFORM_PLAN_ERRORS.BRANDING_NOT_AVAILABLE);
   }
+}
+
+// Whether a plan's limits let its trainer have collaborators (DIAMOND and BETA).
+export function allowsCollaborators(limits) {
+  return (limits?.collaboratorCap ?? 0) > 0;
+}
+
+// Builds the 403 collaborator.planRequired answered to a trainer whose plan has no collaborators.
+export function collaboratorPlanRequiredError() {
+  return new AppError({
+    httpStatus: 403,
+    error: CollaboratorErrorCode.PLAN_REQUIRED,
+    messageCode: CollaboratorMessageCode.PLAN_REQUIRED,
+    message: 'Collaborators are available on the Diamond plan.',
+    details: {},
+  });
+}
+
+// Throws 403 collaborator.planRequired unless the trainer's plan allows collaborators.
+export async function assertCanUseCollaborators(prisma, trainerId) {
+  const { limits } = await getTrainerPlan(prisma, trainerId);
+  if (!allowsCollaborators(limits)) throw collaboratorPlanRequiredError();
+}
+
+// Serializes plan limits as the API answers them (null for unlimited).
+export function serializePlanLimits(limits) {
+  return {
+    studentCap: finiteOrNull(limits.studentCap),
+    aiActionsPerStudent: finiteOrNull(limits.aiActionsPerStudent),
+    aiActionsTrainerCap: finiteOrNull(limits.aiActionsTrainerCap),
+    branding: limits.branding,
+    championships: limits.championships,
+    collaboratorCap: limits.collaboratorCap ?? 0,
+  };
 }
 
 export async function assertCanCreateChallenge(prisma, trainerId) {
@@ -353,13 +388,7 @@ export async function buildPlatformPlanForMe(prisma, trainerId) {
     currentPeriodEnd: subscription?.currentPeriodEnd ?? null,
     cancelAtPeriodEnd: subscription?.cancelAtPeriodEnd ?? false,
     ...billingFields,
-    limits: {
-      studentCap: finiteOrNull(limits.studentCap),
-      aiActionsPerStudent: finiteOrNull(limits.aiActionsPerStudent),
-      aiActionsTrainerCap: finiteOrNull(limits.aiActionsTrainerCap),
-      branding: limits.branding,
-      championships: limits.championships,
-    },
+    limits: serializePlanLimits(limits),
     usage: {
       students: {
         active: activeStudentCount,

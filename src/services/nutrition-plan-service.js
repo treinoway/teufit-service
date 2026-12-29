@@ -1,12 +1,15 @@
+import { AppError } from '../errors/app-error.js';
 import { assertPublishable } from '../helpers/nutrition-plan-rules.js';
 import { buildSnapshot } from '../helpers/nutrition-plan-view.js';
+import { collectFoodIds, createInstantSequence, restoredPlanColumns, toMenuRestoreRows } from '../helpers/nutrition-plan-restore.js';
 import { lockDietProtocolForUpdate } from '../helpers/row-locks.js';
 import { requirePatientLink } from './nutritionist-patient-service.js';
 import { loadPlanView, requireOwnedPlan } from './nutrition-plan-access.js';
 import { suggestActivitiesFromTraining } from './nutrition-training-activities-service.js';
-import { PlanStatus } from '../constants/nutrition.js';
+import { PlanStatus, NutritionErrorCode, NutritionMessageCode } from '../constants/nutrition.js';
 
 const UNIQUE_VIOLATION_CODE = 'P2002';
+const UNPROCESSABLE = 422;
 
 // Initial goals activities: the training suggestion, included and flagged as from training.
 async function initialActivities(prisma, patientId) {
@@ -99,5 +102,64 @@ export async function publishPlan(prisma, { nutritionistId, planId }) {
   await requireOwnedPlan(prisma, { nutritionistId, planId });
   const nutritionistUser = await findNutritionistUser(prisma, nutritionistId);
   await prisma.$transaction((tx) => writeSnapshot(tx, { nutritionistId, planId, nutritionistUser }));
+  return loadPlanView(prisma, { nutritionistId, planId });
+}
+
+// Throws 422 when the plan has no published version to go back to (never published, or published without a snapshot).
+function assertPublished(plan) {
+  if (plan.status === PlanStatus.PUBLISHED && plan.publishedSnapshot != null) return;
+  throw new AppError({
+    httpStatus: UNPROCESSABLE,
+    error: NutritionErrorCode.PLAN_NOT_PUBLISHED,
+    messageCode: NutritionMessageCode.PLAN_NOT_PUBLISHED,
+    message: 'Only a published plan can discard its changes.',
+  });
+}
+
+// Returns a mapper keeping the food ids that still exist and nulling the deleted ones.
+async function existingFoodIdKeeper(tx, meals) {
+  const rows = await tx.food.findMany({ where: { id: { in: collectFoodIds(meals) } }, select: { id: true } });
+  const existing = new Set(rows.map((row) => row.id));
+  return (foodId) => (existing.has(foodId) ? foodId : null);
+}
+
+// Inserts the rows of one menu level in a single statement (skipped when the level is empty).
+async function insertLevel(delegate, rows) {
+  if (rows.length === 0) return;
+  await delegate.createMany({ data: rows });
+}
+
+// Replaces the menu of the plan with the snapshot meals, keeping the snapshot ids (patient logs point to them).
+async function restoreMenu(tx, { planId, meals }) {
+  const context = { planId, keepFoodId: await existingFoodIdKeeper(tx, meals), nextInstant: createInstantSequence(new Date()) };
+  const rows = toMenuRestoreRows(meals, context);
+  await tx.dietMeal.deleteMany({ where: { dietProtocolId: planId } });
+  // why: one createMany per level (parents first) keeps a big menu within the interactive transaction timeout; createMany takes no nested relations.
+  await insertLevel(tx.dietMeal, rows.meals);
+  await insertLevel(tx.dietMealOption, rows.options);
+  await insertLevel(tx.dietFoodItem, rows.items);
+  await insertLevel(tx.dietItemSubstitute, rows.substitutes);
+}
+
+// Restores the draft to the published snapshot under the plan row lock (no-op without pending changes).
+async function restorePublishedDraft(tx, { nutritionistId, planId }) {
+  await lockDietProtocolForUpdate(tx, planId);
+  const plan = await requireOwnedPlan(tx, { nutritionistId, planId });
+  assertPublished(plan);
+  if (!plan.hasUnpublishedChanges) return;
+  const snapshot = plan.publishedSnapshot;
+  await restoreMenu(tx, { planId, meals: snapshot.meals });
+  await tx.dietProtocol.update({
+    where: { id: planId },
+    data: { ...restoredPlanColumns(snapshot), hasUnpublishedChanges: false },
+  });
+}
+
+/**
+ * Discards the unpublished changes: the draft goes back to the published snapshot (version and publish dates untouched).
+ */
+export async function discardPlanChanges(prisma, { nutritionistId, planId }) {
+  await requireOwnedPlan(prisma, { nutritionistId, planId });
+  await prisma.$transaction((tx) => restorePublishedDraft(tx, { nutritionistId, planId }));
   return loadPlanView(prisma, { nutritionistId, planId });
 }

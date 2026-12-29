@@ -27,7 +27,8 @@ function validateStatus(status) {
   }
 }
 
-function normalizeProtocolDateFields(protocol) {
+// Formats a protocol's startDate/expirationDate as "YYYY-MM-DD" date-only strings.
+export function normalizeProtocolDateFields(protocol) {
   if (!protocol) return protocol;
 
   const normalizedProtocol = { ...protocol };

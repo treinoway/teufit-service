@@ -570,10 +570,10 @@
   },
   "src/services/ai-training-service.js": {
     "local/function-header-comment": {
-      "count": 23
+      "count": 20
     },
     "local/no-comments-in-function": {
-      "count": 59
+      "count": 54
     },
     "no-restricted-imports": {
       "count": 1
@@ -900,7 +900,7 @@
   },
   "src/services/training-protocol-service.js": {
     "local/function-header-comment": {
-      "count": 6
+      "count": 5
     },
     "local/no-comments-in-function": {
       "count": 12

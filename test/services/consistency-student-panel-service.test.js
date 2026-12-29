@@ -71,7 +71,7 @@ function setup({ link, rows = [standingRow()], targets = [], results = [], stand
     trainerStudent: {
       findFirst: vi.fn().mockResolvedValue(
         link === undefined
-          ? { student: { firstName: 'João', lastName: 'Vieira', username: null, socials: { whatsapp: '+5511999990000' } } }
+          ? { student: { firstName: 'João', lastName: 'Vieira', username: null, phone: '+5511999990000', socials: { whatsapp: '(11) 98888-7777' } } }
           : link,
       ),
     },
