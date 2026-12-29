@@ -102,10 +102,10 @@ describe('handleStripeEvent', () => {
       expect(activeStudentIds(world, paid.trainerId)).toHaveLength(PLAN_LIMITS.FREE.studentCap);
     });
 
-    it('should open the founder window of a founder', async () => {
+    it('should open no founder window for a founder whose subscription ended', async () => {
       await handle(deletedEvent);
 
-      expect(storedRow(paid.trainerId).founderEligibleUntil).toEqual(new Date(NOW.getTime() + 30 * DAY_MS));
+      expect(storedRow(paid.trainerId)).toMatchObject({ tier: FREE, founderPricing: false, founderEligibleUntil: null });
     });
 
     it('should record the event as processed, with its type', async () => {

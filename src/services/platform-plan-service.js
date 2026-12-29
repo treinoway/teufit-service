@@ -115,20 +115,19 @@ async function detachUnbilledTier(prisma, trainerId, subscription) {
 
 // Downgrades a paid tier to FREE once the past-due grace period has run out.
 async function downgradeToFree(prisma, trainerId, subscription) {
-  await prisma.platformSubscription.update({
-    where: { trainerId },
-    data: {
-      tier: FREE_TIER,
-      status: PLATFORM_SUBSCRIPTION_STATUSES.ACTIVE,
-      asaasSubscriptionId: null,
-    },
-  });
+  const downgradedColumns = {
+    tier: FREE_TIER,
+    status: PLATFORM_SUBSCRIPTION_STATUSES.ACTIVE,
+    asaasSubscriptionId: null,
+    founderEligibleUntil: nextFounderEligibleUntil(subscription),
+  };
+  await prisma.platformSubscription.update({ where: { trainerId }, data: downgradedColumns });
   await enforceStudentCapAfterDowngrade(prisma, trainerId);
   return {
     tier: FREE_TIER,
     status: PLATFORM_SUBSCRIPTION_STATUSES.ACTIVE,
     limits: FREE_LIMITS,
-    subscription: { ...subscription, tier: FREE_TIER, status: PLATFORM_SUBSCRIPTION_STATUSES.ACTIVE },
+    subscription: { ...subscription, ...downgradedColumns },
   };
 }
 
@@ -152,7 +151,7 @@ export async function getTrainerPlan(prisma, trainerId) {
     };
   }
 
-  // why: with platform billing on, the billing job owns the past-due downgrade (it also emails and starts the founder countdown); Stripe owns it for Stripe rows.
+  // why: with platform billing on, the billing job owns the past-due downgrade (it also emails the trainer); Stripe owns it for Stripe rows.
   if (
     subscription.status === PLATFORM_SUBSCRIPTION_STATUSES.PAST_DUE &&
     subscription.pastDueSince !== null &&
@@ -646,11 +645,11 @@ export async function setActiveStudents(prisma, trainerId, studentIds) {
  * Moves a subscription to FREE and re-applies the student cap, only while the row still matches the state the caller read.
  * @param {object} prisma
  * @param {object} subscription - the row as it was read
- * @param {{ now?: Date, releaseBillingLink?: boolean, onlyIf?: object }} [options] - `releaseBillingLink` also forgets the provider
+ * @param {{ releaseBillingLink?: boolean, onlyIf?: object }} [options] - `releaseBillingLink` also forgets the provider
  *   subscription, the open checkout and its terms; `onlyIf` is the extra `where` the row must still satisfy
  * @returns {Promise<boolean>} false when the row had changed and nothing was written
  */
-export async function downgradeSubscriptionToFree(prisma, subscription, { now = new Date(), releaseBillingLink = false, onlyIf = {} } = {}) {
+export async function downgradeSubscriptionToFree(prisma, subscription, { releaseBillingLink = false, onlyIf = {} } = {}) {
   const { count } = await prisma.platformSubscription.updateMany({
     where: { ...onlyIf, id: subscription.id },
     data: {
@@ -662,7 +661,7 @@ export async function downgradeSubscriptionToFree(prisma, subscription, { now = 
       pendingUpgradePaymentId: null,
       stripePendingInvoiceId: null,
       ...NO_UPGRADE_TO_UNDO,
-      founderEligibleUntil: nextFounderEligibleUntil(subscription, now),
+      founderEligibleUntil: nextFounderEligibleUntil(subscription),
       ...(releaseBillingLink ? RELEASED_BILLING_LINK : {}),
     },
   });

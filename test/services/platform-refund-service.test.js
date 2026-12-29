@@ -38,6 +38,7 @@ const { MONTHLY, YEARLY } = ASAAS_CYCLES;
 const PERIOD_START = new Date('2026-12-05T15:00:00.000Z');
 const PERIOD_END = new Date('2027-01-05T15:00:00.000Z');
 const NOW = new Date(PERIOD_START.getTime() + 2 * DAY_MS);
+const STORED_WINDOW = new Date(NOW.getTime() + 5 * DAY_MS);
 const FIRST_PAYMENT_ROW_ID = 'payment-a-first';
 const UPGRADE_INVOICE_ID = 'in_refund_upgrade_1';
 const SECOND_UPGRADE_INVOICE_ID = 'in_refund_upgrade_2';
@@ -179,6 +180,18 @@ describe('platform-refund-service', () => {
 
       expect(result).toEqual({ revoked: true, stripeSubscriptionId: paid.stripeSubscriptionId });
       expect(storedSubscription()).toMatchObject({ tier: FREE, stripeSubscriptionId: null, billingCycle: null, priceAmount: null, founderPricing: false });
+    });
+
+    it.each([
+      ['a founder plan', { founder: true }],
+      ['a founder plan with a stored window', { founder: true, subscription: { founderEligibleUntil: STORED_WINDOW } }],
+      ['a STARTER plan with a stored window', { tier: STARTER, subscription: { founderEligibleUntil: STORED_WINDOW } }],
+    ])('should leave no founder window after revoking %s', async (_label, spec) => {
+      seedPaid(spec);
+
+      await revokeCurrentPeriod(world.prisma, storedPayment(), logger);
+
+      expect(storedSubscription()).toMatchObject({ tier: FREE, founderPricing: false, founderEligibleUntil: null });
     });
 
     it('should keep active only the students the FREE plan allows, the most recently active', async () => {
