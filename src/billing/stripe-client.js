@@ -21,9 +21,15 @@ export function isStripeMissing(error) {
   return error?.code === STRIPE_RESOURCE_MISSING;
 }
 
-// What of a Stripe error may be kept for the logs: type, code, status and request id, never its message (it can quote a key).
+// What of a Stripe error may be kept for the logs: type, code, param, status and request id, never its message (it can quote a key).
 function describeStripeError(error) {
-  return { type: error?.type ?? null, code: error?.code ?? null, statusCode: error?.statusCode ?? null, requestId: error?.requestId ?? null };
+  return {
+    type: error?.type ?? null,
+    code: error?.code ?? null,
+    param: error?.param ?? null,
+    statusCode: error?.statusCode ?? null,
+    requestId: error?.requestId ?? null,
+  };
 }
 
 // Builds the 502 of a failed Stripe call in the unified error shape, without the Stripe message.
