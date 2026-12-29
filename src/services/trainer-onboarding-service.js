@@ -1,6 +1,6 @@
 import { prisma } from '../db.js';
 
-const REQUIRED_USER_FIELDS = ['firstName', 'lastName', 'avatarUrl'];
+const REQUIRED_USER_FIELDS = ['firstName', 'lastName', 'avatarUrl', 'phone'];
 
 /**
  * Check whether a field value counts as "filled in".
@@ -13,7 +13,7 @@ function isFieldFilled(value) {
 }
 
 /**
- * Returns true when the user has first name, last name and avatar filled in.
+ * Returns true when the user has first name, last name, avatar and phone filled in.
  *
  * @param {{ user: object|null }} params
  */
@@ -27,7 +27,7 @@ export function isProfileDataComplete({ user }) {
  * Mark profileCompletedAt on the Trainer row if:
  *   - The user has a Trainer record.
  *   - profileCompletedAt is still null.
- *   - First name, last name and avatar are present and non-empty.
+ *   - First name, last name, avatar and phone are present and non-empty.
  *
  * Idempotent and safe to call from inside or outside a transaction.
  *
@@ -46,6 +46,7 @@ export async function maybeMarkProfileComplete({ userId, tx }) {
           firstName: true,
           lastName: true,
           avatarUrl: true,
+          phone: true,
         },
       },
     },

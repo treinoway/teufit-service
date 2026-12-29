@@ -881,10 +881,11 @@ e2eDescribe('e2e: link student to trainer by email', () => {
         lastName: 'Silva',
         avatarUrl: null,
         activeOnPlan: true,
+        phone: null,
       });
       expect(Number.isNaN(Date.parse(body.linkedAt))).toBe(false);
       expect(Object.keys(body).sort()).toEqual(
-        ['activeOnPlan', 'avatarUrl', 'email', 'firstName', 'id', 'lastName', 'lastWorkoutAt', 'linkedAt'],
+        ['activeOnPlan', 'avatarUrl', 'email', 'firstName', 'id', 'lastName', 'lastWorkoutAt', 'linkedAt', 'phone'],
       );
     });
 

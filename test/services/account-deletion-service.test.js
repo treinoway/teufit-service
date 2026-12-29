@@ -249,6 +249,7 @@ describe('account-deletion-service', () => {
             gender: null,
             birthDate: null,
             avatarUrl: null,
+            phone: null,
             deletedAt: expect.any(Date),
           },
         });

@@ -392,7 +392,7 @@ export async function listStudents({ trainerId }) {
     where: { trainerId },
     include: {
       student: {
-        select: { id: true, email: true, firstName: true, lastName: true, avatarUrl: true },
+        select: { id: true, email: true, firstName: true, lastName: true, avatarUrl: true, phone: true },
       },
     },
     orderBy: { createdAt: 'asc' },
@@ -558,6 +558,7 @@ export async function listStudents({ trainerId }) {
         firstName: link.student.firstName,
         lastName: link.student.lastName,
         avatarUrl: await s3BucketHandler.resolveUrl(link.student.avatarUrl),
+        phone: link.student.phone,
         billingStatus,
         adherence,
         adherenceCompleted,
@@ -679,7 +680,7 @@ export async function searchStudents({ trainerId, query, limit = 10 }) {
  * - Throws ConflictAppError TRAINER_PROFILE_MISSING (409) if the user has no trainer profile
  * - Throws NotFoundAppError student.notLinked (404) if the student is not linked to this
  *   trainer or the student's account was deleted
- * - Output: { id, email, firstName, lastName, avatarUrl, activeOnPlan, linkedAt, lastWorkoutAt }
+ * - Output: { id, email, firstName, lastName, avatarUrl, phone, activeOnPlan, linkedAt, lastWorkoutAt }
  *   (lastWorkoutAt is a denormalized ISO timestamp, null if the student never finished a session)
  */
 export async function getLinkedStudent({ trainerUserId, studentId }, prismaClient = prisma) {
@@ -703,7 +704,7 @@ export async function getLinkedStudent({ trainerUserId, studentId }, prismaClien
       activeOnPlan: true,
       lastWorkoutAt: true,
       student: {
-        select: { id: true, email: true, firstName: true, lastName: true, avatarUrl: true, deletedAt: true },
+        select: { id: true, email: true, firstName: true, lastName: true, avatarUrl: true, phone: true, deletedAt: true },
       },
     },
   });
@@ -722,6 +723,7 @@ export async function getLinkedStudent({ trainerUserId, studentId }, prismaClien
     firstName: student.firstName,
     lastName: student.lastName,
     avatarUrl: await s3BucketHandler.resolveUrl(student.avatarUrl),
+    phone: student.phone,
     activeOnPlan: link.activeOnPlan,
     linkedAt: link.createdAt,
     lastWorkoutAt: link.lastWorkoutAt,
