@@ -57,6 +57,13 @@ const VALIDATION_MESSAGE_CODE = 'validation.failed';
 const BAD_REQUEST = 400;
 const CATALOG_TIERS = [STARTER, PRO, DIAMOND];
 const ASAAS_SUBSCRIPTION_ID = 'sub_asaas_paid_1';
+const STARTER_INSIDE_WINDOW = Object.freeze({
+  tier: STARTER,
+  stripeSubscriptionId: 'sub_stripe_starter_1',
+  billingCycle: ASAAS_CYCLES.MONTHLY,
+  priceAmount: LIST_PRICES.STARTER.monthly,
+  founderEligibleUntil: new Date(NOW.getTime() + 5 * DAY_MS),
+});
 
 // Builds a date `days` before NOW (fractions allowed), used for link and workout timestamps.
 function daysAgo(days) {
@@ -354,6 +361,34 @@ describe('platform plan service with platform billing', () => {
       expect(founder).toMatchObject({ eligible: false, active: false });
     });
 
+    it('should answer no founder offer for a STARTER subscriber still inside the stored window', async () => {
+      seedPlan(STARTER_INSIDE_WINDOW);
+
+      const { founder } = await buildPlatformPlanForMe(world.prisma, trainerId);
+
+      expect(founder).toEqual({ eligible: false, active: false, discountPercent: FOUNDER_DISCOUNT_PERCENT, expiresAt: null });
+    });
+
+    it('should end the founder offer when the past-due downgrade runs with billing off', async () => {
+      setBillingConfig({ enabled: false, betaEndDate: BETA_END_DATE });
+      seedPlan({
+        ...STARTER_INSIDE_WINDOW,
+        tier: PRO,
+        status: PLATFORM_SUBSCRIPTION_STATUSES.PAST_DUE,
+        pastDueSince: daysAgo(30),
+        stripeSubscriptionId: null,
+        asaasSubscriptionId: ASAAS_SUBSCRIPTION_ID,
+        founderPricing: true,
+      });
+
+      const { tier, founder } = await buildPlatformPlanForMe(world.prisma, trainerId);
+      const stored = await world.prisma.platformSubscription.findUnique({ where: { trainerId } });
+
+      expect(tier).toBe(FREE);
+      expect(founder).toMatchObject({ eligible: false, active: false, expiresAt: null });
+      expect(stored).toMatchObject({ tier: FREE, founderEligibleUntil: null });
+    });
+
     it('should answer founder.eligible false for a trainer who never was BETA', async () => {
       seedPlan({ tier: FREE });
 
@@ -454,6 +489,25 @@ describe('platform plan service with platform billing', () => {
       expect(starter.founderApplied).toBe(false);
       expect(starter.monthly.amount).toBe(LIST_PRICES.STARTER.monthly);
       expect(starter.yearly.amount).toBe(LIST_PRICES.STARTER.yearly);
+    });
+
+    it.each(CATALOG_TIERS)('should price %s at list price for a STARTER subscriber still inside the stored window', async (tier) => {
+      seedPlan(STARTER_INSIDE_WINDOW);
+
+      const plan = planOf(await getPlanCatalog(world.prisma, trainerId), tier);
+
+      expect(plan.founderApplied).toBe(false);
+      expect(plan.monthly.amount).toBe(LIST_PRICES[tier].monthly);
+      expect(plan.yearly.amount).toBe(LIST_PRICES[tier].yearly);
+    });
+
+    it('should keep founder prices in the catalog of a paying founder', async () => {
+      seedPlan({ ...STARTER_INSIDE_WINDOW, tier: PRO, founderPricing: true, priceAmount: FOUNDER_PRICES.PRO.monthly });
+
+      const diamond = planOf(await getPlanCatalog(world.prisma, trainerId), DIAMOND);
+
+      expect(diamond.founderApplied).toBe(true);
+      expect(diamond.monthly.amount).toBe(FOUNDER_PRICES.DIAMOND.monthly);
     });
 
     it('should go back to list prices once the founder eligibility has expired', async () => {

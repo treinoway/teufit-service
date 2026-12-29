@@ -157,6 +157,8 @@ Railway's deployment draining time (`RAILWAY_DEPLOYMENT_DRAINING_SECONDS` / the 
   14, 7, 3 and 1 days before it, so set it at least 45 days ahead.
 - `PLATFORM_TRIAL_DAYS` (14) / `FOUNDER_DISCOUNT_PERCENT` (40) / `FOUNDER_GRACE_DAYS` (30) —
   optional overrides. Changing the discount does not re-price existing subscriptions.
+  The founder price is valid only on the trainer's first subscription, for as long as it lives;
+  `FOUNDER_GRACE_DAYS` only sets how long the offer lasts after the beta end and the delay of the first charge.
   `PLATFORM_TRIAL_DAYS` no longer starts any trial (signup is FREE); it is only echoed as
   `trialDays` by `GET /trainer/platform-plan/catalog`.
 - `ENABLE_PLATFORM_BILLING_CRON` — the hourly platform-billing job auto-enables when

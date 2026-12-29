@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 
 import {
   addBillingCycle,
@@ -9,10 +9,11 @@ import {
   isBillingEnabled,
   nextFounderEligibleUntil,
   normalizeTaxId,
+  resolveFounderState,
   resolvePeriodStart,
   roundMoney,
 } from '../../src/helpers/platform-billing.js';
-import { ASAAS_CYCLES, PLATFORM_PLAN_TIERS } from '../../src/constants/platform-plan.js';
+import { ASAAS_CYCLES, PLATFORM_PLAN_TIERS, PLATFORM_SUBSCRIPTION_STATUSES } from '../../src/constants/platform-plan.js';
 import {
   BETA_END,
   BETA_END_DATE,
@@ -35,6 +36,7 @@ import {
 
 const { FREE, STARTER, PRO, DIAMOND, BETA } = PLATFORM_PLAN_TIERS;
 const { MONTHLY, YEARLY } = ASAAS_CYCLES;
+const { ACTIVE, TRIALING, PAST_DUE } = PLATFORM_SUBSCRIPTION_STATUSES;
 const VALID_CNPJ_FORMATTED = '11.222.333/0001-81';
 const SECOND_VALID_CPF = '11144477735';
 const SECOND_VALID_CNPJ = '11444777000161';
@@ -43,6 +45,44 @@ const INVALID_CNPJ_REPEATED = '00000000000000';
 const ALPHANUMERIC_CNPJ = '12.ABC.345/01DE-35';
 const NOW = new Date('2027-03-15T15:00:00.000Z');
 const ASAAS_SUBSCRIPTION_ID = 'sub_helper_1';
+const STRIPE_SUBSCRIPTION_ID = 'sub_stripe_helper_1';
+const STORED_WINDOW = new Date(NOW.getTime() + 5 * DAY_MS);
+const NO_OFFER = Object.freeze({ eligible: false, active: false, discountPercent: FOUNDER_DISCOUNT_PERCENT, expiresAt: null });
+
+// Builds a subscription row with no provider link, cycle, price or founder offer, plus the given columns.
+function rowOf(overrides) {
+  return {
+    tier: FREE,
+    status: ACTIVE,
+    stripeSubscriptionId: null,
+    asaasSubscriptionId: null,
+    checkoutPendingSince: null,
+    billingCycle: null,
+    priceAmount: null,
+    founderPricing: false,
+    founderEligibleUntil: null,
+    ...overrides,
+  };
+}
+
+// Rows that started a subscription at the list price, each with a founder window still stored.
+const STARTED_AT_LIST_PRICE = [
+  ['STARTER on Stripe', { tier: STARTER, stripeSubscriptionId: STRIPE_SUBSCRIPTION_ID, billingCycle: MONTHLY }],
+  ['PRO on Stripe', { tier: PRO, stripeSubscriptionId: STRIPE_SUBSCRIPTION_ID, billingCycle: YEARLY }],
+  ['DIAMOND on Asaas', { tier: DIAMOND, asaasSubscriptionId: ASAAS_SUBSCRIPTION_ID, billingCycle: MONTHLY }],
+  ['a legacy Asaas link without a cycle', { tier: STARTER, asaasSubscriptionId: ASAAS_SUBSCRIPTION_ID }],
+  ['a billing cycle whose provider link is gone', { tier: PRO, billingCycle: MONTHLY }],
+  ['a past-due STARTER', { tier: STARTER, status: PAST_DUE, stripeSubscriptionId: STRIPE_SUBSCRIPTION_ID, billingCycle: MONTHLY }],
+].map(([label, columns]) => [label, rowOf({ ...columns, founderEligibleUntil: STORED_WINDOW })]);
+
+// Rows that never started a subscription, each with a founder window still stored.
+const NOT_STARTED = [
+  ['FREE', { tier: FREE }],
+  ['FREE with an unpaid founder checkout open', { tier: FREE, checkoutPendingSince: NOW, billingCycle: MONTHLY, founderPricing: true }],
+  ['a legacy TRIALING row', { tier: DIAMOND, status: TRIALING }],
+  ['a legacy TRIALING row with a cycle', { tier: DIAMOND, status: TRIALING, billingCycle: YEARLY }],
+  ['an admin grant of a paid tier', { tier: PRO }],
+].map(([label, columns]) => [label, rowOf({ ...columns, founderEligibleUntil: STORED_WINDOW })]);
 
 afterEach(() => {
   restoreBillingConfig();
@@ -261,49 +301,114 @@ describe('prices', () => {
   });
 });
 
-describe('nextFounderEligibleUntil', () => {
-  const graceAfterNow = new Date(NOW.getTime() + FOUNDER_GRACE_DAYS * DAY_MS);
-
-  it('should answer null for a subscription that never had the founder offer', () => {
+describe('resolveFounderState', () => {
+  beforeEach(() => {
     enableBilling({ betaEndDate: BETA_END_DATE });
-
-    expect(nextFounderEligibleUntil({ tier: PRO, founderPricing: false, founderEligibleUntil: null }, NOW)).toBeNull();
   });
 
-  it('should start the grace countdown from now for a founder-priced subscription', () => {
-    enableBilling({ betaEndDate: BETA_END_DATE });
-    const subscription = { tier: PRO, founderPricing: true, founderEligibleUntil: null, asaasSubscriptionId: ASAAS_SUBSCRIPTION_ID };
+  it.each(STARTED_AT_LIST_PRICE)('should ignore the stored window for a subscription started at the list price: %s', (_label, row) => {
+    expect(resolveFounderState(row, NOW)).toEqual(NO_OFFER);
+  });
 
-    expect(nextFounderEligibleUntil(subscription, NOW)).toEqual(graceAfterNow);
+  it.each(NOT_STARTED)('should keep the offer open until the stored window for a row that never subscribed: %s', (_label, row) => {
+    expect(resolveFounderState(row, NOW)).toEqual({
+      eligible: true,
+      active: false,
+      discountPercent: FOUNDER_DISCOUNT_PERCENT,
+      expiresAt: STORED_WINDOW,
+    });
+  });
+
+  it('should keep the offer of an admin grant of a paid tier while its founder checkout is open and unpaid', () => {
+    const grant = rowOf({ tier: PRO, checkoutPendingSince: NOW, billingCycle: MONTHLY, founderPricing: true, founderEligibleUntil: STORED_WINDOW });
+
+    expect(resolveFounderState(grant, NOW)).toMatchObject({ eligible: true, active: false, expiresAt: STORED_WINDOW });
+  });
+
+  it.each([
+    ['on Stripe', { stripeSubscriptionId: STRIPE_SUBSCRIPTION_ID }],
+    ['on Asaas', { asaasSubscriptionId: ASAAS_SUBSCRIPTION_ID }],
+    ['past due', { stripeSubscriptionId: STRIPE_SUBSCRIPTION_ID, status: PAST_DUE }],
+    ['whose window has expired', { stripeSubscriptionId: STRIPE_SUBSCRIPTION_ID, founderEligibleUntil: new Date(NOW.getTime() - DAY_MS) }],
+  ])('should answer eligible and active for a paid founder subscription %s', (_label, columns) => {
+    const row = rowOf({ tier: PRO, billingCycle: MONTHLY, founderPricing: true, ...columns });
+
+    expect(resolveFounderState(row, NOW)).toEqual({
+      eligible: true,
+      active: true,
+      discountPercent: FOUNDER_DISCOUNT_PERCENT,
+      expiresAt: null,
+    });
+  });
+
+  it.each([
+    ['without a bought plan', {}],
+    ['with a STARTER trial still unpaid', { pendingTier: STARTER, stripeSubscriptionId: STRIPE_SUBSCRIPTION_ID, billingCycle: MONTHLY }],
+    ['with a founder PRO trial still unpaid', { pendingTier: PRO, stripeSubscriptionId: STRIPE_SUBSCRIPTION_ID, billingCycle: MONTHLY, founderPricing: true }],
+  ])('should keep the offer of a BETA trainer %s', (_label, columns) => {
+    expect(resolveFounderState(rowOf({ tier: BETA, ...columns }), NOW)).toEqual({
+      eligible: true,
+      active: false,
+      discountPercent: FOUNDER_DISCOUNT_PERCENT,
+      expiresAt: FOUNDER_EXPIRY_AFTER_BETA,
+    });
+  });
+
+  it.each([
+    ['an expired window', rowOf({ founderEligibleUntil: new Date(NOW.getTime() - DAY_MS) })],
+    ['no window', rowOf({})],
+    ['no row', null],
+  ])('should answer no offer for a FREE trainer with %s', (_label, row) => {
+    expect(resolveFounderState(row, NOW)).toEqual(NO_OFFER);
+  });
+});
+
+describe('nextFounderEligibleUntil', () => {
+  it.each(STARTED_AT_LIST_PRICE)('should drop the stored window of a subscription started at the list price: %s', (_label, row) => {
+    enableBilling({ betaEndDate: BETA_END_DATE });
+
+    expect(nextFounderEligibleUntil(row, NOW)).toBeNull();
+  });
+
+  it.each([
+    ['with no stored window', null],
+    ['with a stored window', STORED_WINDOW],
+  ])('should open no new window when a founder-priced subscription %s ends', (_label, founderEligibleUntil) => {
+    enableBilling({ betaEndDate: BETA_END_DATE });
+    const row = rowOf({ tier: PRO, stripeSubscriptionId: STRIPE_SUBSCRIPTION_ID, billingCycle: MONTHLY, founderPricing: true, founderEligibleUntil });
+
+    expect(nextFounderEligibleUntil(row, NOW)).toBeNull();
+  });
+
+  it.each(NOT_STARTED)('should keep the stored window of a row that never subscribed: %s', (_label, row) => {
+    enableBilling({ betaEndDate: BETA_END_DATE });
+
+    expect(nextFounderEligibleUntil(row, NOW)).toEqual(STORED_WINDOW);
+  });
+
+  it('should answer null for a row that never had the founder offer', () => {
+    enableBilling({ betaEndDate: BETA_END_DATE });
+
+    expect(nextFounderEligibleUntil(rowOf({ tier: FREE }), NOW)).toBeNull();
   });
 
   it('should answer the beta end plus the grace days for a BETA subscription', () => {
     enableBilling({ betaEndDate: BETA_END_DATE });
     const beforeBetaEnd = new Date(BETA_END.getTime() - 20 * DAY_MS);
 
-    expect(nextFounderEligibleUntil({ tier: BETA, founderPricing: false, founderEligibleUntil: null }, beforeBetaEnd)).toEqual(
-      FOUNDER_EXPIRY_AFTER_BETA,
-    );
+    expect(nextFounderEligibleUntil(rowOf({ tier: BETA }), beforeBetaEnd)).toEqual(FOUNDER_EXPIRY_AFTER_BETA);
+  });
+
+  it('should not stretch the window of a BETA founder whose bought plan ends unpaid after the beta', () => {
+    enableBilling({ betaEndDate: BETA_END_DATE });
+    const row = rowOf({ tier: BETA, pendingTier: PRO, stripeSubscriptionId: STRIPE_SUBSCRIPTION_ID, billingCycle: MONTHLY, founderPricing: true });
+
+    expect(nextFounderEligibleUntil(row, NOW)).toEqual(FOUNDER_EXPIRY_AFTER_BETA);
   });
 
   it('should answer null for a BETA subscription when the beta has no end date', () => {
     enableBilling({ betaEndDate: null });
 
     expect(nextFounderEligibleUntil({ tier: BETA, founderPricing: false, founderEligibleUntil: null }, NOW)).toBeNull();
-  });
-
-  it('should keep the latest of the stored window and the new countdown', () => {
-    enableBilling({ betaEndDate: BETA_END_DATE });
-    const storedLater = new Date(graceAfterNow.getTime() + 5 * DAY_MS);
-    const subscription = { tier: PRO, founderPricing: true, founderEligibleUntil: storedLater };
-
-    expect(nextFounderEligibleUntil(subscription, NOW)).toEqual(storedLater);
-  });
-
-  it('should keep a stored window for a FREE row that is downgraded again', () => {
-    enableBilling({ betaEndDate: BETA_END_DATE });
-    const stored = new Date(NOW.getTime() + 3 * DAY_MS);
-
-    expect(nextFounderEligibleUntil({ tier: FREE, founderPricing: false, founderEligibleUntil: stored }, NOW)).toEqual(stored);
   });
 });

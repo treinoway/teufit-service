@@ -55,7 +55,7 @@ async function forEachSubscription(context, subscriptions, stepName, work) {
 
 // Moves a subscription to FREE only while it still is as the job read it, then emails the trainer once.
 async function downgradeAndNotify(prisma, context, subscription, { reference, releaseBillingLink, onlyIf }) {
-  const downgraded = await downgradeSubscriptionToFree(prisma, subscription, { now: context.now, releaseBillingLink, onlyIf });
+  const downgraded = await downgradeSubscriptionToFree(prisma, subscription, { releaseBillingLink, onlyIf });
   if (!downgraded) {
     context.logger.info({ trainerId: subscription.trainerId }, '[platform-billing] subscription changed after it was read; downgrade skipped');
     return;
@@ -195,7 +195,6 @@ const UNBILLED_PAID_TIER = Object.freeze({
 // Moves to FREE one paid tier left without billing, only while it still is as the job read it; no email is sent.
 async function endUnbilledPaidTier(prisma, context, subscription) {
   const downgraded = await downgradeSubscriptionToFree(prisma, subscription, {
-    now: context.now,
     releaseBillingLink: true,
     onlyIf: { ...UNBILLED_PAID_TIER, tier: subscription.tier },
   });
