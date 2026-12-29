@@ -1,11 +1,12 @@
 /**
  * Platform Default Card Service
  *
- * Makes the card that paid a platform invoice the one Stripe charges next, so a renewal is not tried on a card that was declined.
+ * Makes the card that paid a platform invoice the one Stripe charges next, so a renewal is not tried on a card that was declined,
+ * and reads the card the next renewal will be charged on.
  */
 
 import { fromUnix, idOf, invoicePaidAt, invoicePaymentIntentId } from '../billing/stripe-objects.js';
-import { PLATFORM_BILLING_LOG_EVENTS } from '../constants/platform-plan.js';
+import { PLATFORM_BILLING_LOG_EVENTS, RENEWAL_CARD_STATUSES } from '../constants/platform-plan.js';
 import { STRIPE_PAYMENT_METHOD_TYPES } from '../constants/stripe-billing.js';
 
 const WITH_PAYMENT_METHOD = Object.freeze({ expand: ['payment_method'] });
@@ -60,5 +61,43 @@ export async function adoptPayingCardQuietly(stripe, { invoice, stripeSubscripti
       { errorType: err?.type ?? null, event: PLATFORM_BILLING_LOG_EVENTS.DEFAULT_CARD_NOT_UPDATED, trainerId, invoiceId: invoice.id },
       '[platform-billing] the card that paid the invoice did not become the default; check the default card in the Stripe Dashboard',
     );
+  }
+}
+
+// Reads the default card Stripe charges: the one of the subscription, else the one of the customer, or null.
+async function loadDefaultCard(stripe, stripeSubscription) {
+  if (stripeSubscription.default_payment_method) {
+    const subscription = await stripe.subscriptions.retrieve(stripeSubscription.id, WITH_SUBSCRIPTION_DEFAULT_CARD);
+    if (subscription.default_payment_method) return subscription.default_payment_method.card ?? null;
+  }
+  const customer = await stripe.customers.retrieve(idOf(stripeSubscription.customer), WITH_CUSTOMER_DEFAULT_CARD);
+  return customer.invoice_settings?.default_payment_method?.card ?? null;
+}
+
+// Whether the card is over by the given instant: it is good through the last day (UTC) of its month.
+function isExpiredBy(card, instant) {
+  const firstInstantAfterExpiry = Date.UTC(card.exp_year, card.exp_month, 1);
+  return instant.getTime() >= firstInstantAfterExpiry;
+}
+
+/**
+ * Reads the default card of the next charge and whether it will still be good by then.
+ * @param {object} stripe - Stripe client
+ * @param {{ stripeSubscription: object, trainerId: string, nextChargeAt: Date }} renewal
+ * @param {object} logger
+ * @returns {Promise<{ cardStatus: string, card: { brand: string, last4: string } | null }>} never throws: a failed read is logged and answered as UNKNOWN
+ */
+export async function readRenewalCard(stripe, { stripeSubscription, trainerId, nextChargeAt }, logger) {
+  try {
+    const card = await loadDefaultCard(stripe, stripeSubscription);
+    if (!card) return { cardStatus: RENEWAL_CARD_STATUSES.MISSING, card: null };
+    const cardStatus = isExpiredBy(card, nextChargeAt) ? RENEWAL_CARD_STATUSES.EXPIRING : RENEWAL_CARD_STATUSES.OK;
+    return { cardStatus, card: { brand: card.brand, last4: card.last4 } };
+  } catch (err) {
+    logger.warn(
+      { errorType: err?.type ?? null, event: PLATFORM_BILLING_LOG_EVENTS.RENEWAL_CARD_NOT_READ, trainerId, stripeSubscriptionId: stripeSubscription.id },
+      '[platform-billing] could not read the card of the next renewal',
+    );
+    return { cardStatus: RENEWAL_CARD_STATUSES.UNKNOWN, card: null };
   }
 }

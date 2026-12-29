@@ -278,6 +278,15 @@ export const PLATFORM_BILLING_LOG_EVENTS = Object.freeze({
   CANCEL_ROLLBACK_FAILED: 'platform_billing.cancel_rollback_failed',
   DEFAULT_CARD_NOT_UPDATED: 'platform_billing.default_card_not_updated',
   PENDING_UPGRADE_NOT_READ: 'platform_billing.pending_upgrade_not_read',
+  RENEWAL_CARD_NOT_READ: 'platform_billing.renewal_card_not_read',
+});
+
+// State of the default card for the next charge: usable, none saved, over before the charge, or not read at Stripe.
+export const RENEWAL_CARD_STATUSES = Object.freeze({
+  OK: 'OK',
+  MISSING: 'MISSING',
+  EXPIRING: 'EXPIRING',
+  UNKNOWN: 'UNKNOWN',
 });
 
 // Age (by updatedAt) after which the claim of an upgrade still settling (pending tier, no invoice id) is taken as abandoned by a request that died.

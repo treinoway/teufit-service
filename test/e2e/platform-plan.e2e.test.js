@@ -5,7 +5,7 @@ import { setupApp } from '../helpers/setup-app.js';
 import { cleanDatabase } from '../helpers/db-cleanup.js';
 import { signupVerified } from '../helpers/signup-user.js';
 import { DAY_MS, enableBilling, restoreBillingConfig } from '../helpers/platform-billing-fixtures.js';
-import { amountOf, checkoutUrlOf, createStripeFake, hostedInvoiceUrlOf, restoreStripeConfig, stripeSubscription, useStripeConfig } from '../helpers/stripe-billing-fixtures.js';
+import { amountOf, checkoutUrlOf, createStripeFake, hostedInvoiceUrlOf, restoreStripeConfig, seedInvoiceCards, stripePaymentMethod, stripeSubscription, useStripeConfig } from '../helpers/stripe-billing-fixtures.js';
 import { useIncludablePayments } from '../helpers/stripe-review-fixes-fakes.js';
 
 const hasDatabaseUrl = !!process.env.DATABASE_URL;
@@ -272,6 +272,57 @@ e2eDescribe('e2e: platform plan routes', () => {
         method: 'POST',
         url: '/trainer/platform-plan/cancel',
       });
+      expect(res.statusCode).toBe(401);
+    });
+  });
+
+  describe('POST /trainer/platform-plan/reactivate', () => {
+    const SUBSCRIPTION_ID = 'sub_e2e_plan_reactivate';
+    const post = (action, accessToken) =>
+      app.inject({
+        method: 'POST',
+        url: `/trainer/platform-plan/${action}`,
+        headers: accessToken ? { authorization: `Bearer ${accessToken}` } : {},
+      });
+
+    beforeEach(() => {
+      enableBilling();
+    });
+
+    it('returns 200 with the next charge and takes the cancellation back', async () => {
+      const { trainerId, accessToken } = await createTrainerWithToken();
+      await seedStripePaidPlan(trainerId, SUBSCRIPTION_ID);
+      const customer = `cus_${SUBSCRIPTION_ID}`;
+      const defaultCard = stripePaymentMethod({ id: 'pm_e2e', customer, created: new Date(), card: { exp_year: new Date().getFullYear() + 5 } });
+      seedInvoiceCards(stripe, { customerId: customer, paymentIntentId: 'pi_e2e', payingCard: null, defaultCard });
+      expect((await post('cancel', accessToken)).json().cancelAtPeriodEnd).toBe(true);
+
+      const res = await post('reactivate', accessToken);
+
+      const sub = await prisma.platformSubscription.findUnique({ where: { trainerId } });
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual({
+        cancelAtPeriodEnd: false,
+        nextChargeAt: sub.currentPeriodEnd.toISOString(),
+        nextChargeAmount: amountOf('PRO', 'MONTHLY'),
+        cardStatus: 'OK',
+        card: { brand: 'visa', last4: '4242' },
+      });
+      expect(sub.cancelAtPeriodEnd).toBe(false);
+    });
+
+    it('returns 409 in the unified error shape for a plan that is not paid', async () => {
+      const { accessToken } = await createTrainerWithToken();
+
+      const res = await post('reactivate', accessToken);
+
+      expect(res.statusCode).toBe(409);
+      expect(res.json()).toMatchObject({ error: 'PLATFORM_PLAN_NO_PAID_SUBSCRIPTION', messageCode: 'resource.conflict', message: expect.any(String) });
+    });
+
+    it('returns 401 without auth', async () => {
+      const res = await post('reactivate');
+
       expect(res.statusCode).toBe(401);
     });
   });
