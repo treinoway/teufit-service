@@ -1,10 +1,11 @@
 /**
- * Pieces shared by the student feedback services: errors, request creation and the request e-mail.
+ * Pieces shared by the student feedback services: errors, request creation, the header and the reply of a request, and the e-mail send.
  */
 
 import { AppError } from '../errors/app-error.js';
 import { PlanStatus } from '../constants/nutrition.js';
 import {
+  ESTIMATED_SECONDS_PER_QUESTION,
   MILESTONE_TEMPLATE_SLOTS,
   RESPONSE_WINDOW_DAYS,
   StudentFeedbackErrorCode,
@@ -14,13 +15,14 @@ import {
   StudentFeedbackTemplateErrorCode,
   StudentFeedbackTemplateMessageCode,
 } from '../constants/student-feedback.js';
-import { expiresAtFor, isExpired } from '../helpers/student-feedback-schedule.js';
+import { daysLeft, expiresAtFor, isExpired } from '../helpers/student-feedback-schedule.js';
 
 const HTTP_BAD_REQUEST = 400;
 const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
 const HTTP_CONFLICT = 409;
 const LOCK_NAMESPACE = 'student-feedback';
+const SECONDS_PER_MINUTE = 60;
 
 export const PERSON_NAME_SELECT = Object.freeze({ firstName: true, lastName: true, username: true });
 const TEMPLATE_SUMMARY_SELECT = Object.freeze({ id: true, name: true });
@@ -79,6 +81,11 @@ export function photoInvalidKeyError() {
 // 404 for a pose of the request that has no photo
 export function photoNotFoundError() {
   return feedbackError('PHOTO_NOT_FOUND', HTTP_NOT_FOUND, 'Feedback photo not found');
+}
+
+// 409 for a reply to a request the student did not answer
+export function notAnsweredError() {
+  return feedbackError('NOT_ANSWERED', HTTP_CONFLICT, 'This feedback was not answered');
 }
 
 /**
@@ -140,6 +147,53 @@ export function visibleQuestions(request) {
   return request.template.questions
     .filter((question) => question.condition !== StudentFeedbackQuestionCondition.HAS_MEAL_PLAN || request.hasMealPlan)
     .sort((left, right) => left.order - right.order);
+}
+
+// Whole minutes a questionnaire should take, at least one
+function estimateMinutes(questionCount) {
+  return Math.max(1, Math.ceil((questionCount * ESTIMATED_SECONDS_PER_QUESTION) / SECONDS_PER_MINUTE));
+}
+
+/**
+ * Header of a request as the student sees it in the pending card, the detail and the list.
+ *
+ * @param {{ template: { name: string, questions: object[] }, trainer: { user: object }, hasMealPlan: boolean, expiresAt: Date }} request
+ * @param {Date} now
+ * @returns {object}
+ */
+export function toStudentHeader(request, now) {
+  const trainerUser = request.trainer.user;
+  const questionCount = visibleQuestions(request).length;
+  return {
+    id: request.id,
+    milestone: request.milestone,
+    title: request.template.name,
+    trainer: { name: fullNameOf(trainerUser), avatarUrl: trainerUser.avatarUrl ?? null },
+    questionCount,
+    estimatedMinutes: estimateMinutes(questionCount),
+    expiresAt: request.expiresAt,
+    daysLeft: daysLeft(request.expiresAt, now),
+  };
+}
+
+/**
+ * Trainer's reply as the student reads it, or null when there is none.
+ *
+ * @param {{ text: string, createdAt: Date, updatedAt: Date|null }|null|undefined} reply
+ * @returns {{ text: string, createdAt: Date, updatedAt: Date|null }|null}
+ */
+export function toStudentReply(reply) {
+  return reply ? { text: reply.text, createdAt: reply.createdAt, updatedAt: reply.updatedAt ?? null } : null;
+}
+
+/**
+ * Trainer's reply as the trainer reads it, with the date the student saw it, or null when there is none.
+ *
+ * @param {{ text: string, createdAt: Date, updatedAt: Date|null, seenAt: Date|null }|null|undefined} reply
+ * @returns {{ text: string, createdAt: Date, updatedAt: Date|null, seenAt: Date|null }|null}
+ */
+export function toTrainerReply(reply) {
+  return reply ? { ...toStudentReply(reply), seenAt: reply.seenAt ?? null } : null;
 }
 
 /**

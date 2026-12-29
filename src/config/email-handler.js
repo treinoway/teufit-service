@@ -1374,6 +1374,25 @@ ${renderStoreButtonsBlock()}
     }
 
     /**
+     * Tells a student that their trainer replied to a feedback; the reply itself is read only in the app, so its text never goes in the e-mail.
+     */
+    sendStudentFeedbackReplyEmail({to, studentName: rawStudentName, trainerName: rawTrainerName}) {
+        const trainerName = sanitizeSubjectText(rawTrainerName);
+        const studentName = sanitizeSubjectText(rawStudentName);
+        const trainerLabel = trainerName ? escapeHtml(trainerName) : 'Seu treinador';
+        const html = this.renderStudentFeedbackEmail({
+            title: 'Resposta ao seu feedback',
+            heading: studentName ? `${escapeHtml(studentName)}, seu feedback foi respondido` : 'Seu feedback foi respondido',
+            paragraphs: [
+                `${trainerLabel} respondeu ao feedback que você enviou.`,
+                'Abra o app Teufit para <strong>ler a resposta</strong>. Se ela não aparecer, atualize o app para a versão mais recente.',
+            ],
+        });
+        const subject = trainerName ? `[Teufit] ${trainerName} respondeu seu feedback` : '[Teufit] Seu treinador respondeu seu feedback';
+        return sendTransactional(this, { to, subject, html });
+    }
+
+    /**
      * Warns a trainer that the free trial ends in `daysLeft` days and the plan will then fall to the free one.
      */
     sendPlatformTrialEndingEmail({to, firstName, daysLeft}) {
