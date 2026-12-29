@@ -28,6 +28,7 @@ export const STRIPE_SESSION_STATUSES = Object.freeze({
 
 // Stripe invoice statuses the service reads.
 export const STRIPE_INVOICE_STATUSES = Object.freeze({
+  OPEN: 'open',
   PAID: 'paid',
   VOID: 'void',
 });
