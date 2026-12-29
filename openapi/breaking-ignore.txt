@@ -29,3 +29,6 @@ GET /me added the optional property `platformPlan/priceAmount` to the response w
 GET /me added the optional property `platformPlan/trialEndsAt` to the response with the `200` status
 # 2026-12-28 collaborators: new optional limit in GET /me platformPlan.limits (schema has additionalProperties: false; clients do not validate responses).
 GET /me added the optional property `platformPlan/limits/collaboratorCap` to the response with the `200` status
+# 2026-12-28 phone-number: new optional phone in GET /me and PATCH /me/profile (schema has additionalProperties: false; clients do not validate responses, mobile zard parse is non-strict).
+GET /me added the optional property `phone` to the response with the `200` status
+PATCH /me/profile added the optional property `phone` to the response with the `200` status
