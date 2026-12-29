@@ -7852,6 +7852,11 @@
                         "format": "date-time",
                         "nullable": true
                       },
+                      "phone": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Student phone in E.164 (e.g. \"+5511999998888\"), null when not informed. Never on search or link responses."
+                      },
                       "ready": {
                         "type": "boolean",
                         "description": "true when blockers is empty — the student is fully operational."
@@ -9158,6 +9163,11 @@
                     "avatarUrl": {
                       "type": "string",
                       "nullable": true
+                    },
+                    "phone": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "Student phone in E.164 (e.g. \"+5511999998888\"), null when not informed. Never on search or link responses."
                     },
                     "activeOnPlan": {
                       "type": "boolean"
@@ -10860,6 +10870,11 @@
                       "type": "string",
                       "nullable": true
                     },
+                    "phone": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "Private contact phone in E.164 (e.g. \"+5511999998888\"), null when not informed."
+                    },
                     "hasActiveTrainer": {
                       "type": "boolean",
                       "description": "True if user has at least one TrainerStudent link as student"
@@ -12476,6 +12491,12 @@
                     "format": "uri",
                     "maxLength": 500
                   },
+                  "phone": {
+                    "type": "string",
+                    "nullable": true,
+                    "pattern": "^\\+[1-9][0-9]{7,14}$",
+                    "description": "Private contact phone in E.164 (e.g. \"+5511999998888\"); null clears it. When omitted, a socials.whatsapp in the same body is normalized into it (old apps)."
+                  },
                   "address": {
                     "type": "object",
                     "properties": {
@@ -12644,6 +12665,11 @@
                     "avatarUrl": {
                       "type": "string",
                       "nullable": true
+                    },
+                    "phone": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "Private contact phone in E.164 (e.g. \"+5511999998888\"), null when not informed."
                     },
                     "hasActiveTrainer": {
                       "type": "boolean",

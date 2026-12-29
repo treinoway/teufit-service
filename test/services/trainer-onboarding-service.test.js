@@ -29,11 +29,12 @@ const completeUser = {
   firstName: 'Ana',
   lastName: 'Silva',
   avatarUrl: 'avatars/user-1.jpg',
+  phone: '+5511999998888',
 };
 
 
 describe('isProfileDataComplete', () => {
-  it('returns true when firstName, lastName and avatarUrl are present', () => {
+  it('returns true when firstName, lastName, avatarUrl and phone are present', () => {
     expect(isProfileDataComplete({ user: completeUser })).toBe(true);
   });
 
@@ -115,7 +116,7 @@ describe('maybeMarkProfileComplete', () => {
     );
   });
 
-  it('marks the profile complete without reading the address when name and avatar are set', async () => {
+  it('marks the profile complete without reading the address when name, avatar and phone are set', async () => {
     prisma.trainer.findUnique.mockResolvedValue({
       id: 't1',
       profileCompletedAt: null,

@@ -7,6 +7,7 @@ import { linkStudentByInvite } from '../helpers/link-student.js';
 
 const hasDatabaseUrl = !!process.env.DATABASE_URL;
 const e2eDescribe = hasDatabaseUrl ? describe : describe.skip;
+const TRAINER_PHONE = '+5511999998888';
 
 e2eDescribe('e2e: trainer onboarding milestones (GET /me?include=trainerOnboarding)', () => {
   let app;
@@ -166,12 +167,12 @@ e2eDescribe('e2e: trainer onboarding milestones (GET /me?include=trainerOnboardi
     });
     expect(patchRes.statusCode).toBe(200);
 
-    // gender is set via PATCH /me/profile
+    // gender and phone are set via PATCH /me/profile
     const profileRes = await app.inject({
       method: 'PATCH',
       url: '/me/profile',
       headers: { authorization: `Bearer ${accessToken}` },
-      payload: { gender: 'female' },
+      payload: { gender: 'female', phone: TRAINER_PHONE },
     });
     expect(profileRes.statusCode).toBe(200);
 
@@ -201,7 +202,7 @@ e2eDescribe('e2e: trainer onboarding milestones (GET /me?include=trainerOnboardi
       method: 'PATCH',
       url: '/me/profile',
       headers: { authorization: `Bearer ${accessToken}` },
-      payload: { gender: 'female' },
+      payload: { gender: 'female', phone: TRAINER_PHONE },
     });
 
     await uploadAvatar(accessToken);
@@ -362,12 +363,13 @@ e2eDescribe('e2e: trainer onboarding milestones (GET /me?include=trainerOnboardi
   });
 
   it('sets profileCompleted=true immediately when a student who already has all required fields calls PATCH /become-trainer', async () => {
-    // Create a user as a student with name, surname and avatar set
+    // Create a user as a student with name, surname, phone and avatar set
     const { accessToken: studentToken } = await createUserWithToken();
 
     const profileRes = await patchUserProfile(studentToken, {
       firstName: 'Carlos',
       lastName: 'Oliveira',
+      phone: TRAINER_PHONE,
       gender: 'male',
       birthDate: '1988-03-20',
       address: {

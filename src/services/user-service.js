@@ -13,6 +13,7 @@ import { hasBetaAccess } from '../helpers/beta-access.js';
 import { parseBool } from '../helpers/env.js';
 import { isUserEmailVerified } from './email-verification-service.js';
 import { PLATFORM_PLAN_TIERS, PLATFORM_SUBSCRIPTION_STATUSES } from '../constants/platform-plan.js';
+import { isDigitlessResend, isSameOrTruncatedPhone, normalizePhone } from '../helpers/phone.js';
 
 async function computeHasActiveTrainer(userId) {
 	const link = await prisma.trainerStudent.findFirst({
@@ -37,6 +38,7 @@ async function toUserProfile(user, { hasActiveTrainer, platformPlan, betaAccess,
 		gender: user.gender,
 		birthDate: formatDateOnly(user.birthDate),
 		avatarUrl,
+		phone: user.phone,
 		hasActiveTrainer: hasActiveTrainer === true,
 		betaAccess: betaAccess === true,
 		emailVerified: emailVerified === true,
@@ -334,6 +336,22 @@ export async function setActiveProfileToNutritionist(userId) {
 }
 
 /**
+ * Phone to write for a PATCH /me/profile body: the `phone` key wins (null clears), else the normalized socials.whatsapp of old apps when it really changed (not a re-sent or digitless re-masked stored value), else undefined (untouched).
+ *
+ * @param {{ phone?: string|null, socials?: { whatsapp?: string|null } }} body
+ * @param {string|null|undefined} storedWhatsapp - Raw whatsapp currently saved on the user's socials
+ * @returns {string|null|undefined}
+ */
+function resolvePhoneUpdate({ phone, socials }, storedWhatsapp) {
+	if (phone !== undefined) return phone;
+	if (socials?.whatsapp === undefined) return undefined;
+	// why: old apps re-mask the stored whatsapp and re-send it on every save; mirroring that would overwrite the phone
+	if (isSameOrTruncatedPhone(storedWhatsapp, socials.whatsapp)) return undefined;
+	if (isDigitlessResend(storedWhatsapp, socials.whatsapp)) return undefined;
+	return normalizePhone(socials.whatsapp);
+}
+
+/**
  * Update user profile including personal data, address, and socials.
  * All fields are optional - only provided fields will be updated.
  */
@@ -349,7 +367,7 @@ if (!userId) {
 	// Verify user exists
 	const user = await prisma.user.findUnique({
 		where: { id: userId },
-		select: { id: true },
+		select: { id: true, socials: { select: { whatsapp: true } } },
 	});
 
 	if (!user) {
@@ -360,6 +378,7 @@ if (!userId) {
 	}
 
 	const { address, socials, preferences, firstName, lastName, birthDate, avatarUrl, gender } = data;
+	const phoneUpdate = resolvePhoneUpdate(data, user.socials?.whatsapp);
 
 	// Validate CEP existence before proceeding (skipped in test environments)
 	if (address?.postalCode && !parseBool(process.env.DISABLE_POSTAL_CODE_VALIDATION, false)) {
@@ -372,6 +391,7 @@ if (!userId) {
 	if (lastName !== undefined) userUpdateData.lastName = lastName;
 	if (gender !== undefined) userUpdateData.gender = gender;
 	if (avatarUrl !== undefined) userUpdateData.avatarUrl = avatarUrl;
+	if (phoneUpdate !== undefined) userUpdateData.phone = phoneUpdate;
 	if (birthDate !== undefined) {
 		userUpdateData.birthDate = parseDateOnlyAsUtc(birthDate);
 	}
@@ -457,6 +477,7 @@ if (!userId) {
 			gender: true,
 			birthDate: true,
 			avatarUrl: true,
+			phone: true,
 			address: {
 				select: {
 					id: true,

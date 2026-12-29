@@ -1991,7 +1991,7 @@
                 }
               ]
             },
-            "description": "Get the current authenticated user's profile including address, socials, preferences, and trainer onboarding milestones. Use ?include to select specific relations. platformPlan.limits.collaboratorCap is 5 on DIAMOND/BETA and 0 otherwise."
+            "description": "Get the current authenticated user's profile including address, socials, preferences, and trainer onboarding milestones. Use ?include to select specific relations. platformPlan.limits.collaboratorCap is 5 on DIAMOND/BETA and 0 otherwise. phone is the private contact phone in E.164 (e.g. \"+5511999998888\") or null; it is a top-level field, always present."
           },
           "response": [
             {
@@ -2018,7 +2018,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"id\": \"3fa85f64-5717-4562-b3fc-2c963f66afa6\",\n  \"email\": \"user@example.com\",\n  \"roles\": [\"student\"],\n  \"rolesLabel\": [\"Aluno\"],\n  \"status\": \"active\",\n  \"statusLabel\": \"Ativo\",\n  \"firstName\": \"João\",\n  \"lastName\": \"Silva\",\n  \"gender\": null,\n  \"genderLabel\": null,\n  \"birthDate\": \"1990-01-15\",\n  \"avatarUrl\": null,\n  \"hasActiveTrainer\": false,\n  \"emailVerified\": true,\n  \"betaAccess\": false\n}"
+              "body": "{\n  \"id\": \"3fa85f64-5717-4562-b3fc-2c963f66afa6\",\n  \"email\": \"user@example.com\",\n  \"roles\": [\n    \"student\"\n  ],\n  \"rolesLabel\": [\n    \"Aluno\"\n  ],\n  \"status\": \"active\",\n  \"statusLabel\": \"Ativo\",\n  \"firstName\": \"João\",\n  \"lastName\": \"Silva\",\n  \"gender\": null,\n  \"genderLabel\": null,\n  \"birthDate\": \"1990-01-15\",\n  \"phone\": \"+5511999998888\",\n  \"avatarUrl\": null,\n  \"hasActiveTrainer\": false,\n  \"emailVerified\": true,\n  \"betaAccess\": false\n}"
             },
             {
               "name": "Get Current User with trainerOnboarding - 200 OK",
@@ -2050,7 +2050,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"id\": \"3fa85f64-5717-4562-b3fc-2c963f66afa6\",\n  \"email\": \"trainer@example.com\",\n  \"roles\": [\n    \"trainer\"\n  ],\n  \"rolesLabel\": [\n    \"Treinador\"\n  ],\n  \"status\": \"active\",\n  \"statusLabel\": \"Ativo\",\n  \"firstName\": \"Ana\",\n  \"lastName\": \"Silva\",\n  \"gender\": \"female\",\n  \"genderLabel\": \"Feminino\",\n  \"birthDate\": \"1990-01-15\",\n  \"avatarUrl\": null,\n  \"hasActiveTrainer\": false,\n  \"emailVerified\": true,\n  \"betaAccess\": true,\n  \"trainerOnboarding\": {\n    \"profileCompletedAt\": \"2025-01-15T10:00:00.000Z\",\n    \"firstStudentLinkedAt\": null,\n    \"firstProtocolCreatedAt\": null,\n    \"firstStudentInvitedAt\": null,\n    \"firstAnamnesisSentAt\": null,\n    \"brandingConfiguredAt\": null,\n    \"profileCompleted\": true,\n    \"firstStudentLinked\": false,\n    \"firstProtocolCreated\": false,\n    \"firstStudentInvited\": false,\n    \"firstAnamnesisSent\": false,\n    \"brandingConfigured\": false\n  }\n}"
+              "body": "{\n  \"id\": \"3fa85f64-5717-4562-b3fc-2c963f66afa6\",\n  \"email\": \"trainer@example.com\",\n  \"roles\": [\n    \"trainer\"\n  ],\n  \"rolesLabel\": [\n    \"Treinador\"\n  ],\n  \"status\": \"active\",\n  \"statusLabel\": \"Ativo\",\n  \"firstName\": \"Ana\",\n  \"lastName\": \"Silva\",\n  \"gender\": \"female\",\n  \"genderLabel\": \"Feminino\",\n  \"birthDate\": \"1990-01-15\",\n  \"phone\": \"+5511999998888\",\n  \"avatarUrl\": null,\n  \"hasActiveTrainer\": false,\n  \"emailVerified\": true,\n  \"betaAccess\": true,\n  \"trainerOnboarding\": {\n    \"profileCompletedAt\": \"2025-01-15T10:00:00.000Z\",\n    \"firstStudentLinkedAt\": null,\n    \"firstProtocolCreatedAt\": null,\n    \"firstStudentInvitedAt\": null,\n    \"firstAnamnesisSentAt\": null,\n    \"brandingConfiguredAt\": null,\n    \"profileCompleted\": true,\n    \"firstStudentLinked\": false,\n    \"firstProtocolCreated\": false,\n    \"firstStudentInvited\": false,\n    \"firstAnamnesisSent\": false,\n    \"brandingConfigured\": false\n  }\n}"
             }
           ]
         },
@@ -2066,7 +2066,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"firstName\": \"John\",\n  \"lastName\": \"Doe\",\n  \"gender\": \"male\",\n  \"birthDate\": \"1990-01-15\",\n  \"address\": {\n    \"line1\": \"123 Main St\",\n    \"line2\": \"Apt 4B\",\n    \"neighborhood\": \"Downtown\",\n    \"city\": \"São Paulo\",\n    \"state\": \"São Paulo\",\n    \"stateCode\": \"SP\",\n    \"country\": \"Brazil\",\n    \"countryCode\": \"BR\",\n    \"postalCode\": \"01310-100\"\n  },\n  \"socials\": {\n    \"instagram\": \"@johndoe\",\n    \"whatsapp\": \"+5511999999999\",\n    \"linkedin\": \"https://linkedin.com/in/johndoe\"\n  },\n  \"preferences\": {\n    \"rawPreferences\": {\n      \"theme\": \"dark\",\n      \"notifications\": true\n    }\n  }\n}"
+              "raw": "{\n  \"firstName\": \"John\",\n  \"lastName\": \"Doe\",\n  \"gender\": \"male\",\n  \"birthDate\": \"1990-01-15\",\n  \"phone\": \"+5511999998888\",\n  \"address\": {\n    \"line1\": \"123 Main St\",\n    \"line2\": \"Apt 4B\",\n    \"neighborhood\": \"Downtown\",\n    \"city\": \"São Paulo\",\n    \"state\": \"São Paulo\",\n    \"stateCode\": \"SP\",\n    \"country\": \"Brazil\",\n    \"countryCode\": \"BR\",\n    \"postalCode\": \"01310-100\"\n  },\n  \"socials\": {\n    \"instagram\": \"@johndoe\",\n    \"whatsapp\": \"+5511999999999\",\n    \"linkedin\": \"https://linkedin.com/in/johndoe\"\n  },\n  \"preferences\": {\n    \"rawPreferences\": {\n      \"theme\": \"dark\",\n      \"notifications\": true\n    }\n  }\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/me/profile",
@@ -2078,7 +2078,7 @@
                 "profile"
               ]
             },
-            "description": "Update user profile information including personal details, address, socials, and preferences. All fields are optional. When address.postalCode is provided it is looked up (ViaCEP): unknown CEP returns 404 (legacy.POSTAL_CODE_NOT_FOUND), lookup provider failure returns 502 (legacy.POSTAL_CODE_API_ERROR)."
+            "description": "Update user profile information including personal details, address, socials, and preferences. All fields are optional. When address.postalCode is provided it is looked up (ViaCEP): unknown CEP returns 404 (legacy.POSTAL_CODE_NOT_FOUND), lookup provider failure returns 502 (legacy.POSTAL_CODE_API_ERROR). phone (optional) is the private contact phone in E.164, pattern ^\\+[1-9][0-9]{7,14}$; null clears it. When phone is omitted and socials.whatsapp is sent (old apps), the whatsapp value is normalized into phone. The response includes phone. An invalid phone returns 400 VALIDATION_ERROR (validation.phone.pattern)."
           },
           "response": [
             {
@@ -2111,7 +2111,48 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"id\": \"3fa85f64-5717-4562-b3fc-2c963f66afa6\",\n  \"email\": \"user@example.com\",\n  \"roles\": [\"student\"],\n  \"rolesLabel\": [\"Aluno\"],\n  \"status\": \"active\",\n  \"statusLabel\": \"Ativo\",\n  \"firstName\": \"João\",\n  \"lastName\": \"Silva\",\n  \"gender\": null,\n  \"genderLabel\": null,\n  \"birthDate\": \"1990-01-15\",\n  \"avatarUrl\": null,\n  \"hasActiveTrainer\": false,\n  \"emailVerified\": true,\n  \"betaAccess\": false,\n  \"address\": null,\n  \"socials\": null,\n  \"preferences\": null\n}"
+              "body": "{\n  \"id\": \"3fa85f64-5717-4562-b3fc-2c963f66afa6\",\n  \"email\": \"user@example.com\",\n  \"roles\": [\n    \"student\"\n  ],\n  \"rolesLabel\": [\n    \"Aluno\"\n  ],\n  \"status\": \"active\",\n  \"statusLabel\": \"Ativo\",\n  \"firstName\": \"João\",\n  \"lastName\": \"Silva\",\n  \"gender\": null,\n  \"genderLabel\": null,\n  \"birthDate\": \"1990-01-15\",\n  \"phone\": \"+5511999998888\",\n  \"avatarUrl\": null,\n  \"hasActiveTrainer\": false,\n  \"emailVerified\": true,\n  \"betaAccess\": false,\n  \"address\": null,\n  \"socials\": null,\n  \"preferences\": null\n}"
+            },
+            {
+              "name": "Update Profile - 400 Invalid phone",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/me/profile",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "me",
+                    "profile"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"phone\": \"11999998888\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"VALIDATION_ERROR\",\n  \"messageCode\": \"validation.failed\",\n  \"message\": \"Dados inválidos. Verifique os campos e tente novamente.\",\n  \"details\": [\n    {\n      \"field\": \"phone\",\n      \"validations\": [\n        \"pattern\"\n      ],\n      \"messageCode\": \"validation.phone.pattern\",\n      \"message\": \"O campo phone não corresponde ao padrão esperado.\"\n    }\n  ]\n}"
             },
             {
               "name": "Update Profile - 404 Not Found",
@@ -2850,7 +2891,7 @@
                 "students"
               ]
             },
-            "description": "Returns the list of students linked to the authenticated trainer. Requires TRAINER role. Each student includes billingStatus (with billingStatusLabel): overdue = active subscription with a pending payment past the 3-day grace (same as dashboard plans.expiredCount); due_soon = not overdue but with a pending payment due between today-3d and today+7d (dashboard plans.renewingSoonCount); ok = active subscription with nothing due soon; none = no active subscription."
+            "description": "Returns the list of students linked to the authenticated trainer. Requires TRAINER role. Each student includes billingStatus (with billingStatusLabel): overdue = active subscription with a pending payment past the 3-day grace (same as dashboard plans.expiredCount); due_soon = not overdue but with a pending payment due between today-3d and today+7d (dashboard plans.renewingSoonCount); ok = active subscription with nothing due soon; none = no active subscription. Each student includes phone (E.164 or null), the private contact phone."
           },
           "response": [
             {
@@ -2877,7 +2918,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "[\n  {\n    \"id\": \"uuid-student-1\",\n    \"email\": \"student@example.com\",\n    \"firstName\": \"Ana\",\n    \"lastName\": \"Silva\",\n    \"avatarUrl\": \"https://cdn.example.com/avatars/ana.jpg\",\n    \"adherence\": 75.0,\n    \"adherenceCompleted\": 6,\n    \"adherenceExpected\": 8,\n    \"adherenceMonth\": \"2026-05-01\",\n    \"lastWorkoutAt\": \"2026-05-16T10:30:00.000Z\",\n    \"currentPrLoad\": 85.0,\n    \"currentPrAt\": \"2026-05-10T09:00:00.000Z\",\n    \"billingStatus\": \"ok\",\n    \"billingStatusLabel\": \"Em dia\",\n    \"ready\": true,\n    \"blockers\": [],\n    \"blockersLabel\": []\n  },\n  {\n    \"id\": \"uuid-student-2\",\n    \"email\": \"student2@example.com\",\n    \"firstName\": \"Carlos\",\n    \"lastName\": \"Mendes\",\n    \"avatarUrl\": null,\n    \"adherence\": null,\n    \"adherenceCompleted\": null,\n    \"adherenceExpected\": null,\n    \"adherenceMonth\": \"2026-05-01\",\n    \"lastWorkoutAt\": null,\n    \"currentPrLoad\": null,\n    \"currentPrAt\": null,\n    \"billingStatus\": \"none\",\n    \"billingStatusLabel\": \"Sem plano\",\n    \"ready\": false,\n    \"blockers\": [\"no_active_protocol\", \"no_subscription\"],\n    \"blockersLabel\": [\"Sem rotina ativa\", \"Sem plano\"]\n  }\n]"
+              "body": "[\n  {\n    \"id\": \"uuid-student-1\",\n    \"email\": \"student@example.com\",\n    \"firstName\": \"Ana\",\n    \"lastName\": \"Silva\",\n    \"avatarUrl\": \"https://cdn.example.com/avatars/ana.jpg\",\n    \"adherence\": 75.0,\n    \"adherenceCompleted\": 6,\n    \"adherenceExpected\": 8,\n    \"adherenceMonth\": \"2026-05-01\",\n    \"lastWorkoutAt\": \"2026-05-16T10:30:00.000Z\",\n    \"currentPrLoad\": 85.0,\n    \"currentPrAt\": \"2026-05-10T09:00:00.000Z\",\n    \"billingStatus\": \"ok\",\n    \"billingStatusLabel\": \"Em dia\",\n    \"ready\": true,\n    \"blockers\": [],\n    \"blockersLabel\": [],\n    \"phone\": \"+5511999998888\"\n  },\n  {\n    \"id\": \"uuid-student-2\",\n    \"email\": \"student2@example.com\",\n    \"firstName\": \"Carlos\",\n    \"lastName\": \"Mendes\",\n    \"avatarUrl\": null,\n    \"adherence\": null,\n    \"adherenceCompleted\": null,\n    \"adherenceExpected\": null,\n    \"adherenceMonth\": \"2026-05-01\",\n    \"lastWorkoutAt\": null,\n    \"currentPrLoad\": null,\n    \"currentPrAt\": null,\n    \"billingStatus\": \"none\",\n    \"billingStatusLabel\": \"Sem plano\",\n    \"ready\": false,\n    \"blockers\": [\n      \"no_active_protocol\",\n      \"no_subscription\"\n    ],\n    \"blockersLabel\": [\n      \"Sem rotina ativa\",\n      \"Sem plano\"\n    ],\n    \"phone\": null\n  }\n]"
             }
           ]
         },
@@ -3000,7 +3041,7 @@
                 }
               ]
             },
-            "description": "Returns the basic profile of one student linked to the authenticated trainer: id, email, firstName, lastName, avatarUrl (resolved URL), activeOnPlan, linkedAt and lastWorkoutAt (ISO timestamp of the latest finished workout session, null if none). 404 (messageCode student.notLinked) when the student is not linked to this trainer or the account was deleted; 409 TRAINER_PROFILE_MISSING when the user has no trainer profile."
+            "description": "Returns the basic profile of one student linked to the authenticated trainer: id, email, firstName, lastName, avatarUrl (resolved URL), activeOnPlan, linkedAt and lastWorkoutAt (ISO timestamp of the latest finished workout session, null if none). 404 (messageCode student.notLinked) when the student is not linked to this trainer or the account was deleted; 409 TRAINER_PROFILE_MISSING when the user has no trainer profile. Also returns phone (E.164 or null)."
           },
           "response": [
             {
@@ -3036,7 +3077,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"id\": \"b3c1f2a4-0000-4000-8000-000000000001\",\n  \"email\": \"maria@example.com\",\n  \"firstName\": \"Maria\",\n  \"lastName\": \"Silva\",\n  \"avatarUrl\": null,\n  \"activeOnPlan\": true,\n  \"linkedAt\": \"2026-09-01T12:00:00.000Z\",\n  \"lastWorkoutAt\": \"2026-09-28T18:30:00.000Z\"\n}"
+              "body": "{\n  \"id\": \"b3c1f2a4-0000-4000-8000-000000000001\",\n  \"email\": \"maria@example.com\",\n  \"firstName\": \"Maria\",\n  \"lastName\": \"Silva\",\n  \"avatarUrl\": null,\n  \"phone\": \"+5511999998888\",\n  \"activeOnPlan\": true,\n  \"linkedAt\": \"2026-09-01T12:00:00.000Z\",\n  \"lastWorkoutAt\": \"2026-09-28T18:30:00.000Z\"\n}"
             },
             {
               "name": "Get Linked Student - 404 student.notLinked",
@@ -26340,7 +26381,7 @@
                 "b1c2d3e4-0000-0000-0000-000000000011"
               ]
             },
-            "description": "Panel of one student: standing, risk, week-by-week chart (closed, current and future weeks), season pillars, weakest pillar, previous seasons and last WhatsApp contact. Requires TRAINER role. Errors: 400 validation (studentId not a uuid), 401, 403 trainer.notFound, 404 student.notFound (student of another trainer), 500."
+            "description": "Panel of one student: standing, risk, week-by-week chart (closed, current and future weeks), season pillars, weakest pillar, previous seasons and last WhatsApp contact. Requires TRAINER role. Errors: 400 validation (studentId not a uuid), 401, 403 trainer.notFound, 404 student.notFound (student of another trainer), 500. whatsapp is read from the student's private phone (users.phone); response shape unchanged."
           },
           "response": [
             {

@@ -126,6 +126,13 @@ export const listTrainersSchema = {
   },
 };
 
+// Private phone of a linked student (users.phone), only on the trainer's roster and student detail
+const studentPhoneFieldSchema = {
+  type: 'string',
+  nullable: true,
+  description: 'Student phone in E.164 (e.g. "+5511999998888"), null when not informed. Never on search or link responses.',
+};
+
 const studentItemSchema = {
   type: 'object',
   properties: {
@@ -174,6 +181,7 @@ const studentListItemSchema = {
   type: 'object',
   properties: {
     ...studentItemSchema.properties,
+    phone: studentPhoneFieldSchema,
     ready: {
       type: 'boolean',
       description: 'true when blockers is empty — the student is fully operational.',
@@ -377,6 +385,7 @@ export const getLinkedStudentSchema = {
         firstName: { type: 'string', nullable: true },
         lastName: { type: 'string', nullable: true },
         avatarUrl: { type: 'string', nullable: true },
+        phone: studentPhoneFieldSchema,
         activeOnPlan: { type: 'boolean' },
         linkedAt: { type: 'string', format: 'date-time' },
         lastWorkoutAt: { type: 'string', format: 'date-time', nullable: true },

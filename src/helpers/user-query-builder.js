@@ -40,6 +40,7 @@ export function buildUserSelect(includeRelations = []) {
     gender: true,
     birthDate: true,
     avatarUrl: true,
+    phone: true,
   };
 
   // Dynamically add direct Prisma relations from central configuration

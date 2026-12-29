@@ -24,6 +24,8 @@ model User {
   lastName  String?   @map("last_name") @db.Text
   birthDate DateTime? @map("birth_date") @db.Date
   avatarUrl String?   @map("avatar_url") @db.Text
+  // Private contact phone in E.164 (src/helpers/phone.js); never exposed to other students or in public trainer listings.
+  phone     String?   @db.Text
 
   // Logical roles, kept for authorization
   roles String[]

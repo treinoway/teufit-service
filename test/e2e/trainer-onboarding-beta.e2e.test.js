@@ -12,6 +12,7 @@ const e2eDescribe = hasDatabaseUrl ? describe : describe.skip;
 
 const PASSWORD = 'StrongPassw0rd!';
 const BRANDING_COLOR = '#FF5733';
+const TRAINER_PHONE = '+5511999998888';
 
 e2eDescribe('e2e: trainer onboarding beta milestones', () => {
   let app;
@@ -80,6 +81,16 @@ e2eDescribe('e2e: trainer onboarding beta milestones', () => {
     });
   }
 
+  async function setPhone(accessToken) {
+    const res = await app.inject({
+      method: 'PATCH',
+      url: '/me/profile',
+      headers: auth(accessToken),
+      payload: { phone: TRAINER_PHONE },
+    });
+    expect(res.statusCode).toBe(200);
+  }
+
   async function uploadAvatar(accessToken) {
     const boundary = '----BetaOnboardingBoundary';
     const payload = [
@@ -119,10 +130,11 @@ e2eDescribe('e2e: trainer onboarding beta milestones', () => {
   }
 
 
-  describe('profile milestone (firstName + lastName + avatar)', () => {
-    it('sets profileCompleted when name and avatar are present without birthDate, gender or address', async () => {
+  describe('profile milestone (firstName + lastName + avatar + phone)', () => {
+    it('sets profileCompleted when name, avatar and phone are present without birthDate, gender or address', async () => {
       const trainer = await createTrainer();
 
+      await setPhone(trainer.accessToken);
       await setTrainerNames(trainer.accessToken, 'Ana', 'Silva');
       await uploadAvatar(trainer.accessToken);
 
@@ -134,6 +146,7 @@ e2eDescribe('e2e: trainer onboarding beta milestones', () => {
     it('sets profileCompleted when the avatar is uploaded before the names are saved', async () => {
       const trainer = await createTrainer();
 
+      await setPhone(trainer.accessToken);
       await uploadAvatar(trainer.accessToken);
       expect((await getOnboarding(trainer.accessToken)).profileCompleted).toBe(false);
 

@@ -3,6 +3,7 @@ import { badRequestErrorResponseSchema, errorResponseSchema } from './error-resp
 import { i18nField, i18nArrayField } from '../../src/i18n/schema-helpers.js';
 import { PLATFORM_PLAN_TIERS, PLATFORM_SUBSCRIPTION_STATUSES } from '../../src/constants/platform-plan.js';
 import { platformPlanBillingProperties, platformPlanPeriodStartSchema } from './platform-plan-route.schema.js';
+import { PHONE_E164_PATTERN } from '../../src/constants/phone.js';
 
 // Shared across GET /me, PATCH /me/profile (this file), and POST
 // /invite/redeem (trainer-invite-route.schema.js) — all three surface the
@@ -15,6 +16,21 @@ export const betaAccessFieldSchema = {
 export const emailVerifiedFieldSchema = {
   type: 'boolean',
   description: 'True if any of the user\'s login accounts has a verified email (OAuth ID token attests it, or the email code was confirmed). Login is not gated on this; clients use it to prompt verification.',
+};
+
+// Private phone of the user (users.phone) in GET /me and PATCH /me/profile responses
+const phoneResponseFieldSchema = {
+  type: 'string',
+  nullable: true,
+  description: 'Private contact phone in E.164 (e.g. "+5511999998888"), null when not informed.',
+};
+
+// Phone accepted by PATCH /me/profile: E.164 only; null clears it
+const phoneBodyFieldSchema = {
+  type: 'string',
+  nullable: true,
+  pattern: PHONE_E164_PATTERN,
+  description: 'Private contact phone in E.164 (e.g. "+5511999998888"); null clears it. When omitted, a socials.whatsapp in the same body is normalized into it (old apps).',
 };
 
 const platformPlanShape = {
@@ -121,6 +137,7 @@ export const getMeSchema = {
         ...i18nField('gender', 'userGender', { nullable: true }),
         birthDate: { type: 'string', format: 'date', nullable: true },
         avatarUrl: { type: 'string', nullable: true },
+        phone: phoneResponseFieldSchema,
         hasActiveTrainer: { type: 'boolean', description: 'True if user has at least one TrainerStudent link as student' },
         betaAccess: betaAccessFieldSchema,
         emailVerified: emailVerifiedFieldSchema,
@@ -295,6 +312,7 @@ export const updateProfileSchema = {
       gender: { type: 'string', enum: ['male', 'female', 'other', 'prefer_not_to_say'] },
       birthDate: { type: 'string', format: 'date', description: 'Date in YYYY-MM-DD format' },
       avatarUrl: { type: 'string', format: 'uri', maxLength: 500 },
+      phone: phoneBodyFieldSchema,
       address: {
         type: 'object',
         properties: {
@@ -351,6 +369,7 @@ export const updateProfileSchema = {
         ...i18nField('gender', 'userGender', { nullable: true }),
         birthDate: { type: 'string', format: 'date', nullable: true },
         avatarUrl: { type: 'string', nullable: true },
+        phone: phoneResponseFieldSchema,
         hasActiveTrainer: { type: 'boolean', description: 'True if user has at least one TrainerStudent link as student' },
         betaAccess: betaAccessFieldSchema,
         emailVerified: emailVerifiedFieldSchema,

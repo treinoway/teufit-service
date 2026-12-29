@@ -673,7 +673,7 @@ e2eDescribe('e2e: consistency ranking panel', () => {
       const season = await createActiveSeason(trainerId, { startWeek: shiftWeeks(monday, -2) });
       const joao = await createStudent(trainerId, 'João');
       await createClosedResults(trainerId, joao.id, season.id, monday, [64, 58]);
-      await prisma.socialNetwork.create({ data: { userId: joao.id, whatsapp: '+5511999990000' } });
+      await prisma.user.update({ where: { id: joao.id }, data: { phone: '+5511999990000' } });
 
       const before = (await app.inject({ method: 'GET', url: `${STUDENTS_URL}/${joao.id}`, headers: bearer(token) })).json();
       await app.inject({ method: 'POST', url: `${STUDENTS_URL}/${joao.id}/contacts`, headers: bearer(token), payload: { pillar: 'cardio' } });

@@ -28,11 +28,11 @@ function studentNotFoundError() {
   return new NotFoundAppError({ message: 'Student not found', messageCode: STUDENT_NOT_FOUND });
 }
 
-// Link of the student to the trainer with the name and whatsapp, or 404
+// Link of the student to the trainer with the name and stored phone, or 404
 async function readStudent(prisma, trainerId, studentId) {
   const link = await prisma.trainerStudent.findFirst({
     where: { trainerId, studentId },
-    select: { student: { select: { firstName: true, lastName: true, username: true, socials: { select: { whatsapp: true } } } } },
+    select: { student: { select: { firstName: true, lastName: true, username: true, phone: true } } },
   });
   if (!link) throw studentNotFoundError();
   return link.student;
@@ -131,7 +131,7 @@ export async function getStudentPanel(prisma, trainerId, studentId, now = new Da
   return {
     studentId,
     firstName: student.firstName,
-    whatsapp: student.socials?.whatsapp ?? null,
+    whatsapp: student.phone ?? null,
     ...standing,
     riskLimit: config.riskLimit ?? PANEL_DEFAULTS.riskLimit,
     weeks,
