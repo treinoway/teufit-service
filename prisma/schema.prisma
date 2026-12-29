@@ -1674,9 +1674,9 @@ model PlatformSubscription {
   billingCycle            PlatformBillingCycle?      @map("billing_cycle")
   // What the trainer pays per cycle (list or founder price), stored at checkout and refreshed on every confirmed charge.
   priceAmount             Decimal?                   @map("price_amount") @db.Decimal(10, 2)
-  // True while the subscription is billed at the founder price.
+  // True while the subscription is billed at the founder price (valid only on the trainer's first subscription, for as long as it lives).
   founderPricing          Boolean                    @default(false) @map("founder_pricing")
-  // Until when a former BETA trainer or former founder subscriber may still buy at the founder price.
+  // Until when a former BETA trainer may still buy a first subscription at the founder price; ignored and cleared once a subscription has started.
   founderEligibleUntil    DateTime?                  @map("founder_eligible_until")
   // Tier of a change that is not effective yet: an upgrade awaiting its prorated charge or a downgrade awaiting the renewal.
   pendingTier             PlatformPlanTier?          @map("pending_tier")

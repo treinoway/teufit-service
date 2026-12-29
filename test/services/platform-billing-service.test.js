@@ -18,7 +18,6 @@ import {
   BETA_END_DATE,
   DAY_MS,
   FOUNDER_EXPIRY_AFTER_BETA,
-  FOUNDER_GRACE_DAYS,
   FOUNDER_PRICES,
   HOUR_MS,
   LIST_PRICES,
@@ -34,9 +33,10 @@ import {
 
 const BILLING_SERVICE_MODULE = '../../src/services/platform-billing-service.js';
 
-const { FREE, PRO, DIAMOND, BETA } = PLATFORM_PLAN_TIERS;
+const { FREE, STARTER, PRO, DIAMOND, BETA } = PLATFORM_PLAN_TIERS;
 const { ACTIVE, TRIALING, PAST_DUE } = PLATFORM_SUBSCRIPTION_STATUSES;
 const NOW = new Date('2027-01-10T15:00:00.000Z');
+const STORED_WINDOW = new Date(NOW.getTime() + 5 * DAY_MS);
 const AFTER_BETA_END = new Date(BETA_END.getTime() + DAY_MS);
 const ASAAS_SUBSCRIPTION_ID = 'sub_asaas_job_1';
 const STRIPE_SUBSCRIPTION_ID = 'sub_stripe_job_1';
@@ -89,6 +89,16 @@ describe('runPlatformBillingJob', () => {
   });
 
   describe('trial end', () => {
+    it('should keep the stored founder window when a legacy trial ends', async () => {
+      const { trainerId } = seedTrainer(world, {
+        subscription: { tier: DIAMOND, status: TRIALING, trialEndsAt: daysBefore(NOW, 0.5), founderEligibleUntil: STORED_WINDOW },
+      });
+
+      await runJob();
+
+      expect(subscriptionOf(trainerId)).toMatchObject({ tier: FREE, founderEligibleUntil: STORED_WINDOW });
+    });
+
     it('should move a TRIALING subscription past trialEndsAt to FREE and ACTIVE', async () => {
       const { trainerId } = seedTrainer(world, {
         subscription: { tier: DIAMOND, status: TRIALING, trialEndsAt: daysBefore(NOW, 0.5) },
@@ -241,16 +251,16 @@ describe('runPlatformBillingJob', () => {
       expect(subscriptionOf(trainerId)).toMatchObject({ tier: DIAMOND, status: PAST_DUE });
     });
 
-    it('should start the 30-day founder countdown when a founder subscription is downgraded', async () => {
-      const pastDueDays = PAST_DUE_GRACE_DAYS + 0.1;
-      const { trainerId } = seedPastDue(pastDueDays, { founderPricing: true, priceAmount: FOUNDER_PRICES.DIAMOND.monthly });
+    it.each([
+      ['a founder subscription', { founderPricing: true, priceAmount: FOUNDER_PRICES.DIAMOND.monthly }],
+      ['a founder subscription with a stored window', { founderPricing: true, priceAmount: FOUNDER_PRICES.DIAMOND.monthly, founderEligibleUntil: STORED_WINDOW }],
+      ['a list-price subscription with a stored window', { founderEligibleUntil: STORED_WINDOW }],
+    ])('should leave no founder window after the past-due downgrade of %s', async (_label, overrides) => {
+      const { trainerId } = seedPastDue(PAST_DUE_GRACE_DAYS + 0.1, overrides);
 
       await runJob();
 
-      const graceEnd = daysAfter(daysBefore(NOW, pastDueDays), PAST_DUE_GRACE_DAYS);
-      const until = subscriptionOf(trainerId).founderEligibleUntil?.getTime();
-      expect(until).toBeGreaterThanOrEqual(daysAfter(graceEnd, FOUNDER_GRACE_DAYS).getTime());
-      expect(until).toBeLessThanOrEqual(daysAfter(NOW, FOUNDER_GRACE_DAYS).getTime());
+      expect(subscriptionOf(trainerId)).toMatchObject({ tier: FREE, founderPricing: false, founderEligibleUntil: null });
     });
 
     it('should not give a founder countdown to a subscription that never had the founder price', async () => {
@@ -310,15 +320,16 @@ describe('runPlatformBillingJob', () => {
       expect(subscriptionOf(trainerId)).toMatchObject({ tier: PRO, status: ACTIVE });
     });
 
-    it('should start the 30-day founder countdown when a cancelled founder subscription ends', async () => {
-      const currentPeriodEnd = daysBefore(NOW, 0.1);
-      const { trainerId } = seedCancelled(currentPeriodEnd, { founderPricing: true, priceAmount: FOUNDER_PRICES.PRO.monthly });
+    it.each([
+      ['a founder subscription', { founderPricing: true, priceAmount: FOUNDER_PRICES.PRO.monthly }],
+      ['a founder subscription with a stored window', { founderPricing: true, priceAmount: FOUNDER_PRICES.PRO.monthly, founderEligibleUntil: STORED_WINDOW }],
+      ['a STARTER subscription with a stored window', { tier: STARTER, priceAmount: LIST_PRICES.STARTER.monthly, founderEligibleUntil: STORED_WINDOW }],
+    ])('should leave no founder window when the cancelled period of %s ends', async (_label, overrides) => {
+      const { trainerId } = seedCancelled(daysBefore(NOW, 0.1), overrides);
 
       await runJob();
 
-      const until = subscriptionOf(trainerId).founderEligibleUntil?.getTime();
-      expect(until).toBeGreaterThanOrEqual(daysAfter(currentPeriodEnd, FOUNDER_GRACE_DAYS).getTime());
-      expect(until).toBeLessThanOrEqual(daysAfter(NOW, FOUNDER_GRACE_DAYS).getTime());
+      expect(subscriptionOf(trainerId)).toMatchObject({ tier: FREE, founderPricing: false, founderEligibleUntil: null });
     });
   });
 

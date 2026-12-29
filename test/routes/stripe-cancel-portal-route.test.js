@@ -24,6 +24,7 @@ import {
   STRIPE_WEBHOOK_URL,
   amountOf,
   createStripeFake,
+  priceIdOf,
   restoreStripeConfig,
   seedStripePaidTrainer,
   signedWebhook,
@@ -41,11 +42,11 @@ const { ACTIVE } = PLATFORM_SUBSCRIPTION_STATUSES;
 const { MONTHLY } = ASAAS_CYCLES;
 const { CONFIRMED, REFUNDED } = ASAAS_PAYMENT_STATUSES;
 const NOW = new Date('2026-12-20T15:00:00.000Z');
+const CHECKOUT_URL = '/trainer/platform-plan/checkout';
 const CANCEL_URL = '/trainer/platform-plan/cancel';
 const PERIOD_END = new Date(NOW.getTime() + 20 * DAY_MS);
 const OUTSIDE_GUARANTEE = new Date(NOW.getTime() - 10 * DAY_MS);
 const INSIDE_GUARANTEE = new Date(NOW.getTime() - DAY_MS);
-const FOUNDER_GRACE_MS = 30 * DAY_MS;
 const MODELS = [
   'user',
   'trainer',
@@ -66,6 +67,9 @@ describe('cancel and Billing Portal routes on Stripe', () => {
   const tokenFor = (userId, roles = [Roles.TRAINER]) => app.jwt.sign({ sub: userId, email: `${userId}@example.com`, roles, status: UserStatus.ACTIVE });
   const call = (method, url, userId, roles) => app.inject({ method, url, headers: userId ? { authorization: `Bearer ${tokenFor(userId, roles)}` } : {} });
   const cancel = (userId) => call('POST', CANCEL_URL, userId);
+  const checkoutPro = (userId) =>
+    app.inject({ method: 'POST', url: CHECKOUT_URL, headers: { authorization: `Bearer ${tokenFor(userId)}` }, payload: { tier: PRO, billingCycle: MONTHLY } });
+  const checkoutPriceId = () => stripe.checkout.sessions.create.mock.calls[0]?.[0].line_items[0].price;
   const portal = (userId, roles) => call('POST', PORTAL_URL_PATH, userId, roles);
   const postEvent = (event) => {
     const { payload, headers } = signedWebhook(event);
@@ -123,7 +127,7 @@ describe('cancel and Billing Portal routes on Stripe', () => {
       expect(storedRow(paid.trainerId)).toMatchObject({ tier: PRO, cancelAtPeriodEnd: true });
     });
 
-    it('should move the plan to FREE and open the founder window when Stripe deletes the subscription at the period end', async () => {
+    it('should move the plan to FREE with no founder window and sell the next checkout at the list price when Stripe deletes the subscription at the period end', async () => {
       await cancel(paid.userId);
       const endedAt = new Date(PERIOD_END.getTime() + 60 * 1000);
       vi.setSystemTime(endedAt);
@@ -137,8 +141,11 @@ describe('cancel and Billing Portal routes on Stripe', () => {
         tier: FREE,
         cancelAtPeriodEnd: false,
         stripeSubscriptionId: null,
-        founderEligibleUntil: new Date(endedAt.getTime() + FOUNDER_GRACE_MS),
+        founderEligibleUntil: null,
       });
+      const again = await checkoutPro(paid.userId);
+      expect(again.statusCode).toBe(200);
+      expect(checkoutPriceId()).toBe(priceIdOf(PRO, MONTHLY));
     });
 
     it('should answer 502 platformPlan.checkoutFailed and keep the plan running when Stripe refuses', async () => {
@@ -195,6 +202,18 @@ describe('cancel and Billing Portal routes on Stripe', () => {
       expect(res.json()).toEqual({ cancelAtPeriodEnd: false, refunded: true });
       expect(storedRow(paid.trainerId)).toMatchObject({ tier: FREE, stripeSubscriptionId: null });
       expect(firstPayment(paid).status).toBe(REFUNDED);
+    });
+
+    it('should leave no founder window after refunding a founder and sell the next checkout at the list price', async () => {
+      const founder = seedPaid({ key: 'founder', paidAt: INSIDE_GUARANTEE, founder: true });
+
+      const res = await cancel(founder.userId);
+      const again = await checkoutPro(founder.userId);
+
+      expect(res.json().refunded).toBe(true);
+      expect(storedRow(founder.trainerId)).toMatchObject({ tier: FREE, founderPricing: false, founderEligibleUntil: null });
+      expect(again.json().amount).toBe(amountOf(PRO, MONTHLY));
+      expect(checkoutPriceId()).toBe(priceIdOf(PRO, MONTHLY));
     });
 
     it('should answer 502 platformPlan.refundFailed and change nothing when Stripe refuses the refund', async () => {
@@ -290,6 +309,15 @@ describe('cancel and Billing Portal routes on Stripe', () => {
         checkoutPendingSince: null,
         cancelAtPeriodEnd: false,
       });
+    });
+
+    it('should keep the founder price for the next checkout, since nothing was ever charged', async () => {
+      await cancel(beta.userId);
+
+      const again = await checkoutPro(beta.userId);
+
+      expect(again.statusCode).toBe(200);
+      expect(checkoutPriceId()).toBe(priceIdOf(PRO, MONTHLY, true));
     });
 
     it('should ignore the customer.subscription.deleted Stripe sends for that subscription afterwards', async () => {

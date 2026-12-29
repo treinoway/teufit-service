@@ -155,7 +155,7 @@ async function createCheckoutSession(stripe, { customerId, checkout, terms, subs
         customer: customerId,
         client_reference_id: checkout.trainerId,
         line_items: [{ price, quantity: 1 }],
-        payment_method_types: [...STRIPE_PAYMENT_METHOD_TYPES],
+        allowed_payment_method_types: [...STRIPE_PAYMENT_METHOD_TYPES],
         success_url: `${config.web.baseUrl}${STRIPE_RETURN_PATHS.CHECKOUT_SUCCESS}`,
         cancel_url: `${config.web.baseUrl}${STRIPE_RETURN_PATHS.CHECKOUT_CANCEL}`,
         metadata: { trainerId: checkout.trainerId },

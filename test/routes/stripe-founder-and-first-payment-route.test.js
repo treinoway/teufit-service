@@ -169,35 +169,64 @@ describe('Stripe webhooks: founder price of a paid upgrade and first payment of 
         periodEnd: PERIOD_END,
         paidAt: status === 'paid' ? NOW : null,
       });
-    const upgradePaidByWebhook = async (paid, { from, to, founderBefore = false, founder }) => {
-      const pendingSubscription = subscriptionOn(paid, from, founderBefore, { pendingUpdate: PENDING_UPDATE });
-      stripe.state.invoices.set(UPGRADE_INVOICE_ID, upgradeInvoice(paid, { tier: to, founder, status: 'open' }));
-      stripe.state.subscriptions.set(paid.stripeSubscriptionId, pendingSubscription);
-      stripe.subscriptions.update.mockResolvedValueOnce(structuredClone(pendingSubscription));
-      const change = await changeTo(paid.userId, to);
-      expect(change.json()).toMatchObject({ tier: from, pendingTier: to });
+    const deliverPaidUpgrade = async (paid, { to, founder }) => {
       const paidInvoice = upgradeInvoice(paid, { tier: to, founder, status: 'paid' });
       stripe.state.invoices.set(UPGRADE_INVOICE_ID, paidInvoice);
       stripe.state.subscriptions.set(paid.stripeSubscriptionId, subscriptionOn(paid, to, founder));
       const delivered = await post(invoicePaid(paidInvoice));
       expect(delivered.statusCode).toBe(200);
+    };
+    const upgradePaidByWebhook = async (paid, { from, to, founderBefore = false }) => {
+      const pendingSubscription = subscriptionOn(paid, from, founderBefore, { pendingUpdate: PENDING_UPDATE });
+      stripe.state.invoices.set(UPGRADE_INVOICE_ID, upgradeInvoice(paid, { tier: to, founder: founderBefore, status: 'open' }));
+      stripe.state.subscriptions.set(paid.stripeSubscriptionId, pendingSubscription);
+      stripe.subscriptions.update.mockResolvedValueOnce(structuredClone(pendingSubscription));
+      const change = await changeTo(paid.userId, to);
+      expect(change.json()).toMatchObject({ tier: from, pendingTier: to });
+      const requestedPrice = stripe.subscriptions.update.mock.calls[0][1].items[0].price;
+      await deliverPaidUpgrade(paid, { to, founder: requestedPrice === priceIdOf(to, MONTHLY, true) });
       stripe.subscriptions.update.mockClear();
     };
 
-    describe('STARTER inside the founder window upgraded to PRO', () => {
+    it('should store PRO at the list price with founderPricing false when STARTER is upgraded inside the founder window', async () => {
+      const paid = seedPaid({ tier: STARTER, subscription: { founderEligibleUntil: FOUNDER_WINDOW_END } });
+
+      await upgradePaidByWebhook(paid, { from: STARTER, to: PRO });
+
+      expect(storedRow(paid.trainerId)).toMatchObject({ tier: PRO, pendingTier: null, priceAmount: amountOf(PRO, MONTHLY), founderPricing: false });
+    });
+
+    it('should store founderPricing true when the paid upgrade was already invoiced at the founder price', async () => {
+      const paid = seedPaid({
+        tier: STARTER,
+        subscription: { founderEligibleUntil: FOUNDER_WINDOW_END, pendingTier: PRO, stripePendingInvoiceId: UPGRADE_INVOICE_ID },
+      });
+
+      await deliverPaidUpgrade(paid, { to: PRO, founder: true });
+
+      expect(storedRow(paid.trainerId)).toMatchObject({
+        tier: PRO,
+        pendingTier: null,
+        stripePendingInvoiceId: null,
+        priceAmount: amountOf(PRO, MONTHLY, true),
+        founderPricing: true,
+      });
+    });
+
+    describe('founder PRO upgraded to DIAMOND', () => {
       let paid;
 
       beforeEach(async () => {
-        paid = seedPaid({ tier: STARTER, subscription: { founderEligibleUntil: FOUNDER_WINDOW_END } });
-        await upgradePaidByWebhook(paid, { from: STARTER, to: PRO, founder: true });
+        paid = seedPaid({ tier: PRO, founder: true, subscription: { founderEligibleUntil: FOUNDER_WINDOW_END } });
+        await upgradePaidByWebhook(paid, { from: PRO, to: DIAMOND, founderBefore: true });
       });
 
-      it('should store PRO with the founder price and founderPricing true', () => {
+      it('should store DIAMOND with the founder price and founderPricing true', () => {
         expect(storedRow(paid.trainerId)).toMatchObject({
-          tier: PRO,
+          tier: DIAMOND,
           pendingTier: null,
           stripePendingInvoiceId: null,
-          priceAmount: amountOf(PRO, MONTHLY, true),
+          priceAmount: amountOf(DIAMOND, MONTHLY, true),
           founderPricing: true,
         });
       });
@@ -205,34 +234,26 @@ describe('Stripe webhooks: founder price of a paid upgrade and first payment of 
       it.each([
         ['inside the founder window', NOW],
         ['after the founder window expired', AFTER_FOUNDER_WINDOW],
-      ])('should put Stripe back on the PRO founder price when a downgrade is scheduled and undone %s', async (_when, at) => {
+      ])('should put Stripe back on the DIAMOND founder price when a downgrade is scheduled and undone %s', async (_when, at) => {
         vi.setSystemTime(at);
-        const scheduled = await changeTo(paid.userId, STARTER);
-        expect(scheduled.json()).toMatchObject({ tier: PRO, pendingTier: STARTER });
+        const scheduled = await changeTo(paid.userId, PRO);
+        expect(scheduled.json()).toMatchObject({ tier: DIAMOND, pendingTier: PRO });
         stripe.subscriptions.update.mockClear();
 
-        const undone = await changeTo(paid.userId, PRO);
+        const undone = await changeTo(paid.userId, DIAMOND);
 
-        expect(undone.json()).toMatchObject({ tier: PRO, pendingTier: null });
+        expect(undone.json()).toMatchObject({ tier: DIAMOND, pendingTier: null });
         expect(stripe.subscriptions.update).toHaveBeenCalledOnce();
-        expect(stripe.subscriptions.update.mock.calls[0][1].items[0].price).toBe(priceIdOf(PRO, MONTHLY, true));
+        expect(stripe.subscriptions.update.mock.calls[0][1].items[0].price).toBe(priceIdOf(DIAMOND, MONTHLY, true));
       });
     });
 
     it('should leave founderPricing false when a trainer without the founder offer upgrades PRO to DIAMOND', async () => {
       const paid = seedPaid({ tier: PRO });
 
-      await upgradePaidByWebhook(paid, { from: PRO, to: DIAMOND, founder: false });
+      await upgradePaidByWebhook(paid, { from: PRO, to: DIAMOND });
 
       expect(storedRow(paid.trainerId)).toMatchObject({ tier: DIAMOND, priceAmount: amountOf(DIAMOND, MONTHLY), founderPricing: false });
-    });
-
-    it('should keep founderPricing true when a founder upgrades PRO to DIAMOND', async () => {
-      const paid = seedPaid({ tier: PRO, founder: true });
-
-      await upgradePaidByWebhook(paid, { from: PRO, to: DIAMOND, founderBefore: true, founder: true });
-
-      expect(storedRow(paid.trainerId)).toMatchObject({ tier: DIAMOND, priceAmount: amountOf(DIAMOND, MONTHLY, true), founderPricing: true });
     });
   });
 

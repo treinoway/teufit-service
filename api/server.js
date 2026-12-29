@@ -14,6 +14,7 @@ import fastifySwaggerUi from '@fastify/swagger-ui';
 import { prisma } from '../src/db.js';
 import { rollbar } from '../src/rollbar.js';
 import { buildErrorPayload, normalizeError, normalizeErrorResponsePayload } from '../src/errors/index.js';
+import { describeErrorCause } from '../src/errors/describe-error-cause.js';
 import { translate } from '../src/i18n/index.js';
 import { parseBool } from '../src/helpers/env.js';
 import { buildAllowedOrigins, normalizeOrigin } from '../src/helpers/cors-origins.js';
@@ -214,6 +215,7 @@ export async function buildServer(options = {}) {
       request.log.error(
         {
           err: error,
+          cause: describeErrorCause(error),
           method: request.method,
           url: request.url,
           requestId: request.id,

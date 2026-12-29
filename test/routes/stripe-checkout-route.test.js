@@ -106,9 +106,10 @@ describe('POST /trainer/platform-plan/checkout on Stripe', () => {
         expect.objectContaining({
           mode: 'subscription',
           line_items: [expect.objectContaining({ price: priceIdOf(PRO, MONTHLY), quantity: 1 })],
-          payment_method_types: ['card'],
+          allowed_payment_method_types: ['card'],
         }),
       );
+      expect(sessionParams()).not.toHaveProperty('payment_method_types');
     });
 
     it('should tie the session and its subscription to the trainer', async () => {
