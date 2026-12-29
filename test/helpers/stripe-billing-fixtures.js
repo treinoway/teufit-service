@@ -36,6 +36,9 @@ export const PRORATION = Object.freeze({
 
 export const PENDING_IF_INCOMPLETE = 'pending_if_incomplete';
 
+const DEFAULT_PAYMENT_METHOD_FIELD = 'default_payment_method';
+const CUSTOMER_DEFAULT_CARD_FIELD = 'invoice_settings.default_payment_method';
+const PAYMENT_METHOD_FIELD = 'payment_method';
 const SECONDS_PER_MS = 1000;
 const STRIPE_INTERVALS = Object.freeze({ MONTHLY: 'month', YEARLY: 'year' });
 
@@ -123,6 +126,7 @@ export function stripeSubscription({
   trainerId = null,
   pendingUpdate = null,
   latestInvoice = null,
+  defaultPaymentMethod = null,
 }) {
   return {
     id,
@@ -134,6 +138,7 @@ export function stripeSubscription({
     metadata: trainerId ? { trainerId } : {},
     pending_update: pendingUpdate,
     latest_invoice: latestInvoice,
+    default_payment_method: defaultPaymentMethod,
     items: {
       object: 'list',
       data: [
@@ -203,6 +208,15 @@ export function stripeInvoice({
       data: paymentIntent ? [{ object: 'invoice_payment', status: 'paid', payment: { type: 'payment_intent', payment_intent: paymentIntent } }] : [],
     },
   };
+}
+
+// Card details of a fake payment method unless told otherwise.
+export const DEFAULT_CARD_DETAILS = Object.freeze({ brand: 'visa', last4: '4242', exp_month: 12, exp_year: 2027 });
+
+// Builds a saved Stripe payment method (a card unless told otherwise); a null customer means it was not saved.
+export function stripePaymentMethod({ id, customer, created, type = 'card', card = {} }) {
+  const method = { id, object: 'payment_method', type, created: toUnix(created), customer };
+  return type === 'card' ? { ...method, card: { ...DEFAULT_CARD_DETAILS, ...card } } : method;
 }
 
 // Builds a Stripe charge of a payment intent.
@@ -280,6 +294,45 @@ function requireObject(table, id) {
   const found = table.get(typeof id === 'string' ? id : id?.id);
   if (!found) throw stripeMissingError(id);
   return structuredClone(found);
+}
+
+// Whether the params of a Stripe call expand the given field.
+function expandsField(params, field) {
+  return Array.isArray(params?.expand) && params.expand.includes(field);
+}
+
+// Replaces a payment method id held by an object with the stored payment method when the call expands it.
+function expandPaymentMethod(state, holder, key, isExpanded) {
+  if (isExpanded && typeof holder?.[key] === 'string') holder[key] = requireObject(state.paymentMethods, holder[key]);
+}
+
+// Reads a fake customer, its default card as an id unless expanded.
+function readCustomer(state, id, params) {
+  const customer = requireObject(state.customers, id);
+  expandPaymentMethod(state, customer.invoice_settings, DEFAULT_PAYMENT_METHOD_FIELD, expandsField(params, CUSTOMER_DEFAULT_CARD_FIELD));
+  return customer;
+}
+
+// Reads a fake subscription, its own default card as an id unless expanded.
+function readSubscription(state, id, params) {
+  const subscription = requireObject(state.subscriptions, id);
+  expandPaymentMethod(state, subscription, DEFAULT_PAYMENT_METHOD_FIELD, expandsField(params, DEFAULT_PAYMENT_METHOD_FIELD));
+  return subscription;
+}
+
+// Reads a fake payment intent, its payment method as an id unless expanded.
+function readPaymentIntent(state, id, params) {
+  const intent = requireObject(state.paymentIntents, id);
+  expandPaymentMethod(state, intent, PAYMENT_METHOD_FIELD, expandsField(params, PAYMENT_METHOD_FIELD));
+  return intent;
+}
+
+// Merges an update into a fake customer, keeping the invoice settings the update does not name.
+function updateCustomer(state, id, params) {
+  const customer = requireObject(state.customers, id);
+  const updated = { ...customer, ...params, invoice_settings: { ...customer.invoice_settings, ...params.invoice_settings } };
+  state.customers.set(id, updated);
+  return structuredClone(updated);
 }
 
 // Replaces the price of the items named in a subscription update.
@@ -362,6 +415,8 @@ function resetState(state, { catalog }) {
   state.subscriptions = new Map();
   state.invoices = new Map();
   state.charges = new Map();
+  state.paymentIntents = new Map();
+  state.paymentMethods = new Map();
   state.previewAmountDue = 0;
   state.prices = catalog ? CATALOG_PRICE_SPECS.map((spec) => stripePrice(spec.tier, spec.cycle, spec.founder)) : [];
   state.products = [];
@@ -373,11 +428,13 @@ function installDefaults(fake, options) {
   const { state } = fake;
   resetState(state, options);
   fake.customers.create.mockImplementation(async (params) => {
-    const customer = { id: nextId(state, 'cus'), object: 'customer', email: params?.email ?? null, metadata: params?.metadata ?? {} };
+    const customer = { id: nextId(state, 'cus'), object: 'customer', email: params?.email ?? null, metadata: params?.metadata ?? {}, invoice_settings: { default_payment_method: null } };
     state.customers.set(customer.id, customer);
     return structuredClone(customer);
   });
-  fake.customers.retrieve.mockImplementation(async (id) => requireObject(state.customers, id));
+  fake.customers.retrieve.mockImplementation(async (id, params) => readCustomer(state, id, params));
+  fake.customers.update.mockImplementation(async (id, params = {}) => updateCustomer(state, id, params));
+  fake.paymentIntents.retrieve.mockImplementation(async (id, params) => readPaymentIntent(state, id, params));
   fake.checkout.sessions.create.mockImplementation(async (params) => {
     const id = nextId(state, 'cs');
     const session = { ...stripeCheckoutSession({ id, customer: params.customer, trainerId: params.client_reference_id, status: 'open', paymentStatus: 'unpaid' }), url: checkoutUrlOf(id) };
@@ -391,11 +448,12 @@ function installDefaults(fake, options) {
     state.sessions.set(id, expired);
     return structuredClone(expired);
   });
-  fake.subscriptions.retrieve.mockImplementation(async (id) => requireObject(state.subscriptions, id));
+  fake.subscriptions.retrieve.mockImplementation(async (id, params) => readSubscription(state, id, params));
   fake.subscriptions.update.mockImplementation(async (id, params = {}) => {
     const subscription = requireObject(state.subscriptions, id);
     if (params.items) applyItemChanges(subscription, params.items, state.prices);
     if ('cancel_at_period_end' in params) subscription.cancel_at_period_end = params.cancel_at_period_end;
+    if (DEFAULT_PAYMENT_METHOD_FIELD in params) subscription.default_payment_method = params.default_payment_method;
     state.subscriptions.set(id, subscription);
     return structuredClone(subscription);
   });
@@ -442,13 +500,14 @@ function installDefaults(fake, options) {
 }
 
 /**
- * Builds a Stripe SDK stand-in: vi.fn at the SDK method paths over in-memory state (expand ignored, so expandable fields are ids), real webhooks.
+ * Builds a Stripe SDK stand-in: vi.fn at the SDK method paths over in-memory state (only payment methods are expanded; other expandable fields are ids), real webhooks.
  * @param {{ catalog?: boolean }} [options] - catalog false starts with no prices (for the catalog sync)
  * @returns {object} the fake client, with `state` and `reset()` (call reset in beforeEach: the vitest config resets every mock)
  */
 export function createStripeFake({ catalog = true } = {}) {
   const fake = {
-    customers: { create: vi.fn(), retrieve: vi.fn() },
+    customers: { create: vi.fn(), retrieve: vi.fn(), update: vi.fn() },
+    paymentIntents: { retrieve: vi.fn() },
     checkout: { sessions: { create: vi.fn(), retrieve: vi.fn(), expire: vi.fn() } },
     subscriptions: { retrieve: vi.fn(), update: vi.fn(), cancel: vi.fn() },
     invoices: { retrieve: vi.fn(), list: vi.fn(), voidInvoice: vi.fn(), createPreview: vi.fn() },
@@ -568,4 +627,20 @@ export function seedStripePaidTrainer(world, fake, spec) {
     stripeCharge({ id: ids.firstChargeId, paymentIntent: ids.firstPaymentIntentId, amount: Math.round(amount * 100), customer: ids.customerId }),
   );
   return { ...trainer, ...ids, subscriptionRowId, amount };
+}
+
+/**
+ * Seeds the cards of a paid invoice: the customer with its default card, and the intent that paid with another card.
+ * @param {object} fake - the Stripe fake
+ * @param {{ customerId: string, paymentIntentId: string, payingCard: object, defaultCard?: object | null }} spec - cards from stripePaymentMethod
+ */
+export function seedInvoiceCards(fake, { customerId, paymentIntentId, payingCard, defaultCard = null }) {
+  for (const card of [payingCard, defaultCard]) if (card) fake.state.paymentMethods.set(card.id, card);
+  fake.state.customers.set(customerId, { id: customerId, object: 'customer', metadata: {}, invoice_settings: { default_payment_method: defaultCard?.id ?? null } });
+  fake.state.paymentIntents.set(paymentIntentId, { id: paymentIntentId, object: 'payment_intent', status: 'succeeded', customer: customerId, payment_method: payingCard?.id ?? null });
+}
+
+// Id of the default card a fake customer holds now.
+export function defaultCardOf(fake, customerId) {
+  return fake.state.customers.get(customerId)?.invoice_settings.default_payment_method ?? null;
 }

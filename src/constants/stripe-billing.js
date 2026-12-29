@@ -19,6 +19,9 @@ export const STRIPE_SUBSCRIPTION_STATUSES = Object.freeze({
   CANCELED: 'canceled',
 });
 
+// Stripe statuses of a subscription that is running.
+export const LIVE_STRIPE_SUBSCRIPTION_STATUSES = Object.freeze([STRIPE_SUBSCRIPTION_STATUSES.ACTIVE, STRIPE_SUBSCRIPTION_STATUSES.TRIALING]);
+
 // Stripe Checkout Session statuses.
 export const STRIPE_SESSION_STATUSES = Object.freeze({
   OPEN: 'open',

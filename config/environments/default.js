@@ -350,6 +350,7 @@ export default {
     platformPlan: {
       checkout: { max: 5, timeWindow: '1 minute' },
       cancel: { max: 5, timeWindow: '1 minute' },
+      reactivate: { max: 5, timeWindow: '1 minute' },
       change: { max: 5, timeWindow: '1 minute' },
       portal: { max: 10, timeWindow: '1 minute' },
       activeStudents: { max: 20, timeWindow: '1 minute' },

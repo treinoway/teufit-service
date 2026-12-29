@@ -20,6 +20,7 @@ import {
   isTierUpgrade,
 } from '../constants/platform-plan.js';
 import {
+  LIVE_STRIPE_SUBSCRIPTION_STATUSES,
   STRIPE_BILLING_REASONS,
   STRIPE_ERRORS,
   STRIPE_EVENT_TYPES,
@@ -31,6 +32,7 @@ import { callStripe } from '../billing/stripe-client.js';
 import { WITH_INVOICE_PAYMENTS, fromUnix, idOf, invoicePeriodStart, invoiceSubscriptionId, readSubscriptionTerms } from '../billing/stripe-objects.js';
 import { getBillingSettings } from '../helpers/platform-billing.js';
 import { downgradeSubscriptionToFree, enforceStudentCapAfterDowngrade, reactivateStudentsUpToCap } from './platform-plan-service.js';
+import { adoptPayingCardQuietly } from './platform-default-card-service.js';
 import { recordOverdueInvoice, recordPaidInvoice } from './platform-payment-records.js';
 import {
   cancelStripeSubscriptionQuietly,
@@ -45,7 +47,6 @@ import { WITH_RECIPIENT, notifyOnce } from './platform-billing-notifications.js'
 
 const TRANSACTION_TIMEOUT_MS = 15_000;
 const LOG_PREFIX = '[stripe-webhook]';
-const LIVE_SUBSCRIPTION_STATUSES = Object.freeze([STRIPE_SUBSCRIPTION_STATUSES.ACTIVE, STRIPE_SUBSCRIPTION_STATUSES.TRIALING]);
 const NO_OPEN_CHECKOUT = Object.freeze({ stripeCheckoutSessionId: null, checkoutPendingSince: null });
 const NO_CHECKOUT_TERMS = Object.freeze({ ...NO_OPEN_CHECKOUT, billingCycle: null, priceAmount: null, founderPricing: false });
 
@@ -122,7 +123,7 @@ function isChargedInvoice(invoice) {
 // Links the paid checkout to the row while it still holds the session and records its first payment; the students follow the cap of the new tier.
 async function linkPaidCheckout(tx, deps, event, { row, session, stripeSubscription, invoice }) {
   const terms = readSubscriptionTerms(stripeSubscription);
-  if (!terms || !LIVE_SUBSCRIPTION_STATUSES.includes(stripeSubscription.status)) {
+  if (!terms || !LIVE_STRIPE_SUBSCRIPTION_STATUSES.includes(stripeSubscription.status)) {
     reportOrphan(deps, event, { trainerId: row.trainerId, stripeSubscriptionId: stripeSubscription.id, status: stripeSubscription.status });
     return null;
   }
@@ -245,7 +246,7 @@ async function settleUnheldInvoice(deps, event, invoice) {
   await commitEvent(deps, event);
 }
 
-// invoice.paid: records the payment of the invoice Stripe holds now and applies the period, renewal or upgrade it pays.
+// invoice.paid: records the payment of the invoice Stripe holds now and applies the period, renewal or upgrade it pays; its card then becomes the default.
 async function handleInvoicePaid(deps, event) {
   const invoice = await callStripe(() => deps.stripe.invoices.retrieve(event.data.object.id, WITH_INVOICE_PAYMENTS));
   const subscriptionId = invoiceSubscriptionId(invoice);
@@ -253,7 +254,10 @@ async function handleInvoicePaid(deps, event) {
   const row = await deps.prisma.platformSubscription.findUnique({ where: { stripeSubscriptionId: subscriptionId } });
   if (!row) return settleUnheldInvoice(deps, event, invoice);
   const stripeSubscription = await callStripe(() => deps.stripe.subscriptions.retrieve(subscriptionId));
-  return commitEvent(deps, event, (tx) => applyPaidInvoice(tx, deps, { row, invoice, stripeSubscription }));
+  return commitEvent(deps, event, async (tx) => {
+    await applyPaidInvoice(tx, deps, { row, invoice, stripeSubscription });
+    return () => adoptPayingCardQuietly(deps.stripe, { invoice, stripeSubscription, trainerId: row.trainerId }, deps.logger);
+  });
 }
 
 // Records the unpaid renewal and puts the plan PAST_DUE, keeping the first pastDueSince of the episode (the job sends the email).

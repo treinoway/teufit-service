@@ -23246,7 +23246,7 @@
                 "platform-plan"
               ]
             },
-            "description": "Current platform subscription plan, limits and usage for the authenticated trainer. Billing fields are always present, with platform billing on or off: billingEnabled, billingCycle (MONTHLY|YEARLY|null), priceAmount (BRL per cycle), trialEndsAt (stays set after the trial), betaEndsAt (only tier BETA with BETA_END_DATE set), pendingTier (scheduled downgrade, upgrade awaiting its prorated charge, or for tier BETA the plan bought during the beta that starts on currentPeriodStart), currentPeriodStart (start of the stored billing period, null when absent; in the future for a BETA trainer who paid the first charge early), founder {eligible, active, discountPercent, expiresAt}, paymentMethod {billingType} or null (null unless linked to an Asaas subscription). The same fields are returned in GET /me under platformPlan. Tiers: FREE|STARTER|PRO|PLATINUM|DIAMOND|BETA. GET /trainer/platform-plan only (not in /me): checkoutPending (true while a checkout is open and its first charge unpaid) and guaranteeReason (why guarantee.eligible is false for a plan that paid: OTHER_PAYMENT, WINDOW_ENDED, AI_ACTIONS_EXCEEDED, AI_MESSAGES_EXCEEDED, first that applies in that order; null while eligible or when nothing was paid)."
+            "description": "Current platform subscription plan, limits and usage for the authenticated trainer. Billing fields are always present, with platform billing on or off: billingEnabled, billingCycle (MONTHLY|YEARLY|null), priceAmount (BRL per cycle), trialEndsAt (stays set after the trial), betaEndsAt (only tier BETA with BETA_END_DATE set), pendingTier (scheduled downgrade, upgrade awaiting its prorated charge, or for tier BETA the plan bought during the beta that starts on currentPeriodStart), currentPeriodStart (start of the stored billing period, null when absent; in the future for a BETA trainer who paid the first charge early), founder {eligible, active, discountPercent, expiresAt}, paymentMethod {billingType} or null (null unless linked to an Asaas subscription). The same fields are returned in GET /me under platformPlan. Tiers: FREE|STARTER|PRO|PLATINUM|DIAMOND|BETA. GET /trainer/platform-plan only (not in /me): checkoutPending (true while a checkout is open and its first charge unpaid), pendingUpgradePayment {amount (BRL left to pay), invoiceUrl, expiresAt} (open invoice a pending upgrade waits for; null when nothing is due or Stripe could not be read) and guaranteeReason (why guarantee.eligible is false for a plan that paid: OTHER_PAYMENT, WINDOW_ENDED, AI_ACTIONS_EXCEEDED, AI_MESSAGES_EXCEEDED, first that applies in that order; null while eligible or when nothing was paid)."
           },
           "response": [
             {
@@ -23270,7 +23270,7 @@
                     "platform-plan"
                   ]
                 },
-                "description": "Current platform subscription plan, limits and usage for the authenticated trainer. Billing fields are always present, with platform billing on or off: billingEnabled, billingCycle (MONTHLY|YEARLY|null), priceAmount (BRL per cycle), trialEndsAt (stays set after the trial), betaEndsAt (only tier BETA with BETA_END_DATE set), pendingTier (scheduled downgrade, upgrade awaiting its prorated charge, or for tier BETA the plan bought during the beta that starts on currentPeriodStart), currentPeriodStart (start of the stored billing period, null when absent; in the future for a BETA trainer who paid the first charge early), founder {eligible, active, discountPercent, expiresAt}, paymentMethod {billingType} or null (null unless linked to an Asaas subscription). The same fields are returned in GET /me under platformPlan. Tiers: FREE|STARTER|PRO|PLATINUM|DIAMOND|BETA. GET /trainer/platform-plan only (not in /me): checkoutPending (true while a checkout is open and its first charge unpaid) and guaranteeReason (why guarantee.eligible is false for a plan that paid: OTHER_PAYMENT, WINDOW_ENDED, AI_ACTIONS_EXCEEDED, AI_MESSAGES_EXCEEDED, first that applies in that order; null while eligible or when nothing was paid)."
+                "description": "Current platform subscription plan, limits and usage for the authenticated trainer. Billing fields are always present, with platform billing on or off: billingEnabled, billingCycle (MONTHLY|YEARLY|null), priceAmount (BRL per cycle), trialEndsAt (stays set after the trial), betaEndsAt (only tier BETA with BETA_END_DATE set), pendingTier (scheduled downgrade, upgrade awaiting its prorated charge, or for tier BETA the plan bought during the beta that starts on currentPeriodStart), currentPeriodStart (start of the stored billing period, null when absent; in the future for a BETA trainer who paid the first charge early), founder {eligible, active, discountPercent, expiresAt}, paymentMethod {billingType} or null (null unless linked to an Asaas subscription). The same fields are returned in GET /me under platformPlan. Tiers: FREE|STARTER|PRO|PLATINUM|DIAMOND|BETA. GET /trainer/platform-plan only (not in /me): checkoutPending (true while a checkout is open and its first charge unpaid), pendingUpgradePayment {amount (BRL left to pay), invoiceUrl, expiresAt} (open invoice a pending upgrade waits for; null when nothing is due or Stripe could not be read) and guaranteeReason (why guarantee.eligible is false for a plan that paid: OTHER_PAYMENT, WINDOW_ENDED, AI_ACTIONS_EXCEEDED, AI_MESSAGES_EXCEEDED, first that applies in that order; null while eligible or when nothing was paid)."
               },
               "status": "OK",
               "code": 200,
@@ -23282,7 +23282,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"tier\": \"PRO\",\n  \"status\": \"ACTIVE\",\n  \"currentPeriodStart\": \"2026-12-04T12:00:00.000Z\",\n  \"currentPeriodEnd\": \"2027-01-04T12:00:00.000Z\",\n  \"cancelAtPeriodEnd\": false,\n  \"billingEnabled\": true,\n  \"billingCycle\": \"MONTHLY\",\n  \"priceAmount\": 29.9,\n  \"trialEndsAt\": \"2026-12-18T12:00:00.000Z\",\n  \"betaEndsAt\": null,\n  \"pendingTier\": null,\n  \"founder\": {\n    \"eligible\": true,\n    \"active\": true,\n    \"discountPercent\": 40,\n    \"expiresAt\": null\n  },\n  \"paymentMethod\": {\n    \"billingType\": \"PIX\"\n  },\n  \"guarantee\": {\n    \"eligible\": true,\n    \"endsAt\": \"2026-12-11T12:00:00.000Z\"\n  },\n  \"checkoutPending\": false,\n  \"guaranteeReason\": null,\n  \"limits\": {\n    \"studentCap\": 30,\n    \"aiActionsPerStudent\": 10,\n    \"aiActionsTrainerCap\": 300,\n    \"branding\": false,\n    \"championships\": false\n  },\n  \"usage\": {\n    \"aiActions\": {\n      \"total\": 42,\n      \"cap\": 300,\n      \"byStudent\": [\n        {\n          \"studentId\": \"3f8a6c2e-1b4d-4e7a-9c05-6d2e8f1a7b34\",\n          \"actions\": 7,\n          \"cap\": 10\n        }\n      ]\n    },\n    \"students\": {\n      \"active\": 12,\n      \"blocked\": 0,\n      \"cap\": 30\n    }\n  }\n}"
+              "body": "{\n  \"tier\": \"PRO\",\n  \"status\": \"ACTIVE\",\n  \"currentPeriodStart\": \"2026-12-04T12:00:00.000Z\",\n  \"currentPeriodEnd\": \"2027-01-04T12:00:00.000Z\",\n  \"cancelAtPeriodEnd\": false,\n  \"billingEnabled\": true,\n  \"billingCycle\": \"MONTHLY\",\n  \"priceAmount\": 29.9,\n  \"trialEndsAt\": \"2026-12-18T12:00:00.000Z\",\n  \"betaEndsAt\": null,\n  \"pendingTier\": null,\n  \"founder\": {\n    \"eligible\": true,\n    \"active\": true,\n    \"discountPercent\": 40,\n    \"expiresAt\": null\n  },\n  \"paymentMethod\": {\n    \"billingType\": \"PIX\"\n  },\n  \"guarantee\": {\n    \"eligible\": true,\n    \"endsAt\": \"2026-12-11T12:00:00.000Z\"\n  },\n  \"checkoutPending\": false,\n  \"guaranteeReason\": null,\n  \"pendingUpgradePayment\": null,\n  \"limits\": {\n    \"studentCap\": 30,\n    \"aiActionsPerStudent\": 10,\n    \"aiActionsTrainerCap\": 300,\n    \"branding\": false,\n    \"championships\": false\n  },\n  \"usage\": {\n    \"aiActions\": {\n      \"total\": 42,\n      \"cap\": 300,\n      \"byStudent\": [\n        {\n          \"studentId\": \"3f8a6c2e-1b4d-4e7a-9c05-6d2e8f1a7b34\",\n          \"actions\": 7,\n          \"cap\": 10\n        }\n      ]\n    },\n    \"students\": {\n      \"active\": 12,\n      \"blocked\": 0,\n      \"cap\": 30\n    }\n  }\n}"
             }
           ]
         },
@@ -23502,6 +23502,105 @@
             "description": "Schedule cancellation at the end of the current billing period. Subscription remains active until currentPeriodEnd. 409 PLATFORM_PLAN_NO_PAID_SUBSCRIPTION when the plan has no paid subscription (e.g. BETA).\n\nWith platform billing on the 200 also carries `refunded`:\n- inside the 7-day guarantee (`guarantee.eligible` of GET /trainer/platform-plan): the first payment is refunded in Stripe and the plan ends at once -> `{ \"cancelAtPeriodEnd\": false, \"refunded\": true }`\n- outside it: `{ \"cancelAtPeriodEnd\": true, \"refunded\": false }`\n- unpaid checkout dropped: `{ \"cancelAtPeriodEnd\": false }`\n\nWith platform billing off the answer stays `{ \"cancelAtPeriodEnd\": true }`.\n\nErrors: 409 PLATFORM_PLAN_CHECKOUT_CONFLICT (resource.conflict) when the plan or the payment changed meanwhile; 502 PLATFORM_PLAN_REFUND_FAILED (platformPlan.refundFailed) when Stripe refuses the refund - nothing changes and the call can be retried."
           },
           "response": []
+        },
+        {
+          "name": "Reactivate Plan (undo cancellation)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/trainer/platform-plan/reactivate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trainer",
+                "platform-plan",
+                "reactivate"
+              ]
+            },
+            "description": "Takes back a cancellation scheduled for the end of the period while the plan still runs. Nothing is charged now: the renewal goes back to its normal date and amount (the lower price when a downgrade is scheduled). A plan that is not cancelled answers the same. The card that paid the latest invoice becomes the default one, unless a newer card was saved. Answers 409 resource.conflict when there is no paid Stripe subscription, the plan is not active or its period is over, or it changed meanwhile; 502 platformPlan.checkoutFailed when Stripe fails; 404 while platform billing is off. Rate limited: 5 requests/minute."
+          },
+          "response": [
+            {
+              "name": "Reactivate Plan - 200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/trainer/platform-plan/reactivate",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "trainer",
+                    "platform-plan",
+                    "reactivate"
+                  ]
+                },
+                "description": "Takes back a cancellation scheduled for the end of the period while the plan still runs. Nothing is charged now: the renewal goes back to its normal date and amount (the lower price when a downgrade is scheduled). A plan that is not cancelled answers the same. The card that paid the latest invoice becomes the default one, unless a newer card was saved. Answers 409 resource.conflict when there is no paid Stripe subscription, the plan is not active or its period is over, or it changed meanwhile; 502 platformPlan.checkoutFailed when Stripe fails; 404 while platform billing is off. Rate limited: 5 requests/minute."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"cancelAtPeriodEnd\": false,\n  \"nextChargeAt\": \"2027-01-20T15:00:00.000Z\",\n  \"nextChargeAmount\": 79.9,\n  \"cardStatus\": \"OK\",\n  \"card\": {\n    \"brand\": \"visa\",\n    \"last4\": \"4242\"\n  }\n}"
+            },
+            {
+              "name": "Reactivate Plan - 409 Not Allowed",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/trainer/platform-plan/reactivate",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "trainer",
+                    "platform-plan",
+                    "reactivate"
+                  ]
+                },
+                "description": "Takes back a cancellation scheduled for the end of the period while the plan still runs. Nothing is charged now: the renewal goes back to its normal date and amount (the lower price when a downgrade is scheduled). A plan that is not cancelled answers the same. The card that paid the latest invoice becomes the default one, unless a newer card was saved. Answers 409 resource.conflict when there is no paid Stripe subscription, the plan is not active or its period is over, or it changed meanwhile; 502 platformPlan.checkoutFailed when Stripe fails; 404 while platform billing is off. Rate limited: 5 requests/minute."
+              },
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "body": "{\n  \"error\": \"PLATFORM_PLAN_CHANGE_NOT_ALLOWED\",\n  \"messageCode\": \"resource.conflict\",\n  \"message\": \"This plan can no longer be reactivated.\",\n  \"details\": {}\n}"
+            }
+          ]
         },
         {
           "name": "Open Billing Portal",

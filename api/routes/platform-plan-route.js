@@ -13,11 +13,14 @@ import {
 import { isBillingEnabledForUser } from '../../src/helpers/platform-billing.js';
 import { createBillingCheckout } from '../../src/services/platform-checkout-service.js';
 import { changeBillingTier, previewBillingTierChange } from '../../src/services/platform-tier-change-service.js';
+import { getPendingUpgradePayment } from '../../src/services/platform-pending-upgrade-service.js';
 import { cancelPlan, createPortalSession } from '../../src/services/platform-subscription-service.js';
+import { reactivatePlan } from '../../src/services/platform-reactivate-service.js';
 import {
   getPlatformPlanSchema,
   checkoutSchema,
   cancelPlanSchema,
+  reactivatePlanSchema,
   changePlanSchema,
   previewPlanChangeSchema,
   getPlanCatalogSchema,
@@ -34,7 +37,7 @@ function hasNoBody(headers) {
   return headers['transfer-encoding'] === undefined;
 }
 
-// Drops a JSON content-type sent without a body so the bodiless cancel call is not rejected by the JSON parser.
+// Drops a JSON content-type sent without a body so a bodiless call (cancel, reactivate, portal) is not rejected by the JSON parser.
 async function ignoreEmptyJsonContentType(request) {
   // deviation: locked e2e sends content-type json with empty body
   if (hasNoBody(request.headers)) delete request.headers['content-type'];
@@ -80,7 +83,10 @@ export async function platformPlanRoutes(fastify) {
       ]);
 
       const totalAiActions = aiUsageByStudent.reduce((sum, row) => sum + row._count._all, 0);
-      const billingFields = await buildTrainerPlanBillingFields(prisma, subscription, trainer.id);
+      const [billingFields, pendingUpgradePayment] = await Promise.all([
+        buildTrainerPlanBillingFields(prisma, subscription, trainer.id),
+        getPendingUpgradePayment(fastify.stripe, subscription, request.log),
+      ]);
 
       return reply.send({
         tier,
@@ -89,6 +95,7 @@ export async function platformPlanRoutes(fastify) {
         currentPeriodEnd: subscription?.currentPeriodEnd ?? null,
         cancelAtPeriodEnd: subscription?.cancelAtPeriodEnd ?? false,
         ...billingFields,
+        pendingUpgradePayment,
         limits: {
           studentCap: limits.studentCap === Infinity ? null : limits.studentCap,
           aiActionsPerStudent: limits.aiActionsPerStudent === Infinity ? null : limits.aiActionsPerStudent,
@@ -151,6 +158,20 @@ export async function platformPlanRoutes(fastify) {
       const result = await cancelPlan(prisma, fastify.stripe, trainer.id, request.log);
 
       return reply.send(result);
+    },
+  );
+
+  fastify.post(
+    '/trainer/platform-plan/reactivate',
+    {
+      onRequest: ignoreEmptyJsonContentType,
+      preHandler: stripeBillingOnly,
+      schema: reactivatePlanSchema,
+      config: { rateLimit: config.rateLimit.platformPlan.reactivate },
+    },
+    async (request, reply) => {
+      const trainer = await resolveTrainer(prisma, request.user.id);
+      return reply.send(await reactivatePlan(prisma, fastify.stripe, trainer.id, request.log));
     },
   );
 

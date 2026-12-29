@@ -5,7 +5,8 @@ import { setupApp } from '../helpers/setup-app.js';
 import { cleanDatabase } from '../helpers/db-cleanup.js';
 import { signupVerified } from '../helpers/signup-user.js';
 import { DAY_MS, enableBilling, restoreBillingConfig } from '../helpers/platform-billing-fixtures.js';
-import { amountOf, checkoutUrlOf, createStripeFake, restoreStripeConfig, stripeSubscription, useStripeConfig } from '../helpers/stripe-billing-fixtures.js';
+import { amountOf, checkoutUrlOf, createStripeFake, hostedInvoiceUrlOf, restoreStripeConfig, seedInvoiceCards, stripePaymentMethod, stripeSubscription, useStripeConfig } from '../helpers/stripe-billing-fixtures.js';
+import { useIncludablePayments } from '../helpers/stripe-review-fixes-fakes.js';
 
 const hasDatabaseUrl = !!process.env.DATABASE_URL;
 const e2eDescribe = hasDatabaseUrl ? describe : describe.skip;
@@ -118,6 +119,27 @@ e2eDescribe('e2e: platform plan routes', () => {
       expect(body.usage.students.cap).toBe(3);
       expect(body.usage.aiActions.total).toBe(0);
       expect(body.cancelAtPeriodEnd).toBe(false);
+    });
+
+    it('returns the open invoice of a pending upgrade in pendingUpgradePayment', async () => {
+      const { trainerId, accessToken } = await createTrainerWithToken();
+      const invoiceId = 'in_e2e_pending_upgrade';
+      const subscriptionId = 'sub_e2e_pending_upgrade';
+      const expiresAt = 1798652609;
+      await seedStripePaidPlan(trainerId, subscriptionId);
+      await prisma.platformSubscription.update({ where: { trainerId }, data: { pendingTier: 'DIAMOND', stripePendingInvoiceId: invoiceId } });
+      useIncludablePayments(stripe);
+      Object.assign(stripe.state.subscriptions.get(subscriptionId), { latest_invoice: invoiceId, pending_update: { expires_at: expiresAt, subscription_items: [] } });
+      stripe.state.invoices.set(invoiceId, { id: invoiceId, object: 'invoice', status: 'open', amount_due: 6000, amount_remaining: 6000, hosted_invoice_url: hostedInvoiceUrlOf(invoiceId) });
+
+      const res = await app.inject({
+        method: 'GET',
+        url: '/trainer/platform-plan',
+        headers: { authorization: `Bearer ${accessToken}` },
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.json().pendingUpgradePayment).toEqual({ amount: 60, invoiceUrl: hostedInvoiceUrlOf(invoiceId), expiresAt: new Date(expiresAt * 1000).toISOString() });
     });
 
     it('returns 401 without auth', async () => {
@@ -250,6 +272,57 @@ e2eDescribe('e2e: platform plan routes', () => {
         method: 'POST',
         url: '/trainer/platform-plan/cancel',
       });
+      expect(res.statusCode).toBe(401);
+    });
+  });
+
+  describe('POST /trainer/platform-plan/reactivate', () => {
+    const SUBSCRIPTION_ID = 'sub_e2e_plan_reactivate';
+    const post = (action, accessToken) =>
+      app.inject({
+        method: 'POST',
+        url: `/trainer/platform-plan/${action}`,
+        headers: accessToken ? { authorization: `Bearer ${accessToken}` } : {},
+      });
+
+    beforeEach(() => {
+      enableBilling();
+    });
+
+    it('returns 200 with the next charge and takes the cancellation back', async () => {
+      const { trainerId, accessToken } = await createTrainerWithToken();
+      await seedStripePaidPlan(trainerId, SUBSCRIPTION_ID);
+      const customer = `cus_${SUBSCRIPTION_ID}`;
+      const defaultCard = stripePaymentMethod({ id: 'pm_e2e', customer, created: new Date(), card: { exp_year: new Date().getFullYear() + 5 } });
+      seedInvoiceCards(stripe, { customerId: customer, paymentIntentId: 'pi_e2e', payingCard: null, defaultCard });
+      expect((await post('cancel', accessToken)).json().cancelAtPeriodEnd).toBe(true);
+
+      const res = await post('reactivate', accessToken);
+
+      const sub = await prisma.platformSubscription.findUnique({ where: { trainerId } });
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual({
+        cancelAtPeriodEnd: false,
+        nextChargeAt: sub.currentPeriodEnd.toISOString(),
+        nextChargeAmount: amountOf('PRO', 'MONTHLY'),
+        cardStatus: 'OK',
+        card: { brand: 'visa', last4: '4242' },
+      });
+      expect(sub.cancelAtPeriodEnd).toBe(false);
+    });
+
+    it('returns 409 in the unified error shape for a plan that is not paid', async () => {
+      const { accessToken } = await createTrainerWithToken();
+
+      const res = await post('reactivate', accessToken);
+
+      expect(res.statusCode).toBe(409);
+      expect(res.json()).toMatchObject({ error: 'PLATFORM_PLAN_NO_PAID_SUBSCRIPTION', messageCode: 'resource.conflict', message: expect.any(String) });
+    });
+
+    it('returns 401 without auth', async () => {
+      const res = await post('reactivate');
+
       expect(res.statusCode).toBe(401);
     });
   });
