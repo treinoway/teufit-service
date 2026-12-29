@@ -5,6 +5,7 @@ import {
   ASAAS_BILLING_TYPES,
   ASAAS_CYCLES,
   GUARANTEE_REASONS,
+  RENEWAL_CARD_STATUSES,
   TIER_CHANGE_KINDS,
 } from '../../src/constants/platform-plan.js';
 
@@ -135,6 +136,16 @@ const platformPlanResponseSchema = {
       description:
         'Why the 7-day guarantee does not refund a plan that was paid, the first that applies in this order: another payment was ever paid (OTHER_PAYMENT), the 7 days are over (WINDOW_ENDED), too many iArnold actions (AI_ACTIONS_EXCEEDED) or messages (AI_MESSAGES_EXCEEDED) since paying; null while eligible or when nothing was paid',
     },
+    pendingUpgradePayment: {
+      type: 'object',
+      nullable: true,
+      description: 'Open invoice a pending upgrade waits for; null when nothing is due or Stripe could not be read',
+      properties: {
+        amount: { type: 'number', description: 'What is left to pay, in BRL' },
+        invoiceUrl: { ...NULLABLE_STRING, description: 'Stripe-hosted page to pay the invoice on' },
+        expiresAt: { ...NULLABLE_DATE_TIME, description: 'When the upgrade is dropped if the invoice is still unpaid' },
+      },
+    },
     limits: limitsSchema,
     usage: usageSchema,
   },
@@ -216,6 +227,45 @@ export const cancelPlanSchema = {
       properties: {
         cancelAtPeriodEnd: { type: 'boolean', description: 'false when the plan ended now (refund under the guarantee, or an unpaid checkout dropped)' },
         refunded: { type: 'boolean', description: 'Whether the first payment was refunded under the 7-day guarantee' },
+      },
+    },
+    401: errorResponseSchema,
+    403: errorResponseSchema,
+    404: errorResponseSchema,
+    409: errorResponseSchema,
+    500: errorResponseSchema,
+    502: errorResponseSchema,
+  },
+};
+
+// ─── POST /trainer/platform-plan/reactivate ───────────────────────────────────
+
+export const reactivatePlanSchema = {
+  tags: ['Platform Plan'],
+  summary: 'Undo a scheduled cancellation',
+  description:
+    'Takes back a cancellation scheduled for the end of the period while the plan still runs. Nothing is charged now: the renewal goes back to its normal date and amount (the lower price when a downgrade is scheduled). A plan that is not cancelled answers the same. The card that paid the latest invoice becomes the default one, unless a newer card was saved. Answers 409 resource.conflict when there is no paid Stripe subscription, the plan is not active or its period is over, or it changed meanwhile; 502 platformPlan.checkoutFailed when Stripe fails; 404 while platform billing is off.',
+  security: [{ bearerAuth: [] }],
+  headers: authHeaders,
+  response: {
+    200: {
+      type: 'object',
+      required: ['cancelAtPeriodEnd', 'nextChargeAt', 'nextChargeAmount', 'cardStatus', 'card'],
+      properties: {
+        cancelAtPeriodEnd: { type: 'boolean', description: 'Always false: the plan renews' },
+        nextChargeAt: { type: 'string', format: 'date-time', description: 'When the renewal is charged' },
+        nextChargeAmount: { type: 'number', description: 'What the renewal charges, in BRL' },
+        cardStatus: {
+          type: 'string',
+          enum: Object.values(RENEWAL_CARD_STATUSES),
+          description: 'Default card for the renewal: OK, MISSING (none saved), EXPIRING (over before the charge) or UNKNOWN (Stripe could not be read)',
+        },
+        card: {
+          type: 'object',
+          nullable: true,
+          description: 'Default card; null when cardStatus is MISSING or UNKNOWN',
+          properties: { brand: { type: 'string' }, last4: { type: 'string' } },
+        },
       },
     },
     401: errorResponseSchema,

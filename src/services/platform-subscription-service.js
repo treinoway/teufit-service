@@ -76,14 +76,14 @@ async function markCancelledAtPeriodEnd(prisma, subscription) {
   return count > 0;
 }
 
-// Takes cancel_at_period_end back at Stripe after the row moved, so Stripe and the row agree; a failure is logged for a check by hand.
-async function rollBackScheduledCancellation(stripe, { stripeSubscriptionId, trainerId }, logger) {
+// Puts cancel_at_period_end back to its previous value at Stripe when the row could not follow, so both agree; a failure is logged for a check by hand.
+export async function rollBackCancelAtPeriodEnd(stripe, { stripeSubscriptionId, trainerId }, previousValue, logger) {
   try {
-    await stripe.subscriptions.update(stripeSubscriptionId, { cancel_at_period_end: false });
+    await stripe.subscriptions.update(stripeSubscriptionId, { cancel_at_period_end: previousValue });
   } catch (err) {
     logger.error(
       { event: PLATFORM_BILLING_LOG_EVENTS.CANCEL_ROLLBACK_FAILED, errorType: err?.type ?? null, trainerId, stripeSubscriptionId },
-      '[platform-billing] scheduled cancellation not rolled back at Stripe; check the subscription in the Stripe Dashboard',
+      '[platform-billing] cancel_at_period_end not rolled back at Stripe; check the subscription in the Stripe Dashboard',
     );
   }
 }
@@ -97,7 +97,7 @@ async function scheduleCancellation(prisma, stripe, subscription, logger) {
   if (subscription.cancelAtPeriodEnd) return { ...SCHEDULED_CANCELLATION };
   await callStripe(() => stripe.subscriptions.update(subscription.stripeSubscriptionId, { cancel_at_period_end: true }));
   if (await markCancelledAtPeriodEnd(prisma, subscription)) return { ...SCHEDULED_CANCELLATION };
-  await rollBackScheduledCancellation(stripe, subscription, logger);
+  await rollBackCancelAtPeriodEnd(stripe, subscription, false, logger);
   throw planChangedConflict();
 }
 
