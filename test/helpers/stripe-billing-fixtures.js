@@ -170,6 +170,7 @@ export function stripeInvoice({
   periodStart,
   periodEnd,
   paidAt = null,
+  trainerId = null,
 }) {
   const subscriptionItem = subscriptionItemIdOf(subscription);
   return {
@@ -186,7 +187,7 @@ export function stripeInvoice({
     hosted_invoice_url: hostedInvoiceUrlOf(id),
     created: toUnix(periodStart),
     status_transitions: { paid_at: paidAt ? toUnix(paidAt) : null },
-    parent: { type: 'subscription_details', subscription_details: { subscription, metadata: {} } },
+    parent: { type: 'subscription_details', subscription_details: { subscription, metadata: trainerId ? { trainerId } : {} } },
     lines: {
       object: 'list',
       data: [
@@ -240,7 +241,7 @@ export function stripeDispute({ id, charge, paymentIntent, amount }) {
 }
 
 // Builds a Checkout Session in subscription mode as Stripe sends it in checkout.session.* events.
-export function stripeCheckoutSession({ id, subscription = null, customer, trainerId, status = 'complete', paymentStatus = 'paid' }) {
+export function stripeCheckoutSession({ id, subscription = null, customer, trainerId, status = 'complete', paymentStatus = 'paid', invoice = null }) {
   return {
     id,
     object: 'checkout.session',
@@ -249,6 +250,7 @@ export function stripeCheckoutSession({ id, subscription = null, customer, train
     payment_status: paymentStatus,
     customer,
     subscription,
+    invoice,
     client_reference_id: trainerId,
     metadata: { trainerId },
     url: status === 'open' ? checkoutUrlOf(id) : null,

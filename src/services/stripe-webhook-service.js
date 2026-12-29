@@ -29,7 +29,16 @@ import {
   UNIQUE_VIOLATION_CODE,
 } from '../constants/stripe-billing.js';
 import { callStripe } from '../billing/stripe-client.js';
-import { WITH_INVOICE_PAYMENTS, fromUnix, idOf, invoicePeriodStart, invoiceSubscriptionId, readSubscriptionTerms } from '../billing/stripe-objects.js';
+import {
+  WITH_INVOICE_PAYMENTS,
+  fromUnix,
+  idOf,
+  invoicePeriodStart,
+  invoiceSubscriptionId,
+  invoiceTrainerId,
+  readSubscriptionTerms,
+  toUnix,
+} from '../billing/stripe-objects.js';
 import { getBillingSettings } from '../helpers/platform-billing.js';
 import { downgradeSubscriptionToFree, enforceStudentCapAfterDowngrade, reactivateStudentsUpToCap } from './platform-plan-service.js';
 import { adoptPayingCardQuietly } from './platform-default-card-service.js';
@@ -120,22 +129,28 @@ function isChargedInvoice(invoice) {
   return invoice?.status === STRIPE_INVOICE_STATUSES.PAID && Number(invoice.amount_paid) > 0;
 }
 
-// Links the paid checkout to the row while it still holds the session and records its first payment; the students follow the cap of the new tier.
-async function linkPaidCheckout(tx, deps, event, { row, session, stripeSubscription, invoice }) {
+// Whether the row holds the subscription by now (another delivery linked it after the row was read).
+async function holdsSubscription(tx, row, stripeSubscriptionId) {
+  const current = await tx.platformSubscription.findUnique({ where: { id: row.id } });
+  return current?.stripeSubscriptionId === stripeSubscriptionId;
+}
+
+// Links the paid checkout to the row that holds its session and records its first payment; answers whether the row holds the subscription (onReleased runs when it let the session go).
+async function linkPaidCheckout(tx, deps, event, { row, session, stripeSubscription, invoice, onReleased }) {
   const terms = readSubscriptionTerms(stripeSubscription);
   if (!terms || !LIVE_STRIPE_SUBSCRIPTION_STATUSES.includes(stripeSubscription.status)) {
     reportOrphan(deps, event, { trainerId: row.trainerId, stripeSubscriptionId: stripeSubscription.id, status: stripeSubscription.status });
-    return null;
+    return false;
   }
   const data = linkedCheckoutData(row, session, stripeSubscription, terms);
   const { count } = await tx.platformSubscription.updateMany({ where: { id: row.id, stripeCheckoutSessionId: session.id }, data });
-  if (count === 0) {
-    reportOrphan(deps, event, { trainerId: row.trainerId, checkoutSessionId: session.id, stripeSubscriptionId: stripeSubscription.id });
-    return null;
+  if (count === 0 && !(await holdsSubscription(tx, row, stripeSubscription.id))) {
+    onReleased();
+    return false;
   }
   if (isChargedInvoice(invoice)) await recordPaidInvoice(tx, row, invoice, { tier: terms.tier, billingCycle: terms.cycle, isUpgrade: false, now: deps.now });
-  await syncStudentsToCap(tx, row.trainerId, { fromTier: row.tier, toTier: data.tier ?? row.tier });
-  return null;
+  if (count > 0) await syncStudentsToCap(tx, row.trainerId, { fromTier: row.tier, toTier: data.tier ?? row.tier });
+  return true;
 }
 
 // Whether a cancel of this customer's checkout is in flight: the row let the session go and may give it back once it sees it paid.
@@ -144,14 +159,21 @@ function isCheckoutCancelInFlight(row, session) {
   return !row.stripeSubscriptionId && !row.checkoutPendingSince;
 }
 
-// A completed session no row holds: retried while its checkout row is still being saved, ignored once linked, reported otherwise.
+// Whether the first invoice of the session is a stored payment, so its invoice.paid already linked the checkout.
+async function isLinkedByInvoice(prisma, session) {
+  const stripeInvoiceId = idOf(session.invoice);
+  return Boolean(stripeInvoiceId && (await prisma.platformSubscriptionPayment.findUnique({ where: { stripeInvoiceId } })));
+}
+
+// A completed session no row holds: ignored once linked, retried while its checkout row is still being saved, reported otherwise.
 async function settleUnheldSession(deps, event, session) {
+  if (await isLinkedByInvoice(deps.prisma, session)) return commitEvent(deps, event);
   const trainerId = session.client_reference_id ?? session.metadata?.trainerId ?? null;
   const row = trainerId ? await deps.prisma.platformSubscription.findUnique({ where: { trainerId } }) : null;
   if (row?.checkoutPendingSince && !row.stripeCheckoutSessionId) throw eventNotReady('The checkout of this session is still being saved.');
   if (isCheckoutCancelInFlight(row, session)) throw eventNotReady('The checkout of this session is being cancelled.');
   if (!row || row.stripeSubscriptionId !== idOf(session.subscription)) reportOrphan(deps, event, { trainerId, checkoutSessionId: session.id });
-  await commitEvent(deps, event);
+  return commitEvent(deps, event);
 }
 
 // checkout.session.completed: links the subscription Stripe holds now to the row that opened the session.
@@ -162,7 +184,11 @@ async function handleCheckoutCompleted(deps, event) {
   if (!row || !subscriptionId) return settleUnheldSession(deps, event, session);
   const stripeSubscription = await callStripe(() => deps.stripe.subscriptions.retrieve(subscriptionId));
   const invoice = await loadLatestInvoice(deps.stripe, stripeSubscription);
-  return commitEvent(deps, event, (tx) => linkPaidCheckout(tx, deps, event, { row, session, stripeSubscription, invoice }));
+  const onReleased = () => reportOrphan(deps, event, { trainerId: row.trainerId, checkoutSessionId: session.id, stripeSubscriptionId: subscriptionId });
+  return commitEvent(deps, event, async (tx) => {
+    await linkPaidCheckout(tx, deps, event, { row, session, stripeSubscription, invoice, onReleased });
+    return null;
+  });
 }
 
 // checkout.session.expired: clears the open checkout of the row that still holds the session (a replaced session changes nothing).
@@ -235,29 +261,68 @@ async function applyPaidInvoice(tx, deps, { row, invoice, stripeSubscription }) 
   return null;
 }
 
-// Paid invoice of a subscription no row holds: retried while the checkout of its customer is still open, reported otherwise.
+// After-commit work that makes the card that paid the invoice the default one.
+function adoptCardOf(deps, { row, invoice, stripeSubscription }) {
+  return () => adoptPayingCardQuietly(deps.stripe, { invoice, stripeSubscription, trainerId: row.trainerId }, deps.logger);
+}
+
+// Paid invoice of a subscription the row holds: applied with the subscription Stripe holds now.
+async function settleHeldInvoice(deps, event, { row, invoice }) {
+  const stripeSubscription = await callStripe(() => deps.stripe.subscriptions.retrieve(row.stripeSubscriptionId));
+  return commitEvent(deps, event, async (tx) => {
+    await applyPaidInvoice(tx, deps, { row, invoice, stripeSubscription });
+    return adoptCardOf(deps, { row, invoice, stripeSubscription });
+  });
+}
+
+// Whether the invoice is the first one of the checkout the row has open: same trainer, a new subscription, not older than the checkout.
+function isInvoiceOfOpenCheckout(row, invoice) {
+  if (!row.stripeCheckoutSessionId || invoiceTrainerId(invoice) !== row.trainerId) return false;
+  return invoice.billing_reason === STRIPE_BILLING_REASONS.CREATE && invoice.created >= toUnix(row.checkoutPendingSince);
+}
+
+// Leaves the event of a paid invoice unrecorded, so Stripe delivers it again once its checkout is linked.
+function throwInvoiceNotReady() {
+  throw eventNotReady('The checkout of this invoice is not linked yet.');
+}
+
+// Links the open checkout of the row from its first paid invoice, delivered before checkout.session.completed; retried while it cannot be linked.
+async function linkCheckoutOfInvoice(deps, event, { row, invoice }) {
+  if (!isInvoiceOfOpenCheckout(row, invoice)) throwInvoiceNotReady();
+  const stripeSubscription = await callStripe(() => deps.stripe.subscriptions.retrieve(invoiceSubscriptionId(invoice)));
+  if (stripeSubscription.status === STRIPE_SUBSCRIPTION_STATUSES.INCOMPLETE) throwInvoiceNotReady();
+  const session = { id: row.stripeCheckoutSessionId, customer: invoice.customer };
+  return commitEvent(deps, event, async (tx) => {
+    const isLinked = await linkPaidCheckout(tx, deps, event, { row, session, stripeSubscription, invoice, onReleased: throwInvoiceNotReady });
+    return isLinked ? adoptCardOf(deps, { row, invoice, stripeSubscription }) : null;
+  });
+}
+
+// Row that holds the subscription, or null.
+function findRowOfSubscription(prisma, stripeSubscriptionId) {
+  return prisma.platformSubscription.findUnique({ where: { stripeSubscriptionId } });
+}
+
+// Paid invoice of a subscription no row held: links the open checkout of its customer, is applied when a delivery linked it meanwhile, reported otherwise.
 async function settleUnheldInvoice(deps, event, invoice) {
   const customerId = idOf(invoice.customer);
   const pendingCheckout = customerId
     ? await deps.prisma.platformSubscription.findFirst({ where: { stripeCustomerId: customerId, checkoutPendingSince: { not: null } } })
     : null;
-  if (pendingCheckout) throw eventNotReady('The checkout of this invoice is not linked yet.');
+  if (pendingCheckout) return linkCheckoutOfInvoice(deps, event, { row: pendingCheckout, invoice });
+  const linkedRow = await findRowOfSubscription(deps.prisma, invoiceSubscriptionId(invoice));
+  if (linkedRow) return settleHeldInvoice(deps, event, { row: linkedRow, invoice });
   reportOrphan(deps, event, { invoiceId: invoice.id, customerId });
-  await commitEvent(deps, event);
+  return commitEvent(deps, event);
 }
 
-// invoice.paid: records the payment of the invoice Stripe holds now and applies the period, renewal or upgrade it pays; its card then becomes the default.
+// invoice.paid: records the payment of the invoice Stripe holds now and applies the checkout, period, renewal or upgrade it pays; its card then becomes the default.
 async function handleInvoicePaid(deps, event) {
   const invoice = await callStripe(() => deps.stripe.invoices.retrieve(event.data.object.id, WITH_INVOICE_PAYMENTS));
   const subscriptionId = invoiceSubscriptionId(invoice);
   if (!isChargedInvoice(invoice) || !subscriptionId) return commitEvent(deps, event);
-  const row = await deps.prisma.platformSubscription.findUnique({ where: { stripeSubscriptionId: subscriptionId } });
-  if (!row) return settleUnheldInvoice(deps, event, invoice);
-  const stripeSubscription = await callStripe(() => deps.stripe.subscriptions.retrieve(subscriptionId));
-  return commitEvent(deps, event, async (tx) => {
-    await applyPaidInvoice(tx, deps, { row, invoice, stripeSubscription });
-    return () => adoptPayingCardQuietly(deps.stripe, { invoice, stripeSubscription, trainerId: row.trainerId }, deps.logger);
-  });
+  const row = await findRowOfSubscription(deps.prisma, subscriptionId);
+  return row ? settleHeldInvoice(deps, event, { row, invoice }) : settleUnheldInvoice(deps, event, invoice);
 }
 
 // Records the unpaid renewal and puts the plan PAST_DUE, keeping the first pastDueSince of the episode (the job sends the email).
