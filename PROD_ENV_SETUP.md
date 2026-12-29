@@ -175,6 +175,9 @@ Railway's deployment draining time (`RAILWAY_DEPLOYMENT_DRAINING_SECONDS` / the 
   `platform_billing.subscription_not_deleted` (a revoked plan's Stripe subscription could not be cancelled; cancel it in the
   Stripe Dashboard by hand) and `platform_billing.invoice_not_voided` (an unpaid invoice of an ended subscription may still be
   payable, or its stored charge was not updated; void it in the Stripe Dashboard by hand if it is still open).
+  Also `platform_billing.refund_failed` (the bank returned a refund Stripe had already accepted: the money is back in the Stripe
+  balance, the payment shows as paid again and the plan stays removed; pay the trainer back by hand). This one also goes to
+  Sentry when `SENTRY_DSN` is set.
 - `ENABLE_PUSH` — push to the student app (Sunday reminder, Monday result, championship end,
   "Parabenizar"), sent by the 15-minute consistency close job through FCM HTTP v1. Unset/`false`
   (default) sends nothing. Turn it on only with `FIREBASE_PROJECT_ID`, `FCM_CLIENT_EMAIL` and
@@ -194,7 +197,7 @@ Do these once per environment (staging with a test-mode key, prod with the live 
 3. Dashboard → Developers → Webhooks: add the endpoint `https://<api-host>/webhooks/stripe` with the events
    `checkout.session.completed`, `checkout.session.expired`, `invoice.paid`, `invoice.payment_failed`,
    `customer.subscription.updated`, `customer.subscription.deleted`, `customer.subscription.pending_update_expired`,
-   `charge.refunded` and `charge.dispute.created`.
+   `charge.refunded`, `refund.failed` and `charge.dispute.created`.
    Its signing secret (`whsec_...`) is `STRIPE_WEBHOOK_SECRET`.
 4. Run `npm run stripe:sync` once with that environment's `STRIPE_SECRET_KEY` (e.g. `railway run npm run stripe:sync`). It creates
    the 3 products, the 10 prices (lookup keys `teufit_<tier>_<cycle>[_founder]`) and the Billing Portal configuration (card update and
