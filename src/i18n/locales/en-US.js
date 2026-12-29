@@ -481,7 +481,7 @@ export default {
     'platformPlan.aiTrialDailyLimit': 'You have reached the limit of 30 iArnold messages per day during the free trial. Come back tomorrow or subscribe to a plan.',
     'platformPlan.refundFailed': 'We could not request the refund right now. Please try again shortly.',
 
-    // Asaas webhook (machine-to-machine — message rarely surfaced to a human, but
+    // Stripe webhook signature (machine-to-machine — message rarely surfaced to a human, but
     // must not read as a user auth error when someone is debugging the integration)
     'webhook.invalidSecret': 'Invalid or missing webhook signature.',
 

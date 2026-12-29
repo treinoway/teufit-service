@@ -1,8 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-vi.mock('../../src/billing/asaas-client.js', async () =>
-  (await import('../helpers/platform-billing-fixtures.js')).createAsaasClientMock(),
-);
 vi.mock('../../src/services/email-verified-guard.js', () => ({
   assertEmailVerified: vi.fn(),
   isUserEmailVerified: vi.fn(),

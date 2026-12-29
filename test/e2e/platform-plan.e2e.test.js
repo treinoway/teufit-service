@@ -1,44 +1,37 @@
 import 'dotenv/config';
-import { beforeAll, afterAll, beforeEach, describe, it, expect, vi } from 'vitest';
+import { beforeAll, afterAll, beforeEach, afterEach, describe, it, expect } from 'vitest';
 import { prisma } from '../../src/db.js';
 import { setupApp } from '../helpers/setup-app.js';
 import { cleanDatabase } from '../helpers/db-cleanup.js';
 import { signupVerified } from '../helpers/signup-user.js';
-
-// Mock Asaas client at module boundary — no real HTTP calls in E2E tests
-vi.mock('../../src/billing/asaas-client.js', () => ({
-  createCustomer: vi.fn().mockResolvedValue({ id: 'mock-asaas-cust-001' }),
-  getCustomer: vi.fn().mockResolvedValue({ id: 'mock-asaas-cust-001' }),
-  createSubscription: vi.fn().mockResolvedValue({
-    id: 'mock-asaas-sub-001',
-    invoiceUrl: 'https://sandbox.asaas.com/pay/mock-asaas-sub-001',
-    qrCode: null,
-  }),
-  updateSubscription: vi.fn().mockResolvedValue({ id: 'mock-asaas-sub-001' }),
-  cancelSubscriptionAtNextCycle: vi.fn().mockResolvedValue({ id: 'mock-asaas-sub-001' }),
-  deleteSubscription: vi.fn().mockResolvedValue({}),
-  getSubscription: vi.fn().mockResolvedValue({ id: 'mock-asaas-sub-001' }),
-  getPayment: vi.fn().mockResolvedValue({ id: 'mock-pay-001' }),
-  listPaymentsBySubscription: vi.fn().mockResolvedValue({ data: [] }),
-}));
+import { DAY_MS, enableBilling, restoreBillingConfig } from '../helpers/platform-billing-fixtures.js';
+import { amountOf, checkoutUrlOf, createStripeFake, restoreStripeConfig, stripeSubscription, useStripeConfig } from '../helpers/stripe-billing-fixtures.js';
 
 const hasDatabaseUrl = !!process.env.DATABASE_URL;
 const e2eDescribe = hasDatabaseUrl ? describe : describe.skip;
 
 e2eDescribe('e2e: platform plan routes', () => {
   let app;
+  let stripe;
 
   beforeAll(async () => {
-    app = await setupApp();
+    useStripeConfig();
+    stripe = createStripeFake();
+    app = await setupApp({ logger: false, stripe });
   });
 
   afterAll(async () => {
     if (app) await app.close();
+    restoreStripeConfig();
   });
 
   beforeEach(async () => {
     await cleanDatabase();
-    vi.clearAllMocks();
+    stripe.reset();
+  });
+
+  afterEach(() => {
+    restoreBillingConfig();
   });
 
   // ─── Helpers ───────────────────────────────────────────────────────────────
@@ -69,6 +62,24 @@ e2eDescribe('e2e: platform plan routes', () => {
     });
 
     return { userId, trainerId: trainerRecord.id, accessToken: trainerToken };
+  }
+
+  async function seedStripePaidPlan(trainerId, stripeSubscriptionId, tier = 'PRO') {
+    const periodStart = new Date(Math.floor(Date.now() / 1000) * 1000 - 15 * DAY_MS);
+    const periodEnd = new Date(periodStart.getTime() + 30 * DAY_MS);
+    const customer = `cus_${stripeSubscriptionId}`;
+    stripe.state.subscriptions.set(stripeSubscriptionId, stripeSubscription({ id: stripeSubscriptionId, customer, tier, periodStart, periodEnd, trainerId }));
+    const data = {
+      tier,
+      status: 'ACTIVE',
+      stripeCustomerId: customer,
+      stripeSubscriptionId,
+      billingCycle: 'MONTHLY',
+      priceAmount: amountOf(tier, 'MONTHLY'),
+      currentPeriodStart: periodStart,
+      currentPeriodEnd: periodEnd,
+    };
+    await prisma.platformSubscription.upsert({ where: { trainerId }, create: { trainerId, ...data }, update: data });
   }
 
   async function createStudentWithToken() {
@@ -155,27 +166,23 @@ e2eDescribe('e2e: platform plan routes', () => {
   // ─── POST /trainer/platform-plan/checkout ─────────────────────────────────
 
   describe('POST /trainer/platform-plan/checkout', () => {
-    // TODO(asaas-checkout): real source bug — createCheckout (asaas-subscription-service.js)
-    // does `prisma.platformSubscription.update({ where: { trainerId } })`, but a first-time
-    // subscriber (FREE, no PlatformSubscription row) has nothing to update → P2025 → 500.
-    // Needs an upsert with the correct pending tier/status semantics; deferred until the
-    // Asaas billing integration goes live (not deployed to prod/staging yet). Skipped so it
-    // doesn't red the suite for an un-shipped flow.
-    it.skip('returns 200 with checkoutUrl for valid PRO/PIX checkout', async () => {
-      const { accessToken } = await createTrainerWithToken();
+    beforeEach(() => {
+      enableBilling();
+    });
+
+    it('returns 200 with the Stripe checkout URL for a PRO checkout', async () => {
+      const { trainerId, accessToken } = await createTrainerWithToken();
 
       const res = await app.inject({
         method: 'POST',
         url: '/trainer/platform-plan/checkout',
         headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
-        payload: { tier: 'PRO', billingType: 'PIX' },
+        payload: { tier: 'PRO' },
       });
 
       expect(res.statusCode).toBe(200);
-      const body = res.json();
-      expect(body.checkoutUrl).toContain('mock-asaas-sub-001');
-      expect(body.amount).toBe(79.90);
-      expect(body.subscriptionId).toBe('mock-asaas-sub-001');
+      const { stripeCheckoutSessionId } = await prisma.platformSubscription.findUnique({ where: { trainerId } });
+      expect(res.json()).toMatchObject({ checkoutUrl: checkoutUrlOf(stripeCheckoutSessionId), amount: amountOf('PRO', 'MONTHLY') });
     });
 
     it('returns 400 for missing tier', async () => {
@@ -185,7 +192,7 @@ e2eDescribe('e2e: platform plan routes', () => {
         method: 'POST',
         url: '/trainer/platform-plan/checkout',
         headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
-        payload: { billingType: 'PIX' },
+        payload: {},
       });
       expect(res.statusCode).toBe(400);
     });
@@ -197,7 +204,7 @@ e2eDescribe('e2e: platform plan routes', () => {
         method: 'POST',
         url: '/trainer/platform-plan/checkout',
         headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
-        payload: { tier: 'FREE', billingType: 'PIX' },
+        payload: { tier: 'FREE' },
       });
       expect(res.statusCode).toBe(400);
     });
@@ -206,7 +213,7 @@ e2eDescribe('e2e: platform plan routes', () => {
       const res = await app.inject({
         method: 'POST',
         url: '/trainer/platform-plan/checkout',
-        payload: { tier: 'PRO', billingType: 'PIX' },
+        payload: { tier: 'PRO' },
       });
       expect(res.statusCode).toBe(401);
     });
@@ -215,24 +222,13 @@ e2eDescribe('e2e: platform plan routes', () => {
   // ─── POST /trainer/platform-plan/cancel ───────────────────────────────────
 
   describe('POST /trainer/platform-plan/cancel', () => {
+    beforeEach(() => {
+      enableBilling();
+    });
+
     it('returns 200 with cancelAtPeriodEnd=true for active paid subscription', async () => {
       const { trainerId, accessToken } = await createTrainerWithToken();
-
-      // Simulate an active paid subscription
-      await prisma.platformSubscription.upsert({
-        where: { trainerId },
-        create: {
-          trainerId,
-          tier: 'PRO',
-          status: 'ACTIVE',
-          asaasSubscriptionId: 'mock-asaas-sub-001',
-        },
-        update: {
-          tier: 'PRO',
-          status: 'ACTIVE',
-          asaasSubscriptionId: 'mock-asaas-sub-001',
-        },
-      });
+      await seedStripePaidPlan(trainerId, 'sub_e2e_plan_cancel');
 
       const res = await app.inject({
         method: 'POST',
@@ -261,23 +257,13 @@ e2eDescribe('e2e: platform plan routes', () => {
   // ─── POST /trainer/platform-plan/change ───────────────────────────────────
 
   describe('POST /trainer/platform-plan/change', () => {
-    it('returns 200 and upgrades tier when trainer has active Asaas subscription', async () => {
-      const { trainerId, accessToken } = await createTrainerWithToken();
+    beforeEach(() => {
+      enableBilling();
+    });
 
-      await prisma.platformSubscription.upsert({
-        where: { trainerId },
-        create: {
-          trainerId,
-          tier: 'PRO',
-          status: 'ACTIVE',
-          asaasSubscriptionId: 'mock-asaas-sub-001',
-        },
-        update: {
-          tier: 'PRO',
-          status: 'ACTIVE',
-          asaasSubscriptionId: 'mock-asaas-sub-001',
-        },
-      });
+    it('returns 200 and upgrades tier when trainer has an active Stripe subscription', async () => {
+      const { trainerId, accessToken } = await createTrainerWithToken();
+      await seedStripePaidPlan(trainerId, 'sub_e2e_plan_change');
 
       const res = await app.inject({
         method: 'POST',
@@ -296,11 +282,7 @@ e2eDescribe('e2e: platform plan routes', () => {
 
     it('returns 400 platformPlan.invalidTier for the retired PLATINUM tier and keeps the plan', async () => {
       const { trainerId, accessToken } = await createTrainerWithToken();
-      await prisma.platformSubscription.upsert({
-        where: { trainerId },
-        create: { trainerId, tier: 'PRO', status: 'ACTIVE', asaasSubscriptionId: 'mock-asaas-sub-platinum' },
-        update: { tier: 'PRO', status: 'ACTIVE', asaasSubscriptionId: 'mock-asaas-sub-platinum' },
-      });
+      await seedStripePaidPlan(trainerId, 'sub_e2e_plan_platinum');
 
       const res = await app.inject({
         method: 'POST',

@@ -1,21 +1,15 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-vi.mock('../../src/billing/asaas-client.js', async () =>
-  (await import('../helpers/platform-billing-fixtures.js')).createAsaasClientMock(),
-);
 vi.mock('../../src/services/email-verified-guard.js', () => ({
   assertEmailVerified: vi.fn(),
   isUserEmailVerified: vi.fn(),
 }));
 
-import * as asaasClient from '../../src/billing/asaas-client.js';
-import { handleWebhookEvent } from '../../src/services/asaas-webhook-service.js';
 import { runPlatformBillingJob } from '../../src/services/platform-billing-service.js';
 import { getTrainerPlan } from '../../src/services/platform-plan-service.js';
 import {
   ASAAS_CYCLES,
   ASAAS_UNLINK_DATA,
-  ASAAS_WEBHOOK_EVENTS,
   PLAN_LIMITS,
   PLATFORM_PLAN_TIERS,
   PLATFORM_SUBSCRIPTION_STATUSES,
@@ -24,7 +18,6 @@ import { createBillingWorld } from '../helpers/platform-billing-world.js';
 import { wrapBillingPrisma } from '../helpers/platform-billing-review-world.js';
 import { writeSubscription } from '../helpers/platform-billing-review3-world.js';
 import {
-  ASAAS_CONFIG,
   BETA_END,
   BETA_END_DATE,
   DAY_MS,
@@ -46,10 +39,10 @@ import {
   PRO_STUDENT_CAP,
   betaRowPaidEarly,
   betaRowWithOpenCheckout,
-  firstChargeOf,
   mostRecentlyActiveIds,
   seedStudentsByRecency,
 } from '../helpers/platform-billing-early-paid-beta.js';
+import { createStripeFake } from '../helpers/stripe-billing-fixtures.js';
 
 const { FREE, PRO, DIAMOND, BETA } = PLATFORM_PLAN_TIERS;
 const { ACTIVE } = PLATFORM_SUBSCRIPTION_STATUSES;
@@ -81,11 +74,10 @@ const WRITES_THAT_TAKE_THE_PENDING_PLAN_AWAY = [
   },
 ];
 
-describe('runPlatformBillingJob: BETA rows whose first charge was paid early', () => {
+describe('runPlatformBillingJob: legacy Asaas BETA rows whose first charge was paid early', () => {
   let world;
   let trainerId;
   let emailHandler;
-  let httpClient;
   let logger;
 
   const seedPlan = (subscription, key = 'a') => {
@@ -97,7 +89,7 @@ describe('runPlatformBillingJob: BETA rows whose first charge was paid early', (
 
   const runJobAt = (now, prisma = world.prisma) => {
     vi.setSystemTime(now);
-    return runPlatformBillingJob(prisma, { now, asaasConfig: ASAAS_CONFIG, httpClient, emailHandler, logger });
+    return runPlatformBillingJob(prisma, { now, stripe: createStripeFake(), emailHandler, logger });
   };
 
   beforeEach(() => {
@@ -105,10 +97,7 @@ describe('runPlatformBillingJob: BETA rows whose first charge was paid early', (
     vi.setSystemTime(PAID_EARLY_AT);
     world = createBillingWorld();
     emailHandler = createBillingEmailHandler();
-    httpClient = vi.fn();
     logger = createLogger();
-    asaasClient.deleteSubscription.mockResolvedValue({ deleted: true });
-    asaasClient.deletePayment.mockResolvedValue({ deleted: true });
     enableBilling({ betaEndDate: BETA_END_DATE });
   });
 
@@ -129,10 +118,9 @@ describe('runPlatformBillingJob: BETA rows whose first charge was paid early', (
       expect(storedSubscription()).toMatchObject({ tier: PRO, status: ACTIVE, pendingTier: null, pendingUpgradePaymentId: null });
     });
 
-    it('should keep the Asaas subscription, the billing terms and the paid period', async () => {
+    it('should keep the legacy Asaas subscription, the billing terms and the paid period', async () => {
       await runJobAt(now);
 
-      expect(asaasClient.deleteSubscription).not.toHaveBeenCalled();
       expect(storedSubscription()).toMatchObject({
         tier: PRO,
         asaasSubscriptionId: EARLY_ASAAS_SUBSCRIPTION_ID,
@@ -213,13 +201,12 @@ describe('runPlatformBillingJob: BETA rows whose first charge was paid early', (
       seedStudentsByRecency(world, trainerId, FOUNDER_STUDENT_COUNT);
     });
 
-    it('should leave the row on BETA with the bought tier pending and its Asaas link', async () => {
+    it('should leave the row on BETA with the bought tier pending and its legacy Asaas link', async () => {
       const before = storedSubscription();
 
       await runJobAt(now);
 
       expect(storedSubscription()).toEqual(before);
-      expect(asaasClient.deleteSubscription).not.toHaveBeenCalled();
     });
 
     it('should pause no student', async () => {
@@ -278,33 +265,6 @@ describe('runPlatformBillingJob: BETA rows whose first charge was paid early', (
       });
     },
   );
-
-  describe('early payment followed by the job', () => {
-    beforeEach(async () => {
-      seedPlan(betaRowWithOpenCheckout());
-      seedStudentsByRecency(world, trainerId, FOUNDER_STUDENT_COUNT);
-      await handleWebhookEvent(
-        world.prisma,
-        { event: ASAAS_WEBHOOK_EVENTS.PAYMENT_CONFIRMED, payment: firstChargeOf(trainerId) },
-        logger,
-        { config: ASAAS_CONFIG, httpClient },
-      );
-    });
-
-    it('should keep every student active on BETA until the paid period starts', async () => {
-      await runJobAt(DAY_BEFORE_PERIOD_START);
-
-      expect(storedSubscription()).toMatchObject({ tier: BETA, pendingTier: PRO });
-      expect(activeStudentIds(world, trainerId)).toHaveLength(FOUNDER_STUDENT_COUNT);
-    });
-
-    it('should start the bought plan and enforce its cap once the paid period starts', async () => {
-      await runJobAt(PAID_PERIOD_START);
-
-      expect(storedSubscription()).toMatchObject({ tier: PRO, status: ACTIVE, pendingTier: null });
-      expect(activeStudentIds(world, trainerId)).toEqual(mostRecentlyActiveIds(PRO_STUDENT_CAP));
-    });
-  });
 
   describe('regression guards: rows the new step must not touch', () => {
     it('should leave a paid plan with a scheduled downgrade on its tier', async () => {

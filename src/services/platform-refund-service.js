@@ -1,33 +1,27 @@
 /**
  * Platform Refund Service
  *
- * What a refunded or charged-back platform payment takes away, shared by the Asaas webhook and by the
- * cancellation inside the 7-day guarantee: a paid tier falls to FREE, a BETA row loses the plan it bought
- * early, and a refunded upgrade charge puts the plan back on the tier the period started on.
+ * What a refunded or disputed platform payment takes away, shared by the Stripe webhook and by the cancellation inside the
+ * 7-day guarantee: a paid tier of the current period falls to FREE, and a refunded upgrade charge puts the plan back on the
+ * tier and price the period started on.
  *
- * All functions accept prisma first (DI); `asaas` is `{ config, httpClient }` or null.
+ * All functions accept prisma first (DI); the Stripe client is passed in, never imported.
  */
 
-import { AppError } from '../errors/app-error.js';
 import {
-  ASAAS_MONEY_GONE_STATUSES,
   ASAAS_PAYMENT_STATUSES,
-  ASAAS_UNLINK_DATA,
   NO_UPGRADE_TO_UNDO,
   PLATFORM_BILLING_LOG_EVENTS,
   PLATFORM_PLAN_ERRORS,
-  PLATFORM_PLAN_TIERS,
   isPaidTier,
 } from '../constants/platform-plan.js';
-import * as asaasClient from '../billing/asaas-client.js';
+import { STRIPE_PRORATION } from '../constants/stripe-billing.js';
+import { isStripeMissing } from '../billing/stripe-client.js';
+import { resolvePlanPriceId } from '../billing/stripe-prices.js';
+import { WITH_INVOICE_PAYMENTS, invoicePaymentIntentId, subscriptionItemOf } from '../billing/stripe-objects.js';
 import { resolvePeriodStart } from '../helpers/platform-billing.js';
-import {
-  downgradeSubscriptionToFree,
-  enforceStudentCapAfterDowngrade,
-  holdsRevocablePlan,
-  isBetaWithPaidPlanWaiting,
-} from './platform-plan-service.js';
-import { deleteAsaasSubscription, dropUnpaidUpgradeCharge, repriceAsaasSubscription } from './platform-checkout-service.js';
+import { downgradeSubscriptionToFree, enforceStudentCapAfterDowngrade } from './platform-plan-service.js';
+import { planChangedConflict, planError } from './platform-plan-shared.js';
 
 const UTC_DAY_LENGTH = 10;
 
@@ -37,296 +31,194 @@ export const NO_BILLING_TERMS = Object.freeze({
   priceAmount: null,
   pendingTier: null,
   pendingUpgradePaymentId: null,
+  stripePendingInvoiceId: null,
   ...NO_UPGRADE_TO_UNDO,
 });
 
-// Row data of a BETA plan whose early-paid first charge was revoked: the bought plan, its period and its Asaas link are gone; the tier stays.
-const NO_BOUGHT_PLAN = Object.freeze({
-  ...ASAAS_UNLINK_DATA,
-  ...NO_BILLING_TERMS,
-  currentPeriodStart: null,
-  currentPeriodEnd: null,
-  cancelAtPeriodEnd: false,
-  founderPricing: false,
-});
-
 // Formats an instant as its UTC day, so due dates and period starts compare by day.
-export function utcDay(date) {
+function utcDay(date) {
   return new Date(date).toISOString().slice(0, UTC_DAY_LENGTH);
 }
 
-// Parses the due date of an Asaas payment; a missing or malformed one counts as today.
-export function parseDueDate(rawDueDate) {
-  if (rawDueDate) {
-    const parsed = new Date(rawDueDate);
-    if (!Number.isNaN(parsed.getTime())) return parsed;
-  }
-  return new Date();
-}
-
-// Finds the row that holds the given Asaas subscription, or null.
-export async function findSubscriptionByAsaasId(prisma, asaasSubscriptionId) {
-  if (!asaasSubscriptionId) return null;
-  return prisma.platformSubscription.findFirst({
-    where: { asaasSubscriptionId },
-  });
-}
-
-// Where clause of the row while it still holds the paid Asaas subscription that was read.
+// Where clause of the row while it still holds the paid subscription that was read.
 export function stillOnPaidSubscription(platformSubscription) {
-  return { id: platformSubscription.id, asaasSubscriptionId: platformSubscription.asaasSubscriptionId, checkoutPendingSince: null };
+  return {
+    id: platformSubscription.id,
+    stripeSubscriptionId: platformSubscription.stripeSubscriptionId ?? null,
+    asaasSubscriptionId: platformSubscription.asaasSubscriptionId ?? null,
+    checkoutPendingSince: null,
+  };
 }
 
-// Deletes the subscription at Asaas when the caller gave an Asaas client; a failure never stops the caller and is logged for manual deletion.
-export async function deleteAsaasSubscriptionQuietly(asaas, asaasSubscriptionId, logger) {
-  if (!asaas || !asaasSubscriptionId) return;
+/**
+ * Cancels a Stripe subscription now (no proration); one Stripe no longer knows counts as cancelled.
+ * @param {object} stripe - Stripe client
+ * @param {string | null} stripeSubscriptionId
+ * @param {object} logger
+ * @returns {Promise<void>} never throws: a failure is logged with the id so the subscription is cancelled by hand
+ */
+export async function cancelStripeSubscriptionQuietly(stripe, stripeSubscriptionId, logger) {
+  if (!stripe || !stripeSubscriptionId) return;
   try {
-    await deleteAsaasSubscription(asaas.config, asaas.httpClient, asaasSubscriptionId);
+    await stripe.subscriptions.cancel(stripeSubscriptionId);
   } catch (err) {
+    if (isStripeMissing(err)) return;
     logger.error(
-      { err, event: PLATFORM_BILLING_LOG_EVENTS.SUBSCRIPTION_NOT_DELETED, asaasSubscriptionId },
-      '[asaas-webhook] could not delete the Asaas subscription of a revoked plan; delete it at Asaas by hand',
+      { errorType: err?.type ?? null, event: PLATFORM_BILLING_LOG_EVENTS.SUBSCRIPTION_NOT_DELETED, stripeSubscriptionId },
+      '[platform-billing] could not cancel the Stripe subscription of a revoked plan; cancel it in the Stripe Dashboard by hand',
     );
   }
 }
 
-// Whether a charge due on the given date pays the billing period the subscription is in.
+// Whether a payment due on the given day pays the billing period the subscription is in.
 function belongsToCurrentPeriod(platformSubscription, dueDate) {
   const periodStart = resolvePeriodStart(platformSubscription);
   if (!periodStart || !dueDate) return true;
   return utcDay(dueDate) >= utcDay(periodStart);
 }
 
-// Finds the subscription a charge belongs to: through its stored payment row, or through the Asaas subscription id.
-async function findSubscriptionOfPayment(prisma, payment, paymentRow) {
-  const platformSubscription = paymentRow
-    ? await prisma.platformSubscription.findUnique({ where: { id: paymentRow.subscriptionId } })
-    : await findSubscriptionByAsaasId(prisma, payment.subscription);
-  return { platformSubscription, dueDate: paymentRow?.dueDate ?? (payment.dueDate ? parseDueDate(payment.dueDate) : null) };
-}
-
-// Moves a paid tier whose payment of the current period was refunded or charged back to FREE and deletes its Asaas subscription.
-async function revokePaidTier(prisma, platformSubscription, payment, logger, asaas) {
-  await downgradeSubscriptionToFree(prisma, platformSubscription, { releaseAsaasLink: true });
-  await dropUnpaidUpgradeCharge(asaas, platformSubscription.pendingUpgradePaymentId, logger);
-  await deleteAsaasSubscriptionQuietly(asaas, platformSubscription.asaasSubscriptionId, logger);
-  logger.info(
-    { paymentId: payment.id, trainerId: platformSubscription.trainerId },
-    '[asaas-webhook] payment of the current period revoked — downgraded to FREE',
-  );
-}
-
-// Revokes the paid tier the billing job started on a BETA row between the read and the write of a revoked early payment; any other change leaves the row as is. Answers whether a plan was revoked.
-async function revokePlanStartedMeanwhile(prisma, readSubscription, payment, logger, asaas) {
-  const currentSubscription = await prisma.platformSubscription.findUnique({ where: { id: readSubscription.id } });
-  const startedOnSameSubscription =
-    Boolean(currentSubscription) &&
-    isPaidTier(currentSubscription.tier) &&
-    currentSubscription.asaasSubscriptionId === readSubscription.asaasSubscriptionId;
-  if (!startedOnSameSubscription) {
-    logger.info(
-      { paymentId: payment.id, trainerId: readSubscription.trainerId },
-      '[asaas-webhook] early payment of a BETA plan revoked — the plan changed meanwhile, row left as is',
-    );
-    return false;
-  }
-  await revokePaidTier(prisma, currentSubscription, payment, logger, asaas);
-  return true;
-}
-
-// Takes the bought plan off a BETA row whose early payment was refunded or charged back, only while the row still holds that Asaas subscription; the row stays BETA. Answers whether a plan was revoked.
-async function revokeBoughtPlanOfBeta(prisma, platformSubscription, payment, logger, asaas) {
-  const { count } = await prisma.platformSubscription.updateMany({
-    where: { ...stillOnPaidSubscription(platformSubscription), tier: PLATFORM_PLAN_TIERS.BETA },
-    data: NO_BOUGHT_PLAN,
-  });
-  if (count === 0) return revokePlanStartedMeanwhile(prisma, platformSubscription, payment, logger, asaas);
-  await deleteAsaasSubscriptionQuietly(asaas, platformSubscription.asaasSubscriptionId, logger);
-  logger.info(
-    { paymentId: payment.id, trainerId: platformSubscription.trainerId },
-    '[asaas-webhook] early payment of a BETA plan revoked — bought plan removed, BETA kept',
-  );
-  return true;
-}
-
-// Whether the charge was generated by the Asaas subscription the row holds today (a charge of an older subscription pays for nothing the row has).
-function isChargeOfHeldSubscription(platformSubscription, payment) {
-  return Boolean(payment.subscription) && payment.subscription === platformSubscription.asaasSubscriptionId;
-}
-
-// Why a revoked payment takes no plan away, or null when it does: it must pay the current period of the Asaas subscription the row holds.
-function revocationRefusal(platformSubscription, payment, dueDate) {
-  if (!isChargeOfHeldSubscription(platformSubscription, payment)) return 'payment of another Asaas subscription revoked — plan kept';
-  if (!belongsToCurrentPeriod(platformSubscription, dueDate)) return 'payment of a previous period revoked — tier kept';
-  return null;
-}
-
 /**
- * Revokes what a refunded or charged-back payment of the current period paid for: a paid tier falls to FREE, a BETA row loses the plan it bought early.
+ * Moves to FREE the paid plan whose payment of the current period was refunded or disputed (an upgrade charge never ends the plan).
  * @param {object} prisma
- * @param {{ id: string, subscription?: string, dueDate?: string }} payment - the Asaas payment (id and the Asaas subscription that generated it)
- * @param {object | null} paymentRow - the stored row as it was before this refund was recorded
+ * @param {object} paymentRow - the stored payment
  * @param {object} logger
- * @param {{ config: object, httpClient: Function } | null} asaas
- * @returns {Promise<boolean>} whether a plan was taken away
+ * @returns {Promise<{ revoked: boolean, stripeSubscriptionId: string | null }>} the Stripe subscription the caller must cancel when revoked
  */
-export async function revokeCurrentPeriod(prisma, payment, paymentRow, logger, asaas) {
-  if (paymentRow?.status === ASAAS_PAYMENT_STATUSES.REFUNDED) {
-    logger.info({ paymentId: payment.id }, '[asaas-webhook] payment already refunded before this event — nothing revoked again');
-    return false;
+export async function revokeCurrentPeriod(prisma, paymentRow, logger) {
+  const platformSubscription = await prisma.platformSubscription.findUnique({ where: { id: paymentRow.subscriptionId } });
+  const notRevoked = { revoked: false, stripeSubscriptionId: null };
+  if (!platformSubscription || !isPaidTier(platformSubscription.tier)) return notRevoked;
+  if (paymentRow.isUpgrade) {
+    logger.info({ paymentId: paymentRow.id, trainerId: platformSubscription.trainerId }, '[platform-billing] upgrade charge the plan no longer remembers revoked — plan kept');
+    return notRevoked;
   }
-  const { platformSubscription, dueDate } = await findSubscriptionOfPayment(prisma, payment, paymentRow);
-  if (!platformSubscription || !holdsRevocablePlan(platformSubscription)) return false;
-  const refusal = revocationRefusal(platformSubscription, payment, dueDate);
-  if (refusal) {
-    logger.info({ paymentId: payment.id }, `[asaas-webhook] ${refusal}`);
-    return false;
+  if (!belongsToCurrentPeriod(platformSubscription, paymentRow.dueDate)) {
+    logger.info({ paymentId: paymentRow.id }, '[platform-billing] payment of a previous period revoked — tier kept');
+    return notRevoked;
   }
-  if (isBetaWithPaidPlanWaiting(platformSubscription)) {
-    return revokeBoughtPlanOfBeta(prisma, platformSubscription, payment, logger, asaas);
-  }
-  await revokePaidTier(prisma, platformSubscription, payment, logger, asaas);
-  return true;
+  const revoked = await downgradeSubscriptionToFree(prisma, platformSubscription, {
+    releaseBillingLink: true,
+    onlyIf: stillOnPaidSubscription(platformSubscription),
+  });
+  logger.info({ paymentId: paymentRow.id, trainerId: platformSubscription.trainerId, revoked }, '[platform-billing] payment of the current period revoked');
+  return revoked ? { revoked, stripeSubscriptionId: platformSubscription.stripeSubscriptionId } : notRevoked;
 }
 
 // Puts the row back on the tier and price the period started on, dropping any pending change, only while it still remembers this charge.
-async function restoreTierBeforeUpgrade(prisma, platformSubscription, payment) {
+async function restoreTierBeforeUpgrade(prisma, platformSubscription, invoiceId) {
   const { count } = await prisma.platformSubscription.updateMany({
-    where: {
-      ...stillOnPaidSubscription(platformSubscription),
-      upgradedFromTier: { not: null },
-      upgradePaymentIds: { has: payment.id },
-    },
+    where: { ...stillOnPaidSubscription(platformSubscription), upgradedFromTier: { not: null }, upgradePaymentIds: { has: invoiceId } },
     data: {
       tier: platformSubscription.upgradedFromTier,
       priceAmount: platformSubscription.upgradedFromPrice,
       pendingTier: null,
       pendingUpgradePaymentId: null,
+      stripePendingInvoiceId: null,
       ...NO_UPGRADE_TO_UNDO,
     },
   });
   return count > 0;
 }
 
-// Points the Asaas subscription, the renewals it already generated and their stored rows at the given tier and price; answers null when it did, or why it could not (never throws).
-async function attemptReprice(prisma, asaas, platformSubscription, tier, value) {
-  if (!asaas) return { reason: 'no Asaas client was given' };
-  try {
-    await repriceAsaasSubscription(prisma, asaas.config, asaas.httpClient, platformSubscription, tier, value);
-    return null;
-  } catch (err) {
-    return { err };
-  }
-}
-
-// Bills the next renewals at the price the period started on; a failure never throws and is logged so the price is fixed at Asaas by hand.
-async function repriceAfterUpgradeUndone(prisma, asaas, platformSubscription, payment, logger) {
-  const previousTier = platformSubscription.upgradedFromTier;
-  const previousPrice = Number(platformSubscription.upgradedFromPrice);
-  const failure = await attemptReprice(prisma, asaas, platformSubscription, previousTier, previousPrice);
-  if (failure === null) return;
-  logger.error(
-    {
-      ...failure,
-      event: PLATFORM_BILLING_LOG_EVENTS.REPRICE_FAILED,
-      paymentId: payment.id,
-      subscriptionId: platformSubscription.id,
-      asaasSubscriptionId: platformSubscription.asaasSubscriptionId,
-      trainerId: platformSubscription.trainerId,
-      tier: previousTier,
-      value: previousPrice,
-    },
-    '[asaas-webhook] upgrade undone but the Asaas subscription kept the upgraded price; set the price of the tier at Asaas by hand',
-  );
-}
-
 /**
  * Undoes the paid upgrades of the period when any of their charges is revoked: back to the starting tier and price, never FREE.
  * @param {object} prisma
- * @param {{ id: string }} payment - the Asaas payment that was refunded or charged back
+ * @param {object} paymentRow - the stored payment of the upgrade invoice
  * @param {object} logger
- * @param {{ config: object, httpClient: Function } | null} asaas
- * @returns {Promise<boolean>} whether a plan remembered this charge as one of its upgrades (the event needs no further handling)
+ * @returns {Promise<{ matched: boolean, undone: object | null }>} `matched` when a plan remembered this charge (nothing else to revoke);
+ *   `undone` is the row as it was before the undo, whose Stripe price the caller switches back
  */
-export async function undoRefundedUpgrade(prisma, payment, logger, asaas) {
-  const platformSubscription = await prisma.platformSubscription.findFirst({ where: { upgradePaymentIds: { has: payment.id } } });
-  if (!platformSubscription || !isPaidTier(platformSubscription.upgradedFromTier)) return false;
-  const logContext = { paymentId: payment.id, trainerId: platformSubscription.trainerId, tier: platformSubscription.upgradedFromTier };
-  if (!(await restoreTierBeforeUpgrade(prisma, platformSubscription, payment))) {
-    logger.info(logContext, '[asaas-webhook] upgrade charge revoked — the plan changed meanwhile, row left as is');
-    return true;
+export async function undoRefundedUpgrade(prisma, paymentRow, logger) {
+  const invoiceId = paymentRow.stripeInvoiceId;
+  if (!invoiceId) return { matched: false, undone: null };
+  const platformSubscription = await prisma.platformSubscription.findFirst({ where: { upgradePaymentIds: { has: invoiceId } } });
+  if (!platformSubscription || !isPaidTier(platformSubscription.upgradedFromTier)) return { matched: false, undone: null };
+  const logContext = { paymentId: paymentRow.id, trainerId: platformSubscription.trainerId, tier: platformSubscription.upgradedFromTier };
+  if (!(await restoreTierBeforeUpgrade(prisma, platformSubscription, invoiceId))) {
+    logger.info(logContext, '[platform-billing] upgrade charge revoked — the plan changed meanwhile, row left as is');
+    return { matched: true, undone: null };
   }
-  await dropUnpaidUpgradeCharge(asaas, platformSubscription.pendingUpgradePaymentId, logger);
   await enforceStudentCapAfterDowngrade(prisma, platformSubscription.trainerId);
-  await repriceAfterUpgradeUndone(prisma, asaas, platformSubscription, payment, logger);
-  logger.info(logContext, '[asaas-webhook] upgrade charge revoked — plan back on the tier the period started on');
-  return true;
+  logger.info(logContext, '[platform-billing] upgrade charge revoked — plan back on the tier the period started on');
+  return { matched: true, undone: platformSubscription };
 }
 
-// Builds the AppError of a PLATFORM_PLAN_ERRORS definition.
-function planError(definition, message) {
-  return new AppError({ httpStatus: definition.status, error: definition.code, messageCode: definition.messageCode, message });
+/**
+ * Switches the Stripe subscription of an undone upgrade back to the price the period started on, with no proration.
+ * @param {object} stripe - Stripe client
+ * @param {object} platformSubscription - the row as it was before the undo
+ * @param {object} logger
+ * @returns {Promise<void>} never throws: a failure is logged so the price is fixed in the Stripe Dashboard by hand
+ */
+export async function repriceAfterUpgradeUndone(stripe, platformSubscription, logger) {
+  const { stripeSubscriptionId, upgradedFromTier: tier, billingCycle, founderPricing } = platformSubscription;
+  try {
+    const subscription = await stripe.subscriptions.retrieve(stripeSubscriptionId);
+    const price = await resolvePlanPriceId(stripe, tier, billingCycle, founderPricing);
+    await stripe.subscriptions.update(stripeSubscriptionId, {
+      items: [{ id: subscriptionItemOf(subscription).id, price }],
+      proration_behavior: STRIPE_PRORATION.NONE,
+    });
+  } catch (err) {
+    logger.error(
+      { errorType: err?.type ?? null, event: PLATFORM_BILLING_LOG_EVENTS.REPRICE_FAILED, stripeSubscriptionId, trainerId: platformSubscription.trainerId, tier },
+      '[platform-billing] upgrade undone but the Stripe subscription kept the upgraded price; switch the price in the Stripe Dashboard by hand',
+    );
+  }
 }
 
 // Marks the payment row REFUNDED only while it is CONFIRMED, so two requests never refund the same payment; the one that loses gets 409.
 async function claimRefund(prisma, paymentRow) {
   const { count } = await prisma.platformSubscriptionPayment.updateMany({
-    where: { asaasPaymentId: paymentRow.asaasPaymentId, status: ASAAS_PAYMENT_STATUSES.CONFIRMED },
+    where: { id: paymentRow.id, status: ASAAS_PAYMENT_STATUSES.CONFIRMED },
     data: { status: ASAAS_PAYMENT_STATUSES.REFUNDED },
   });
-  if (count === 0) throw planError(PLATFORM_PLAN_ERRORS.CHECKOUT_CONFLICT, 'Your plan changed in the meantime. Reload and try again.');
+  if (count === 0) throw planChangedConflict();
 }
 
 // Puts a claimed payment row back to CONFIRMED.
 async function releaseRefundClaim(prisma, paymentRow) {
   await prisma.platformSubscriptionPayment.updateMany({
-    where: { asaasPaymentId: paymentRow.asaasPaymentId, status: ASAAS_PAYMENT_STATUSES.REFUNDED },
+    where: { id: paymentRow.id, status: ASAAS_PAYMENT_STATUSES.REFUNDED },
     data: { status: ASAAS_PAYMENT_STATUSES.CONFIRMED },
   });
 }
 
-// Reads the payment back from Asaas and answers whether its money already left or is leaving; a failed read answers false and is logged for a check by hand.
-async function isMoneyGoneAtAsaas(asaas, paymentRow, logger) {
-  try {
-    const payment = await asaasClient.getPayment(asaas.httpClient, asaas.config, paymentRow.asaasPaymentId);
-    return ASAAS_MONEY_GONE_STATUSES.includes(payment?.status);
-  } catch (err) {
-    logger.error(
-      { err, event: PLATFORM_BILLING_LOG_EVENTS.REFUND_UNVERIFIED, paymentId: paymentRow.asaasPaymentId },
-      '[platform-billing] guarantee refund call failed and the payment could not be read back; check the payment at Asaas by hand',
-    );
-    return false;
+// Payment intent of a payment: the stored one, or read from its invoice (and stored) when the row was saved without it.
+async function resolvePaymentIntentId(prisma, stripe, paymentRow) {
+  if (paymentRow.stripePaymentIntentId) return paymentRow.stripePaymentIntentId;
+  if (!paymentRow.stripeInvoiceId) return null;
+  const invoice = await stripe.invoices.retrieve(paymentRow.stripeInvoiceId, WITH_INVOICE_PAYMENTS);
+  const paymentIntentId = invoicePaymentIntentId(invoice);
+  if (paymentIntentId) {
+    await prisma.platformSubscriptionPayment.updateMany({ where: { id: paymentRow.id, stripePaymentIntentId: null }, data: { stripePaymentIntentId: paymentIntentId } });
   }
+  return paymentIntentId;
 }
 
-// Asks Asaas for the refund of a claimed payment; when the call fails and the payment is not refunded at Asaas, the row goes back to CONFIRMED and 502 refundFailed is thrown without the Asaas answer.
-async function requestClaimedRefund(prisma, asaas, paymentRow, logger) {
+// Asks Stripe for the refund of a claimed payment (one idempotency key per payment, so a retry never refunds twice); a failure puts the row back and throws 502 refundFailed.
+async function requestClaimedRefund(prisma, stripe, paymentRow, logger) {
+  let failure = null;
   try {
-    await asaasClient.refundPayment(asaas.httpClient, asaas.config, paymentRow.asaasPaymentId);
-  } catch (err) {
-    if (await isMoneyGoneAtAsaas(asaas, paymentRow, logger)) {
-      logger.warn({ err, paymentId: paymentRow.asaasPaymentId }, '[platform-billing] guarantee refund call failed but Asaas shows the money gone; plan removed');
+    const paymentIntentId = await resolvePaymentIntentId(prisma, stripe, paymentRow);
+    if (paymentIntentId) {
+      await stripe.refunds.create({ payment_intent: paymentIntentId }, { idempotencyKey: `teufit:refund:${paymentRow.id}` });
       return;
     }
-    await releaseRefundClaim(prisma, paymentRow);
-    logger.warn({ err, paymentId: paymentRow.asaasPaymentId }, '[platform-billing] Asaas refused the refund of the guarantee; payment kept CONFIRMED');
-    throw planError(PLATFORM_PLAN_ERRORS.REFUND_FAILED, 'The refund could not be requested right now. Try again shortly.');
+  } catch (err) {
+    failure = err;
   }
+  await releaseRefundClaim(prisma, paymentRow);
+  logger.warn({ errorType: failure?.type ?? null, paymentId: paymentRow.id }, '[platform-billing] guarantee refund not requested (Stripe refused, or no payment intent); payment kept CONFIRMED');
+  throw planError(PLATFORM_PLAN_ERRORS.REFUND_FAILED, 'The refund could not be requested right now. Try again shortly.');
 }
 
-// Takes away the plan a refunded payment paid for; once the money moved a failure never throws and is logged so the plan is removed by hand.
-async function revokeRefundedPlan(prisma, asaas, subscription, paymentRow, logger) {
-  const payment = { id: paymentRow.asaasPaymentId, subscription: subscription.asaasSubscriptionId };
-  const logContext = {
-    event: PLATFORM_BILLING_LOG_EVENTS.REFUND_NOT_REVOKED,
-    paymentId: payment.id,
-    subscriptionId: subscription.id,
-    asaasSubscriptionId: subscription.asaasSubscriptionId,
-    trainerId: subscription.trainerId,
-  };
-  const message = '[platform-billing] guarantee refund accepted by Asaas but the plan was not taken away; remove the plan and its Asaas subscription by hand';
+// Moves the refunded plan to FREE; once the money moved a failure never throws and is logged so the plan is removed by hand.
+async function revokeRefundedPlan(prisma, subscription, paymentRow, logger) {
+  const logContext = { event: PLATFORM_BILLING_LOG_EVENTS.REFUND_NOT_REVOKED, paymentId: paymentRow.id, trainerId: subscription.trainerId };
+  const message = '[platform-billing] guarantee refund accepted by Stripe but the plan was not taken away; remove the plan by hand';
   try {
-    const revoked = await revokeCurrentPeriod(prisma, payment, paymentRow, logger, asaas);
+    const revoked = await downgradeSubscriptionToFree(prisma, subscription, { releaseBillingLink: true, onlyIf: stillOnPaidSubscription(subscription) });
     if (!revoked) logger.error(logContext, message);
   } catch (err) {
     logger.error({ ...logContext, err }, message);
@@ -334,15 +226,16 @@ async function revokeRefundedPlan(prisma, asaas, subscription, paymentRow, logge
 }
 
 /**
- * Refunds the first payment of a plan under the 7-day guarantee and takes the plan away, as the PAYMENT_REFUNDED webhook would.
+ * Refunds the first payment of a plan under the 7-day guarantee, moves the plan to FREE and cancels the Stripe subscription now.
  * @param {object} prisma
- * @param {{ config: object, httpClient: Function }} asaas
+ * @param {object} stripe - Stripe client
  * @param {{ subscription: object, paymentRow: object }} refund - the row of the plan and its CONFIRMED first payment, as they were read
  * @param {object} logger
- * @returns {Promise<void>} throws 409 when another request refunded the payment first and 502 refundFailed when Asaas refuses
+ * @returns {Promise<void>} throws 409 when another request refunded the payment first and 502 refundFailed when Stripe refuses
  */
-export async function refundUnderGuarantee(prisma, asaas, { subscription, paymentRow }, logger) {
+export async function refundUnderGuarantee(prisma, stripe, { subscription, paymentRow }, logger) {
   await claimRefund(prisma, paymentRow);
-  await requestClaimedRefund(prisma, asaas, paymentRow, logger);
-  await revokeRefundedPlan(prisma, asaas, subscription, paymentRow, logger);
+  await requestClaimedRefund(prisma, stripe, paymentRow, logger);
+  await revokeRefundedPlan(prisma, subscription, paymentRow, logger);
+  await cancelStripeSubscriptionQuietly(stripe, subscription.stripeSubscriptionId, logger);
 }

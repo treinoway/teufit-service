@@ -4,17 +4,12 @@ vi.mock('../../src/db.js', async () => {
   const { createBillingWorld } = await import('../helpers/platform-billing-world.js');
   return { prisma: createBillingWorld().prisma };
 });
-vi.mock('../../src/billing/asaas-client.js', async () =>
-  (await import('../helpers/platform-billing-fixtures.js')).createAsaasClientMock(),
-);
 
 import { prisma } from '../../src/db.js';
-import * as asaasClient from '../../src/billing/asaas-client.js';
 import { setupApp } from '../helpers/setup-app.js';
 import { Roles } from '../../src/constants/roles.js';
 import { UserStatus } from '../../src/constants/user-status.js';
 import {
-  ASAAS_BILLING_TYPES,
   ASAAS_CYCLES,
   PLATFORM_PLAN_TIERS,
   PLATFORM_SUBSCRIPTION_STATUSES,
@@ -27,18 +22,17 @@ import {
 } from '../../api/schemas/platform-plan-route.schema.js';
 import { setTrainerPlanSchema } from '../../api/schemas/admin-trainer-route.schema.js';
 import { createBannerSchema } from '../../api/schemas/app-banner-route.schema.js';
-import { BETA_END_DATE, VALID_CPF, enableBilling, restoreBillingConfig } from '../helpers/platform-billing-fixtures.js';
+import { BETA_END_DATE, enableBilling, restoreBillingConfig } from '../helpers/platform-billing-fixtures.js';
+import { createStripeFake, restoreStripeConfig, stripeSubscription, useStripeConfig } from '../helpers/stripe-billing-fixtures.js';
 
 const { FREE, STARTER, PRO, PLATINUM, DIAMOND } = PLATFORM_PLAN_TIERS;
 const { ACTIVE } = PLATFORM_SUBSCRIPTION_STATUSES;
-const { PIX } = ASAAS_BILLING_TYPES;
 const { MONTHLY } = ASAAS_CYCLES;
 const USER_ID = '7d0f2b1c-6f0e-4a55-9f0e-0c1d2e3f4a5c';
 const TRAINER_ID = '1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bee';
 const ADMIN_USER_ID = '4e3a9eaf-eebf-4e5f-8e8f-de1bfeef7ebf';
-const ASAAS_CUSTOMER_ID = 'cus_route_merge_1';
-const ASAAS_SUBSCRIPTION_ID = 'sub_route_merge_1';
-const PAYMENT_ID = 'pay_route_merge_1';
+const STRIPE_CUSTOMER_ID = 'cus_route_merge_1';
+const STRIPE_SUBSCRIPTION_ID = 'sub_route_merge_1';
 const PRO_MONTHLY_PRICE = 79.9;
 const PRO_STUDENT_CAP = 50;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -62,6 +56,7 @@ describe('platform-plan-route.js and admin-trainer-route.js after Pro and Platin
 
   describe('HTTP', () => {
     let app;
+    let stripe;
     let trainerToken;
     let adminToken;
 
@@ -75,18 +70,24 @@ describe('platform-plan-route.js and admin-trainer-route.js after Pro and Platin
 
     const seedSubscription = (data = {}) => prisma.platformSubscription.create({ data: { trainerId: TRAINER_ID, ...data } });
 
-    const seedPaidPro = () =>
-      seedSubscription({
+    const seedPaidPro = () => {
+      const periodStart = new Date(Date.now() - 15 * DAY_MS);
+      const periodEnd = new Date(Date.now() + 15 * DAY_MS);
+      stripe.state.subscriptions.set(
+        STRIPE_SUBSCRIPTION_ID,
+        stripeSubscription({ id: STRIPE_SUBSCRIPTION_ID, customer: STRIPE_CUSTOMER_ID, tier: PRO, periodStart, periodEnd, trainerId: TRAINER_ID }),
+      );
+      return seedSubscription({
         tier: PRO,
         status: ACTIVE,
-        asaasCustomerId: ASAAS_CUSTOMER_ID,
-        asaasSubscriptionId: ASAAS_SUBSCRIPTION_ID,
+        stripeCustomerId: STRIPE_CUSTOMER_ID,
+        stripeSubscriptionId: STRIPE_SUBSCRIPTION_ID,
         billingCycle: MONTHLY,
         priceAmount: PRO_MONTHLY_PRICE,
-        cpfCnpj: VALID_CPF,
-        currentPeriodStart: new Date(Date.now() - 15 * DAY_MS),
-        currentPeriodEnd: new Date(Date.now() + 15 * DAY_MS),
+        currentPeriodStart: periodStart,
+        currentPeriodEnd: periodEnd,
       });
+    };
 
     const storedSubscription = () => prisma.platformSubscription.findUnique({ where: { trainerId: TRAINER_ID } });
 
@@ -96,7 +97,9 @@ describe('platform-plan-route.js and admin-trainer-route.js after Pro and Platin
     };
 
     beforeAll(async () => {
-      app = await setupApp();
+      useStripeConfig();
+      stripe = createStripeFake();
+      app = await setupApp({ logger: false, stripe });
       await app.ready();
       trainerToken = app.jwt.sign({ sub: USER_ID, email: 'trainer.merge@example.com', roles: [Roles.TRAINER], status: UserStatus.ACTIVE });
       adminToken = app.jwt.sign({ sub: ADMIN_USER_ID, email: 'admin.merge@example.com', roles: [Roles.ADMIN], status: UserStatus.ACTIVE });
@@ -104,6 +107,7 @@ describe('platform-plan-route.js and admin-trainer-route.js after Pro and Platin
 
     afterAll(async () => {
       if (app) await app.close();
+      restoreStripeConfig();
     });
 
     beforeEach(async () => {
@@ -116,16 +120,7 @@ describe('platform-plan-route.js and admin-trainer-route.js after Pro and Platin
       });
       await prisma.trainer.create({ data: { id: TRAINER_ID, userId: USER_ID } });
       enableBilling({ betaEndDate: BETA_END_DATE });
-      asaasClient.createCustomer.mockResolvedValue({ id: ASAAS_CUSTOMER_ID });
-      asaasClient.getCustomer.mockResolvedValue({ id: ASAAS_CUSTOMER_ID });
-      asaasClient.updateCustomer.mockResolvedValue({ id: ASAAS_CUSTOMER_ID });
-      asaasClient.createSubscription.mockResolvedValue({ id: ASAAS_SUBSCRIPTION_ID });
-      asaasClient.updateSubscription.mockResolvedValue({ id: ASAAS_SUBSCRIPTION_ID });
-      asaasClient.getSubscription.mockResolvedValue({ id: ASAAS_SUBSCRIPTION_ID, billingType: PIX });
-      asaasClient.createPayment.mockResolvedValue({ id: PAYMENT_ID, invoiceUrl: null });
-      asaasClient.listSubscriptionPayments.mockResolvedValue({ data: [] });
-      asaasClient.listPaymentsBySubscription.mockResolvedValue({ data: [] });
-      asaasClient.getPaymentPixQrCode.mockResolvedValue({ encodedImage: 'qr', payload: 'pix' });
+      stripe.reset();
     });
 
     afterEach(() => {
@@ -144,10 +139,10 @@ describe('platform-plan-route.js and admin-trainer-route.js after Pro and Platin
     it('POST /trainer/platform-plan/checkout should refuse PLATINUM with 400 platformPlan.invalidTier, not a validation error', async () => {
       await seedSubscription({ tier: FREE });
 
-      const res = await call('POST', '/trainer/platform-plan/checkout', { tier: PLATINUM, billingType: PIX, cpfCnpj: VALID_CPF });
+      const res = await call('POST', '/trainer/platform-plan/checkout', { tier: PLATINUM });
 
       expectInvalidTier(res);
-      expect(asaasClient.createSubscription).not.toHaveBeenCalled();
+      expect(stripe.checkout.sessions.create).not.toHaveBeenCalled();
     });
 
     it('POST /trainer/platform-plan/change should refuse PLATINUM with 400 platformPlan.invalidTier and keep the plan', async () => {
@@ -156,7 +151,7 @@ describe('platform-plan-route.js and admin-trainer-route.js after Pro and Platin
       const res = await call('POST', '/trainer/platform-plan/change', { tier: PLATINUM });
 
       expectInvalidTier(res);
-      expect(asaasClient.createPayment).not.toHaveBeenCalled();
+      expect(stripe.subscriptions.update).not.toHaveBeenCalled();
       expect(await storedSubscription()).toMatchObject({ tier: PRO });
     });
 

@@ -6,7 +6,8 @@ vi.mock('../../src/services/platform-billing-service.js', () => ({ runPlatformBi
 import cron from 'node-cron';
 import { startPlatformBillingCron } from '../../src/jobs/platform-billing-cron.js';
 import { runPlatformBillingJob } from '../../src/services/platform-billing-service.js';
-import { ASAAS_CONFIG, createBillingEmailHandler, createLogger } from '../helpers/platform-billing-fixtures.js';
+import { createBillingEmailHandler, createLogger } from '../helpers/platform-billing-fixtures.js';
+import { createStripeFake } from '../helpers/stripe-billing-fixtures.js';
 
 const HOURLY_AT_MINUTE_7 = '7 * * * *';
 const UTC = 'UTC';
@@ -27,7 +28,7 @@ describe('startPlatformBillingCron', () => {
 
   beforeEach(() => {
     logger = createLogger();
-    dependencies = { asaasConfig: ASAAS_CONFIG, httpClient: vi.fn(), emailHandler: createBillingEmailHandler() };
+    dependencies = { stripe: createStripeFake(), emailHandler: createBillingEmailHandler() };
     runPlatformBillingJob.mockResolvedValue(SUMMARY);
   });
 

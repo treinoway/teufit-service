@@ -1,5 +1,6 @@
 import { AppError, ValidationAppError } from '../errors/app-error.js';
 import {
+  ASAAS_BILLING_TYPES,
   ASAAS_CYCLES,
   ASAAS_PAYMENT_STATUSES,
   GUARANTEE_DAYS,
@@ -23,6 +24,7 @@ import {
 import {
   getBillingSettings,
   getPlanPrice,
+  hasBillingSubscription,
   isBillingEnabledForTrainer,
   nextFounderEligibleUntil,
   resolveFounderState,
@@ -36,9 +38,12 @@ const FREE_TIER = 'FREE';
 const FREE_LIMITS = PLAN_LIMITS.FREE;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
-// Row data that forgets the Asaas subscription and its billing terms once a plan stops being billed.
-const RELEASED_ASAAS_LINK = Object.freeze({
+// Row data that forgets the provider subscription and its billing terms once a plan stops being billed.
+const RELEASED_BILLING_LINK = Object.freeze({
   asaasSubscriptionId: null,
+  stripeSubscriptionId: null,
+  stripeCheckoutSessionId: null,
+  stripePendingInvoiceId: null,
   checkoutPendingSince: null,
   billingCycle: null,
   priceAmount: null,
@@ -147,10 +152,11 @@ export async function getTrainerPlan(prisma, trainerId) {
     };
   }
 
-  // why: with platform billing on, the billing job owns the past-due downgrade (it also emails, deletes the Asaas subscription and starts the founder countdown).
+  // why: with platform billing on, the billing job owns the past-due downgrade (it also emails and starts the founder countdown); Stripe owns it for Stripe rows.
   if (
     subscription.status === PLATFORM_SUBSCRIPTION_STATUSES.PAST_DUE &&
     subscription.pastDueSince !== null &&
+    !subscription.stripeSubscriptionId &&
     !(await isBillingEnabledForTrainer(prisma, trainerId))
   ) {
     const daysPastDue = (Date.now() - subscription.pastDueSince.getTime()) / MS_PER_DAY;
@@ -455,22 +461,24 @@ export async function reactivateStudentsUpToCap(prisma, trainerId) {
   });
 }
 
-// Billing type of the most recent charge of a subscription that is linked to Asaas, or null.
+// Billing type of the most recent charge of a subscription that is linked to a payment provider, or null.
 async function findPaymentMethod(prisma, subscription) {
-  if (!subscription?.asaasSubscriptionId) return null;
+  if (!hasBillingSubscription(subscription)) return null;
   const lastPayment = await prisma.platformSubscriptionPayment.findFirst({
     where: { subscriptionId: subscription.id },
     orderBy: { createdAt: 'desc' },
     select: { billingType: true },
   });
-  return lastPayment ? { billingType: lastPayment.billingType } : null;
+  if (lastPayment) return { billingType: lastPayment.billingType };
+  // why: a Stripe subscription only exists once Checkout saved a card (a BETA trial has no payment until the beta ends).
+  return subscription.stripeSubscriptionId ? { billingType: ASAAS_BILLING_TYPES.CREDIT_CARD } : null;
 }
 
 // Whether the row is a BETA plan that already paid the first charge of a tier that only starts with its paid period.
 export function isBetaWithPaidPlanWaiting(subscription) {
   return (
     subscription.tier === PLATFORM_PLAN_TIERS.BETA &&
-    Boolean(subscription.asaasSubscriptionId) &&
+    hasBillingSubscription(subscription) &&
     !subscription.checkoutPendingSince &&
     Boolean(subscription.pendingTier)
   );
@@ -484,9 +492,9 @@ export function holdsRevocablePlan(subscription) {
 const NO_GUARANTEE = Object.freeze({ eligible: false, endsAt: null, payment: null, reason: null });
 const EVER_PAID_STATUSES = Object.freeze([ASAAS_PAYMENT_STATUSES.CONFIRMED, ASAAS_PAYMENT_STATUSES.REFUNDED]);
 
-// Whether the row is a paid plan the guarantee could give the money back for: billed through Asaas, already paid, revocable, and of a trainer billing is on for.
+// Whether the row is a paid plan the guarantee could give the money back for: linked to a provider, already paid, revocable, and of a trainer billing is on for.
 async function canHoldGuarantee(prisma, subscription) {
-  if (!subscription?.asaasSubscriptionId || subscription.checkoutPendingSince) return false;
+  if (!hasBillingSubscription(subscription) || subscription.checkoutPendingSince) return false;
   if (!holdsRevocablePlan(subscription)) return false;
   return isBillingEnabledForTrainer(prisma, subscription.trainerId);
 }
@@ -638,11 +646,11 @@ export async function setActiveStudents(prisma, trainerId, studentIds) {
  * Moves a subscription to FREE and re-applies the student cap, only while the row still matches the state the caller read.
  * @param {object} prisma
  * @param {object} subscription - the row as it was read
- * @param {{ now?: Date, releaseAsaasLink?: boolean, onlyIf?: object }} [options] - `releaseAsaasLink` also forgets the Asaas
- *   subscription and its terms; `onlyIf` is the extra `where` the row must still satisfy
+ * @param {{ now?: Date, releaseBillingLink?: boolean, onlyIf?: object }} [options] - `releaseBillingLink` also forgets the provider
+ *   subscription, the open checkout and its terms; `onlyIf` is the extra `where` the row must still satisfy
  * @returns {Promise<boolean>} false when the row had changed and nothing was written
  */
-export async function downgradeSubscriptionToFree(prisma, subscription, { now = new Date(), releaseAsaasLink = false, onlyIf = {} } = {}) {
+export async function downgradeSubscriptionToFree(prisma, subscription, { now = new Date(), releaseBillingLink = false, onlyIf = {} } = {}) {
   const { count } = await prisma.platformSubscription.updateMany({
     where: { ...onlyIf, id: subscription.id },
     data: {
@@ -652,9 +660,10 @@ export async function downgradeSubscriptionToFree(prisma, subscription, { now = 
       cancelAtPeriodEnd: false,
       pendingTier: null,
       pendingUpgradePaymentId: null,
+      stripePendingInvoiceId: null,
       ...NO_UPGRADE_TO_UNDO,
       founderEligibleUntil: nextFounderEligibleUntil(subscription, now),
-      ...(releaseAsaasLink ? RELEASED_ASAAS_LINK : {}),
+      ...(releaseBillingLink ? RELEASED_BILLING_LINK : {}),
     },
   });
   if (count === 0) return false;

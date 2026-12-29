@@ -1,21 +1,16 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-vi.mock('../../src/billing/asaas-client.js', async () =>
-  (await import('../helpers/platform-billing-fixtures.js')).createAsaasClientMock(),
-);
 vi.mock('../../src/services/email-verified-guard.js', () => ({
   assertEmailVerified: vi.fn(),
   isUserEmailVerified: vi.fn(),
 }));
 
-import * as asaasClient from '../../src/billing/asaas-client.js';
-import { changeTier, createCheckout } from '../../src/services/asaas-subscription-service.js';
-import { previewBillingTierChange } from '../../src/services/platform-checkout-service.js';
+import { createBillingCheckout } from '../../src/services/platform-checkout-service.js';
+import { changeBillingTier, previewBillingTierChange } from '../../src/services/platform-tier-change-service.js';
 import { setTrainerTier } from '../../src/services/admin-trainer-service.js';
 import { assertStudentCap, getPlanCatalog, getTrainerPlan } from '../../src/services/platform-plan-service.js';
 import { getPlanPrice } from '../../src/helpers/platform-billing.js';
 import {
-  ASAAS_BILLING_TYPES,
   ASAAS_CYCLES,
   PLAN_LIMITS,
   PLAN_PRICES,
@@ -30,9 +25,7 @@ import {
 import { COLLABORATOR_CAP } from '../../src/constants/collaborator.js';
 import { createBillingWorld } from '../helpers/platform-billing-world.js';
 import {
-  ASAAS_CONFIG,
   BETA_END_DATE,
-  VALID_CPF,
   activeStudentIds,
   enableBilling,
   restoreBillingConfig,
@@ -40,10 +33,10 @@ import {
   seedTrainer,
   setBillingConfig,
 } from '../helpers/platform-billing-fixtures.js';
+import { createStripeFake, restoreStripeConfig, seedStripePaidTrainer, useStripeConfig } from '../helpers/stripe-billing-fixtures.js';
 
 const { FREE, STARTER, PRO, PLATINUM, DIAMOND, BETA } = PLATFORM_PLAN_TIERS;
 const { ACTIVE } = PLATFORM_SUBSCRIPTION_STATUSES;
-const { PIX } = ASAAS_BILLING_TYPES;
 const { MONTHLY, YEARLY } = ASAAS_CYCLES;
 
 const PRO_LIST_PRICES = Object.freeze({ monthly: 79.9, yearly: 799 });
@@ -67,10 +60,6 @@ const NOW = new Date('2027-01-10T15:00:00.000Z');
 const PERIOD_START = new Date('2027-01-01T12:00:00.000Z');
 const PERIOD_END = new Date('2027-02-01T12:00:00.000Z');
 const RENEWAL_DAY = '2027-02-01';
-const ASAAS_CUSTOMER_ID = 'cus_merge_platinum_1';
-const ASAAS_SUBSCRIPTION_ID = 'sub_merge_platinum_1';
-const NEW_SUBSCRIPTION_ID = 'sub_merge_platinum_new';
-const UPGRADE_PAYMENT_ID = 'pay_merge_platinum_upgrade';
 
 const INVALID_TIER = Object.freeze({ httpStatus: 400, error: 'INVALID_TIER', messageCode: 'platformPlan.invalidTier' });
 const ALREADY_ON_TIER = Object.freeze({ httpStatus: 409, error: 'ALREADY_ON_TIER', messageCode: 'platformPlan.alreadyOnTier' });
@@ -186,27 +175,16 @@ describe('Pro and Platinum merge into Pro: tier ladder FREE -> STARTER -> PRO ->
 describe('Pro and Platinum merge into Pro: services', () => {
   let world;
   let trainerId;
-  let httpClient;
+  let stripe;
 
   const seedPlan = (subscription) => {
     ({ trainerId } = seedTrainer(world, { subscription }));
   };
 
-  const seedPaidPlan = (tier, overrides = {}) =>
-    seedPlan({
-      tier,
-      status: ACTIVE,
-      asaasCustomerId: ASAAS_CUSTOMER_ID,
-      asaasSubscriptionId: ASAAS_SUBSCRIPTION_ID,
-      billingCycle: MONTHLY,
-      priceAmount: PRO_LIST_PRICES.monthly,
-      cpfCnpj: VALID_CPF,
-      currentPeriodStart: PERIOD_START,
-      currentPeriodEnd: PERIOD_END,
-      pendingTier: null,
-      pendingUpgradePaymentId: null,
-      ...overrides,
-    });
+  const seedPaidPlan = (tier, overrides = {}) => {
+    ({ trainerId } = seedStripePaidTrainer(world, stripe, { tier: PRO, periodStart: PERIOD_START, periodEnd: PERIOD_END }));
+    return world.prisma.platformSubscription.updateMany({ where: { trainerId }, data: { tier, priceAmount: PRO_LIST_PRICES.monthly, ...overrides } });
+  };
 
   const seedActiveStudents = (count) => {
     for (let index = 1; index <= count; index += 1) {
@@ -217,47 +195,31 @@ describe('Pro and Platinum merge into Pro: services', () => {
     }
   };
 
-  const checkout = (tier) =>
-    createCheckout(world.prisma, ASAAS_CONFIG, httpClient, { trainerId, tier, billingType: PIX, billingCycle: MONTHLY, cpfCnpj: VALID_CPF });
+  const checkout = (tier) => createBillingCheckout(world.prisma, stripe, { trainerId, tier, billingCycle: MONTHLY });
 
-  const change = (tier) => changeTier(world.prisma, ASAAS_CONFIG, httpClient, trainerId, tier);
+  const change = (tier) => changeBillingTier(world.prisma, stripe, trainerId, tier);
 
-  const preview = (tier) => previewBillingTierChange(world.prisma, trainerId, tier, NOW);
+  const preview = (tier) => previewBillingTierChange(world.prisma, stripe, trainerId, tier, NOW);
 
   const grant = (tier) => setTrainerTier(world.prisma, { trainerId, tier });
 
   const storedSubscription = () => world.row('platformSubscription', { trainerId });
 
-  const asaasWrites = () => [
-    asaasClient.createCustomer,
-    asaasClient.createSubscription,
-    asaasClient.updateSubscription,
-    asaasClient.createPayment,
-    asaasClient.deletePayment,
-    asaasClient.deleteSubscription,
-  ].flatMap((spy) => spy.mock.calls);
+  const stripeWrites = () =>
+    [stripe.checkout.sessions.create, stripe.subscriptions.update, stripe.subscriptions.cancel, stripe.customers.create].flatMap((spy) => spy.mock.calls);
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW);
     world = createBillingWorld();
-    httpClient = vi.fn();
+    stripe = createStripeFake();
+    useStripeConfig();
     enableBilling({ betaEndDate: BETA_END_DATE });
-    asaasClient.createCustomer.mockResolvedValue({ id: ASAAS_CUSTOMER_ID });
-    asaasClient.getCustomer.mockResolvedValue({ id: ASAAS_CUSTOMER_ID });
-    asaasClient.updateCustomer.mockResolvedValue({ id: ASAAS_CUSTOMER_ID });
-    asaasClient.createSubscription.mockResolvedValue({ id: NEW_SUBSCRIPTION_ID });
-    asaasClient.getSubscription.mockResolvedValue({ id: ASAAS_SUBSCRIPTION_ID, billingType: PIX });
-    asaasClient.updateSubscription.mockResolvedValue({ id: ASAAS_SUBSCRIPTION_ID });
-    asaasClient.listSubscriptionPayments.mockResolvedValue({ data: [] });
-    asaasClient.createPayment.mockResolvedValue({ id: UPGRADE_PAYMENT_ID, invoiceUrl: null });
-    asaasClient.getPaymentPixQrCode.mockResolvedValue({ encodedImage: 'qr', payload: 'pix' });
-    asaasClient.deletePayment.mockResolvedValue({ deleted: true });
-    asaasClient.deleteSubscription.mockResolvedValue({ deleted: true });
   });
 
   afterEach(() => {
     restoreBillingConfig();
+    restoreStripeConfig();
     vi.useRealTimers();
   });
 
@@ -317,22 +279,20 @@ describe('Pro and Platinum merge into Pro: services', () => {
       expect(contractOf(platinumRefusal)).toEqual(contractOf(freeRefusal));
     });
 
-    it('should call Asaas for nothing and leave the row as it was', async () => {
+    it('should call Stripe for nothing and leave the row as it was', async () => {
       seedPlan({ tier: FREE });
 
       await checkout(PLATINUM).catch(() => {});
 
-      expect(asaasWrites()).toEqual([]);
+      expect(stripeWrites()).toEqual([]);
       expect(storedSubscription().tier).toBe(FREE);
-      expect(storedSubscription().asaasSubscriptionId ?? null).toBeNull();
+      expect(storedSubscription().stripeCheckoutSessionId ?? null).toBeNull();
       expect(storedSubscription().checkoutPendingSince ?? null).toBeNull();
     });
   });
 
   describe('change of a PRO plan to PLATINUM (changeTier, previewBillingTierChange)', () => {
-    beforeEach(() => {
-      seedPaidPlan(PRO);
-    });
+    beforeEach(() => seedPaidPlan(PRO));
 
     it('should refuse the change with 400 platformPlan.invalidTier', async () => {
       await expect(change(PLATINUM)).rejects.toMatchObject(INVALID_TIER);
@@ -342,24 +302,16 @@ describe('Pro and Platinum merge into Pro: services', () => {
       await expect(preview(PLATINUM)).rejects.toMatchObject(INVALID_TIER);
     });
 
-    it('should call Asaas for nothing and keep the plan', async () => {
+    it('should call Stripe for nothing and keep the plan', async () => {
       await change(PLATINUM).catch(() => {});
 
-      expect(asaasWrites()).toEqual([]);
+      expect(stripeWrites()).toEqual([]);
       expect(storedSubscription()).toMatchObject({ tier: PRO, pendingTier: null, priceAmount: PRO_LIST_PRICES.monthly });
-    });
-
-    it('should refuse PLATINUM with platform billing off as well', async () => {
-      setBillingConfig({ enabled: false });
-
-      await expect(change(PLATINUM)).rejects.toMatchObject(INVALID_TIER);
     });
   });
 
   describe('a leftover paid PLATINUM row ranks as PRO', () => {
-    beforeEach(() => {
-      seedPaidPlan(PLATINUM, { priceAmount: LEGACY_PLATINUM_PRICE });
-    });
+    beforeEach(() => seedPaidPlan(PLATINUM, { priceAmount: LEGACY_PLATINUM_PRICE }));
 
     it('should answer the PRO limits', async () => {
       const plan = await getTrainerPlan(world.prisma, trainerId);
@@ -386,10 +338,10 @@ describe('Pro and Platinum merge into Pro: services', () => {
       await expect(change(PRO)).rejects.toMatchObject(ALREADY_ON_TIER);
     });
 
-    it('should neither call Asaas nor schedule anything when asked for PRO', async () => {
+    it('should neither call Stripe nor schedule anything when asked for PRO', async () => {
       await change(PRO).catch(() => {});
 
-      expect(asaasWrites()).toEqual([]);
+      expect(stripeWrites()).toEqual([]);
       expect(storedSubscription()).toMatchObject({ tier: PLATINUM, pendingTier: null });
     });
 
@@ -398,17 +350,11 @@ describe('Pro and Platinum merge into Pro: services', () => {
     });
 
     it('should preview DIAMOND as an upgrade paid today', async () => {
-      await expect(preview(DIAMOND)).resolves.toMatchObject({ tier: DIAMOND, kind: TIER_CHANGE_KINDS.UPGRADE, effectiveAt: '2027-01-10' });
+      await expect(preview(DIAMOND)).resolves.toMatchObject({ tier: DIAMOND, kind: TIER_CHANGE_KINDS.UPGRADE });
     });
 
     it('should preview STARTER as a downgrade at the renewal', async () => {
-      await expect(preview(STARTER)).resolves.toEqual({ tier: STARTER, kind: TIER_CHANGE_KINDS.DOWNGRADE, amount: null, effectiveAt: RENEWAL_DAY });
-    });
-
-    it('should answer a change to PRO with platform billing off as a change to the current tier as well', async () => {
-      setBillingConfig({ enabled: false });
-
-      await expect(change(PRO)).rejects.toMatchObject(ALREADY_ON_TIER);
+      await expect(preview(STARTER)).resolves.toMatchObject({ tier: STARTER, kind: TIER_CHANGE_KINDS.DOWNGRADE, effectiveAt: RENEWAL_DAY });
     });
   });
 

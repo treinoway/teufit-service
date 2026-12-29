@@ -6,19 +6,6 @@ import { provisionTrainerPlan } from '../helpers/platform-plan.js';
 import { createAdminWithToken, createTrainerWithToken, linkStudents } from '../helpers/admin-users.js';
 import { prisma } from '../../src/db.js';
 import { PLATFORM_PLAN_TIERS } from '../../src/constants/platform-plan.js';
-import * as asaasClient from '../../src/billing/asaas-client.js';
-
-vi.mock('../../src/billing/asaas-client.js', () => ({
-  createCustomer: vi.fn(),
-  getCustomer: vi.fn(),
-  createSubscription: vi.fn(),
-  updateSubscription: vi.fn(),
-  cancelSubscriptionAtNextCycle: vi.fn(),
-  deleteSubscription: vi.fn(),
-  getSubscription: vi.fn(),
-  getPayment: vi.fn(),
-  listPaymentsBySubscription: vi.fn(),
-}));
 
 const hasDatabaseUrl = !!process.env.DATABASE_URL;
 const e2eDescribe = hasDatabaseUrl ? describe : describe.skip;
@@ -26,7 +13,7 @@ const e2eDescribe = hasDatabaseUrl ? describe : describe.skip;
 const BETA_TIER = 'BETA';
 const BETA_WITH_PAID_ERROR = 'PLATFORM_PLAN_BETA_WITH_PAID_SUBSCRIPTION';
 const CONFLICT_MESSAGE_CODE = 'resource.conflict';
-const ASAAS_SUBSCRIPTION_ID = 'mock-asaas-sub-001';
+const STRIPE_SUBSCRIPTION_ID = 'sub_e2e_admin_beta';
 const { FREE, PRO } = PLATFORM_PLAN_TIERS;
 
 e2eDescribe('e2e: admin sets the BETA plan', () => {
@@ -68,11 +55,11 @@ e2eDescribe('e2e: admin sets the BETA plan', () => {
     expect(blocked).toBe(0);
   });
 
-  it('should answer 409 PLATFORM_PLAN_BETA_WITH_PAID_SUBSCRIPTION when the trainer has an Asaas subscription', async () => {
+  it('should answer 409 PLATFORM_PLAN_BETA_WITH_PAID_SUBSCRIPTION when the trainer has a Stripe subscription', async () => {
     const { accessToken } = await createAdminWithToken(app);
     const { trainerId } = await createTrainerWithToken(app);
     await prisma.platformSubscription.create({
-      data: { trainerId, tier: PRO, status: 'ACTIVE', asaasSubscriptionId: ASAAS_SUBSCRIPTION_ID },
+      data: { trainerId, tier: PRO, status: 'ACTIVE', stripeSubscriptionId: STRIPE_SUBSCRIPTION_ID },
     });
 
     const res = await patchPlan(accessToken, trainerId, { tier: BETA_TIER });
@@ -86,17 +73,16 @@ e2eDescribe('e2e: admin sets the BETA plan', () => {
     expect(res.json()).toHaveProperty('details');
   });
 
-  it('should keep the tier and not call Asaas when BETA is rejected', async () => {
+  it('should keep the tier and the Stripe link when BETA is rejected', async () => {
     const { accessToken } = await createAdminWithToken(app);
     const { trainerId } = await createTrainerWithToken(app);
     await prisma.platformSubscription.create({
-      data: { trainerId, tier: PRO, status: 'ACTIVE', asaasSubscriptionId: ASAAS_SUBSCRIPTION_ID },
+      data: { trainerId, tier: PRO, status: 'ACTIVE', stripeSubscriptionId: STRIPE_SUBSCRIPTION_ID },
     });
 
     await patchPlan(accessToken, trainerId, { tier: BETA_TIER });
 
     const subscription = await prisma.platformSubscription.findUnique({ where: { trainerId } });
-    expect(subscription.tier).toBe(PRO);
-    Object.values(asaasClient).forEach((fn) => expect(fn).not.toHaveBeenCalled());
+    expect(subscription).toMatchObject({ tier: PRO, stripeSubscriptionId: STRIPE_SUBSCRIPTION_ID });
   });
 });

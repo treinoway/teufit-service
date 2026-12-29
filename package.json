@@ -32,6 +32,7 @@
     "test:unit": "vitest run --exclude 'test/e2e/**'",
     "ai:eval": "node scripts/ai-eval.js",
     "openapi:export": "node scripts/export-openapi.js",
+    "stripe:sync": "node scripts/stripe-sync.js",
     "test:watch": "vitest",
     "test:e2e": "bash scripts/test-e2e.sh",
     "measure:memory": "node --expose-gc --optimize-for-size scripts/measure-memory.js"
@@ -91,6 +92,7 @@
     "prisma": "^7.2.0",
     "resend": "^6.8.0",
     "rollbar": "^4.2.0",
+    "stripe": "^23.4.0",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   }
 }

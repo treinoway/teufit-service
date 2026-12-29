@@ -4,12 +4,8 @@ vi.mock('../../src/db.js', async () => {
   const { createBillingWorld } = await import('../helpers/platform-billing-world.js');
   return { prisma: createBillingWorld().prisma };
 });
-vi.mock('../../src/billing/asaas-client.js', async () =>
-  (await import('../helpers/platform-billing-fixtures.js')).createAsaasClientMock(),
-);
 
 import { prisma } from '../../src/db.js';
-import config from '../../config/index.js';
 import { setupApp } from '../helpers/setup-app.js';
 import { Roles } from '../../src/constants/roles.js';
 import { UserStatus } from '../../src/constants/user-status.js';
@@ -17,7 +13,6 @@ import {
   ASAAS_BILLING_TYPES,
   ASAAS_CYCLES,
   ASAAS_PAYMENT_STATUSES,
-  ASAAS_WEBHOOK_EVENTS,
   PLATFORM_PLAN_TIERS,
   PLATFORM_SUBSCRIPTION_STATUSES,
 } from '../../src/constants/platform-plan.js';
@@ -33,38 +28,15 @@ const PAYMENT_ID = 'pay_route_invoice_1';
 const DUE_DATE = '2027-03-10';
 const INVOICE_URL = 'https://sandbox.asaas.com/i/pay_route_invoice_1';
 const PAYMENTS_URL = '/trainer/platform-plan/payments';
-const WEBHOOK_URL = '/webhooks/asaas';
-const WEBHOOK_TOKEN_HEADER = 'asaas-access-token';
 const MODELS = ['user', 'trainer', 'platformSubscription', 'platformSubscriptionPayment', 'trainerStudent'];
 
-describe('platform-plan-route GET /trainer/platform-plan/payments invoice URL (with asaas-webhook-route)', () => {
+describe('platform-plan-route GET /trainer/platform-plan/payments invoice URL', () => {
   let app;
   let trainerToken;
   let subscriptionId;
 
   const listPayments = () =>
     app.inject({ method: 'GET', url: PAYMENTS_URL, headers: { authorization: `Bearer ${trainerToken}` } });
-
-  const postWebhook = (event, payment = {}) =>
-    app.inject({
-      method: 'POST',
-      url: WEBHOOK_URL,
-      headers: { [WEBHOOK_TOKEN_HEADER]: config.asaas.webhookSecret },
-      payload: {
-        event,
-        payment: {
-          id: PAYMENT_ID,
-          subscription: ASAAS_SUBSCRIPTION_ID,
-          value: LIST_PRICES.PRO.monthly,
-          dueDate: DUE_DATE,
-          billingType: PIX,
-          externalReference: `tier:${PRO}:trainer:${TRAINER_ID}`,
-          status: ASAAS_PAYMENT_STATUSES.PENDING,
-          invoiceUrl: INVOICE_URL,
-          ...payment,
-        },
-      },
-    });
 
   const seedPaymentRow = (data = {}) =>
     prisma.platformSubscriptionPayment.create({
@@ -128,21 +100,6 @@ describe('platform-plan-route GET /trainer/platform-plan/payments invoice URL (w
 
     expect(res.statusCode).toBe(200);
     expect(res.json().payments[0]).toHaveProperty('invoiceUrl', null);
-  });
-
-  it('should list an overdue charge with the invoice URL the Asaas webhook delivered', async () => {
-    await postWebhook(ASAAS_WEBHOOK_EVENTS.PAYMENT_CREATED);
-    await postWebhook(ASAAS_WEBHOOK_EVENTS.PAYMENT_OVERDUE, { status: ASAAS_PAYMENT_STATUSES.OVERDUE });
-
-    const res = await listPayments();
-
-    expect(res.statusCode).toBe(200);
-    expect(res.json().payments).toHaveLength(1);
-    expect(res.json().payments[0]).toMatchObject({
-      status: ASAAS_PAYMENT_STATUSES.OVERDUE,
-      dueDate: DUE_DATE,
-      invoiceUrl: INVOICE_URL,
-    });
   });
 
   it('should answer 404 for the payments list while platform billing is off', async () => {

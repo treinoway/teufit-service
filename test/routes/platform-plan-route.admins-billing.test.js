@@ -4,18 +4,12 @@ vi.mock('../../src/db.js', async () => {
   const { createBillingWorld } = await import('../helpers/platform-billing-world.js');
   return { prisma: createBillingWorld().prisma };
 });
-vi.mock('../../src/billing/asaas-client.js', async () =>
-  (await import('../helpers/platform-billing-fixtures.js')).createAsaasClientMock(),
-);
 
 import { prisma } from '../../src/db.js';
-import * as asaasClient from '../../src/billing/asaas-client.js';
 import { setupApp } from '../helpers/setup-app.js';
 import { UserStatus } from '../../src/constants/user-status.js';
 import {
-  ASAAS_BILLING_TYPES,
   ASAAS_CYCLES,
-  PLATFORM_PLAN_ERRORS,
   PLATFORM_PLAN_TIERS,
 } from '../../src/constants/platform-plan.js';
 import {
@@ -23,10 +17,10 @@ import {
   DAY_MS,
   LIST_PRICES,
   TRIAL_DAYS,
-  VALID_CPF,
   restoreBillingConfig,
 } from '../helpers/platform-billing-fixtures.js';
 import { ADMIN_TRAINER_ROLES, PLAIN_TRAINER_ROLES, enableBillingForAdmins } from '../helpers/platform-billing-admins.js';
+import { createStripeFake, priceIdOf, restoreStripeConfig, stripeCheckoutSession, stripeSubscription, useStripeConfig } from '../helpers/stripe-billing-fixtures.js';
 
 const { FREE, PRO, DIAMOND, BETA } = PLATFORM_PLAN_TIERS;
 const { MONTHLY, YEARLY } = ASAAS_CYCLES;
@@ -35,10 +29,9 @@ const ADMIN_TRAINER_ID = '1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed';
 const PLAIN_USER_ID = '8e1a3c2d-7a1f-4b66-8a1f-1d2e3f4a5b6c';
 const PLAIN_TRAINER_ID = '2c1e7cde-ccfe-4c3e-8c6e-bc9efcce5cfe';
 const STUDENT_ID = 'a0000000-0000-4000-8000-000000000001';
-const ASAAS_CUSTOMER_ID = 'cus_admins_route';
-const ASAAS_SUBSCRIPTION_ID = 'sub_admins_route';
-const FIRST_PAYMENT_ID = 'pay_admins_route_first';
-const FIRST_PAYMENT_URL = 'https://sandbox.asaas.com/i/pay_admins_route_first';
+const STRIPE_CUSTOMER_ID = 'cus_admins_route';
+const STRIPE_SUBSCRIPTION_ID = 'sub_admins_route';
+const CHECKOUT_SESSION_ID = 'cs_admins_route';
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 const NOT_FOUND = 'NOT_FOUND';
 const NOT_FOUND_MESSAGE_CODE = 'resource.notFound';
@@ -48,16 +41,15 @@ const BILLING_ONLY_ROUTES = [
   ['GET', '/trainer/platform-plan/payments', undefined],
   ['GET', `/trainer/platform-plan/change/preview?tier=${DIAMOND}`, undefined],
   ['PUT', '/trainer/platform-plan/active-students', { studentIds: [STUDENT_ID] }],
+  ['POST', '/trainer/platform-plan/checkout', { tier: PRO, billingCycle: YEARLY }],
+  ['POST', '/trainer/platform-plan/change', { tier: DIAMOND }],
+  ['POST', '/trainer/platform-plan/cancel', undefined],
 ];
-const YEARLY_PRO_CHECKOUT = Object.freeze({
-  tier: PRO,
-  billingType: ASAAS_BILLING_TYPES.PIX,
-  billingCycle: YEARLY,
-  cpfCnpj: VALID_CPF,
-});
+const YEARLY_PRO_CHECKOUT = Object.freeze({ tier: PRO, billingCycle: YEARLY });
 
 describe('platform plan routes with PLATFORM_BILLING_ENABLED=admins', () => {
   let app;
+  let stripe;
   let adminToken;
   let plainToken;
 
@@ -76,32 +68,45 @@ describe('platform plan routes with PLATFORM_BILLING_ENABLED=admins', () => {
 
   const seedSubscription = (trainerId, data) => prisma.platformSubscription.create({ data: { trainerId, ...data } });
 
-  const seedPaidPro = (trainerId) =>
-    seedSubscription(trainerId, {
+  const seedPaidPro = (trainerId) => {
+    const periodStart = new Date(Date.now() - 15 * DAY_MS);
+    const periodEnd = new Date(Date.now() + 15 * DAY_MS);
+    stripe.state.subscriptions.set(
+      STRIPE_SUBSCRIPTION_ID,
+      stripeSubscription({ id: STRIPE_SUBSCRIPTION_ID, customer: STRIPE_CUSTOMER_ID, tier: PRO, periodStart, periodEnd, trainerId }),
+    );
+    return seedSubscription(trainerId, {
       tier: PRO,
-      asaasCustomerId: ASAAS_CUSTOMER_ID,
-      asaasSubscriptionId: `${ASAAS_SUBSCRIPTION_ID}_${trainerId}`,
+      stripeCustomerId: STRIPE_CUSTOMER_ID,
+      stripeSubscriptionId: STRIPE_SUBSCRIPTION_ID,
       billingCycle: MONTHLY,
       priceAmount: LIST_PRICES.PRO.monthly,
-      cpfCnpj: VALID_CPF,
-      currentPeriodStart: new Date(Date.now() - 15 * DAY_MS),
-      currentPeriodEnd: new Date(Date.now() + 15 * DAY_MS),
+      currentPeriodStart: periodStart,
+      currentPeriodEnd: periodEnd,
     });
+  };
 
-  const seedOpenCheckout = (trainerId) =>
-    seedSubscription(trainerId, {
+  const seedOpenCheckout = (trainerId) => {
+    stripe.state.sessions.set(
+      CHECKOUT_SESSION_ID,
+      stripeCheckoutSession({ id: CHECKOUT_SESSION_ID, customer: STRIPE_CUSTOMER_ID, trainerId, status: 'open', paymentStatus: 'unpaid' }),
+    );
+    return seedSubscription(trainerId, {
       tier: FREE,
-      asaasCustomerId: ASAAS_CUSTOMER_ID,
-      asaasSubscriptionId: `${ASAAS_SUBSCRIPTION_ID}_${trainerId}`,
+      stripeCustomerId: STRIPE_CUSTOMER_ID,
+      stripeCheckoutSessionId: CHECKOUT_SESSION_ID,
       checkoutPendingSince: new Date(Date.now() - DAY_MS),
       billingCycle: MONTHLY,
       priceAmount: LIST_PRICES.PRO.monthly,
     });
+  };
 
   const storedSubscription = (trainerId) => prisma.platformSubscription.findUnique({ where: { trainerId } });
 
   beforeAll(async () => {
-    app = await setupApp();
+    useStripeConfig();
+    stripe = createStripeFake();
+    app = await setupApp({ logger: false, stripe });
     await app.ready();
     adminToken = app.jwt.sign({ sub: ADMIN_USER_ID, email: 'admin@example.com', roles: [...ADMIN_TRAINER_ROLES], status: UserStatus.ACTIVE });
     plainToken = app.jwt.sign({ sub: PLAIN_USER_ID, email: 'plain@example.com', roles: [...PLAIN_TRAINER_ROLES], status: UserStatus.ACTIVE });
@@ -109,6 +114,7 @@ describe('platform plan routes with PLATFORM_BILLING_ENABLED=admins', () => {
 
   afterAll(async () => {
     if (app) await app.close();
+    restoreStripeConfig();
   });
 
   beforeEach(async () => {
@@ -118,17 +124,7 @@ describe('platform plan routes with PLATFORM_BILLING_ENABLED=admins', () => {
     await prisma.trainerStudent.create({ data: { trainerId: PLAIN_TRAINER_ID, studentId: STUDENT_ID, activeOnPlan: true } });
     await prisma.trainerStudent.create({ data: { trainerId: ADMIN_TRAINER_ID, studentId: STUDENT_ID, activeOnPlan: true } });
     enableBillingForAdmins({ betaEndDate: BETA_END_DATE });
-    asaasClient.createCustomer.mockResolvedValue({ id: ASAAS_CUSTOMER_ID });
-    asaasClient.getCustomer.mockResolvedValue({ id: ASAAS_CUSTOMER_ID });
-    asaasClient.updateCustomer.mockResolvedValue({ id: ASAAS_CUSTOMER_ID });
-    asaasClient.createSubscription.mockResolvedValue({ id: ASAAS_SUBSCRIPTION_ID, invoiceUrl: FIRST_PAYMENT_URL });
-    asaasClient.updateSubscription.mockResolvedValue({ id: ASAAS_SUBSCRIPTION_ID });
-    asaasClient.getSubscription.mockResolvedValue({ id: ASAAS_SUBSCRIPTION_ID, billingType: ASAAS_BILLING_TYPES.PIX });
-    asaasClient.createPayment.mockResolvedValue({ id: FIRST_PAYMENT_ID, invoiceUrl: FIRST_PAYMENT_URL });
-    asaasClient.listSubscriptionPayments.mockResolvedValue({ data: [{ id: FIRST_PAYMENT_ID, invoiceUrl: FIRST_PAYMENT_URL }] });
-    asaasClient.listPaymentsBySubscription.mockResolvedValue({ data: [] });
-    asaasClient.deleteSubscription.mockResolvedValue({ deleted: true });
-    asaasClient.getPaymentPixQrCode.mockResolvedValue({ encodedImage: 'iVBORw0KGgo', payload: '00020126580014br.gov.bcb.pix' });
+    stripe.reset();
   });
 
   afterEach(() => {
@@ -159,38 +155,6 @@ describe('platform plan routes with PLATFORM_BILLING_ENABLED=admins', () => {
 
       const link = await prisma.trainerStudent.findFirst({ where: { trainerId: PLAIN_TRAINER_ID, studentId: STUDENT_ID } });
       expect(link.activeOnPlan).toBe(true);
-    });
-
-    it('should run the checkout as with billing off: monthly at the list price, whatever cycle was asked', async () => {
-      await prisma.platformSubscription.update({ where: { trainerId: PLAIN_TRAINER_ID }, data: { tier: FREE } });
-
-      await call('POST', '/trainer/platform-plan/checkout', YEARLY_PRO_CHECKOUT, plainToken);
-
-      expect(asaasClient.createSubscription).toHaveBeenCalledOnce();
-      expect(asaasClient.createSubscription.mock.calls[0][2]).toMatchObject({ cycle: MONTHLY, value: LIST_PRICES.PRO.monthly });
-    });
-
-    it('should change the tier at once, as with billing off', async () => {
-      await prisma.platformSubscription.delete({ where: { trainerId: PLAIN_TRAINER_ID } });
-      await seedPaidPro(PLAIN_TRAINER_ID);
-
-      await call('POST', '/trainer/platform-plan/change', { tier: DIAMOND }, plainToken);
-
-      expect(await storedSubscription(PLAIN_TRAINER_ID)).toMatchObject({ tier: DIAMOND, pendingTier: null });
-    });
-
-    it('should refuse to cancel an open checkout with 409 noPaidSubscription, as with billing off', async () => {
-      await prisma.platformSubscription.delete({ where: { trainerId: PLAIN_TRAINER_ID } });
-      await seedOpenCheckout(PLAIN_TRAINER_ID);
-
-      const res = await call('POST', '/trainer/platform-plan/cancel', undefined, plainToken);
-
-      expect(res.statusCode).toBe(409);
-      expect(res.json()).toMatchObject({
-        error: PLATFORM_PLAN_ERRORS.NO_PAID_SUBSCRIPTION.code,
-        messageCode: PLATFORM_PLAN_ERRORS.NO_PAID_SUBSCRIPTION.messageCode,
-        message: expect.any(String),
-      });
     });
   });
 
@@ -230,14 +194,13 @@ describe('platform plan routes with PLATFORM_BILLING_ENABLED=admins', () => {
       expect(res.statusCode).toBe(200);
     });
 
-    it('should create the Asaas subscription with the billing terms: the cycle asked, its price and the cpfCnpj', async () => {
+    it('should open the Stripe checkout at the price of the cycle asked', async () => {
       await seedSubscription(ADMIN_TRAINER_ID, { tier: FREE });
 
       const res = await call('POST', '/trainer/platform-plan/checkout', YEARLY_PRO_CHECKOUT, adminToken);
 
       expect(res.statusCode).toBe(200);
-      expect(asaasClient.createSubscription.mock.calls[0][2]).toMatchObject({ cycle: YEARLY, value: LIST_PRICES.PRO.yearly });
-      expect(asaasClient.createCustomer.mock.calls[0][2].cpfCnpj.replace(/\D/g, '')).toBe(VALID_CPF);
+      expect(stripe.checkout.sessions.create.mock.calls[0][0].line_items).toEqual([expect.objectContaining({ price: priceIdOf(PRO, YEARLY) })]);
     });
 
     it('should answer the checkout with the cycle and the first charge date', async () => {
@@ -249,13 +212,13 @@ describe('platform plan routes with PLATFORM_BILLING_ENABLED=admins', () => {
       expect(res.json().firstChargeDate).toMatch(DATE_ONLY);
     });
 
-    it('should schedule an upgrade as a pending tier with a prorated charge', async () => {
+    it('should upgrade at once when Stripe charges the proration', async () => {
       await seedPaidPro(ADMIN_TRAINER_ID);
 
       const res = await call('POST', '/trainer/platform-plan/change', { tier: DIAMOND }, adminToken);
 
       expect(res.statusCode).toBe(200);
-      expect(res.json()).toMatchObject({ tier: PRO, pendingTier: DIAMOND });
+      expect(res.json()).toMatchObject({ tier: DIAMOND, pendingTier: null });
     });
 
     it('should drop an open checkout on cancel, as with billing on', async () => {
@@ -264,7 +227,7 @@ describe('platform plan routes with PLATFORM_BILLING_ENABLED=admins', () => {
       const res = await call('POST', '/trainer/platform-plan/cancel', undefined, adminToken);
 
       expect(res.statusCode).toBe(200);
-      expect(await storedSubscription(ADMIN_TRAINER_ID)).toMatchObject({ asaasSubscriptionId: null, checkoutPendingSince: null });
+      expect(await storedSubscription(ADMIN_TRAINER_ID)).toMatchObject({ stripeCheckoutSessionId: null, checkoutPendingSince: null });
     });
 
     it('should answer the change preview', async () => {

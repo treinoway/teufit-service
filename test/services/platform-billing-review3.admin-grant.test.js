@@ -1,20 +1,15 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-vi.mock('../../src/billing/asaas-client.js', async () =>
-  (await import('../helpers/platform-billing-fixtures.js')).createAsaasClientMock(),
-);
 vi.mock('../../src/services/email-verified-guard.js', () => ({
   assertEmailVerified: vi.fn(),
   isUserEmailVerified: vi.fn(),
 }));
 
-import * as asaasClient from '../../src/billing/asaas-client.js';
 import { setTrainerTier } from '../../src/services/admin-trainer-service.js';
 import { runPlatformBillingJob } from '../../src/services/platform-billing-service.js';
 import { ASAAS_CYCLES, PLATFORM_PLAN_TIERS, PLATFORM_SUBSCRIPTION_STATUSES } from '../../src/constants/platform-plan.js';
 import { createBillingWorld } from '../helpers/platform-billing-world.js';
 import {
-  ASAAS_CONFIG,
   HOUR_MS,
   LIST_PRICES,
   VALID_CPF,
@@ -24,6 +19,7 @@ import {
   restoreBillingConfig,
   seedTrainer,
 } from '../helpers/platform-billing-fixtures.js';
+import { createStripeFake } from '../helpers/stripe-billing-fixtures.js';
 
 const { STARTER, PRO, DIAMOND } = PLATFORM_PLAN_TIERS;
 const { ACTIVE } = PLATFORM_SUBSCRIPTION_STATUSES;
@@ -44,7 +40,6 @@ const PENDING_STATES = [
 describe('admin-trainer-service: tier grant on a row with a pending change or a scheduled cancellation (review round 3)', () => {
   let world;
   let trainerId;
-  let httpClient;
 
   const seedPaidPlan = (overrides = {}) => {
     ({ trainerId } = seedTrainer(world, {
@@ -72,8 +67,7 @@ describe('admin-trainer-service: tier grant on a row with a pending change or a 
     vi.setSystemTime(now);
     return runPlatformBillingJob(world.prisma, {
       now,
-      asaasConfig: ASAAS_CONFIG,
-      httpClient,
+      stripe: createStripeFake(),
       emailHandler: createBillingEmailHandler(),
       logger: createLogger(),
     });
@@ -83,8 +77,6 @@ describe('admin-trainer-service: tier grant on a row with a pending change or a 
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW);
     world = createBillingWorld();
-    httpClient = vi.fn();
-    asaasClient.deleteSubscription.mockResolvedValue({ deleted: true });
     enableBilling();
   });
 

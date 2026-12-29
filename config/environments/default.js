@@ -120,10 +120,11 @@ export default {
     // Railway injects the deployed commit SHA; lets Rollbar tie errors to a deploy.
     codeVersion: process.env.RAILWAY_GIT_COMMIT_SHA || null,
   },
-  asaas: {
-    apiKey: process.env.ASAAS_API_KEY,
-    webhookSecret: process.env.ASAAS_WEBHOOK_SECRET,
-    env: process.env.ASAAS_ENV || 'sandbox',
+  // Stripe bills the trainer platform subscription. Without STRIPE_SECRET_KEY there is no client and the billing routes answer 404.
+  // Read at call time (the webhook secret too), never captured at import.
+  stripe: {
+    secretKey: process.env.STRIPE_SECRET_KEY,
+    webhookSecret: process.env.STRIPE_WEBHOOK_SECRET,
   },
   // Platform subscriptions of trainers. Read at call time by the services, never captured at import.
   platformBilling: {
@@ -350,6 +351,7 @@ export default {
       checkout: { max: 5, timeWindow: '1 minute' },
       cancel: { max: 5, timeWindow: '1 minute' },
       change: { max: 5, timeWindow: '1 minute' },
+      portal: { max: 10, timeWindow: '1 minute' },
       activeStudents: { max: 20, timeWindow: '1 minute' },
     },
     exerciseVideo: {

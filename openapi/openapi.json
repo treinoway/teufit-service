@@ -5641,11 +5641,11 @@
     },
     "/webhooks/asaas": {
       "post": {
-        "summary": "Asaas webhook receiver",
+        "summary": "Asaas webhook receiver (retired)",
         "tags": [
           "Webhooks"
         ],
-        "description": "Receives payment and subscription lifecycle events from Asaas. Requires a valid `asaas-access-token` header (timing-safe compared against the configured webhook secret). Always returns 200 for authenticated, structurally valid requests, even on internal processing errors.",
+        "description": "Billing moved to Stripe (POST /webhooks/stripe). This endpoint stays so deliveries still configured at Asaas get a 200: the event is acknowledged and ignored, and no token is checked.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -5831,6 +5831,211 @@
             }
           },
           "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/webhooks/stripe": {
+      "post": {
+        "summary": "Stripe webhook receiver",
+        "tags": [
+          "Webhooks"
+        ],
+        "description": "Receives the events of the trainer platform subscription from Stripe: checkout.session.completed|expired, invoice.paid|payment_failed, customer.subscription.updated|deleted|pending_update_expired, charge.refunded and charge.dispute.created. Requires a valid `Stripe-Signature` header over the raw body (400 webhook.invalidSecret otherwise). Each event is applied once; any other verified event answers 200 and is ignored. A non-2xx answer makes Stripe deliver the event again.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "header",
+            "name": "stripe-signature",
+            "required": false,
+            "description": "Signature Stripe computes over the raw body with the endpoint secret"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "received": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "503": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -144531,14 +144736,14 @@
         "tags": [
           "Platform Plan"
         ],
+        "description": "Opens a Stripe Checkout Session (card only, subscription mode) and answers its URL as checkoutUrl. The tier changes only once Stripe confirms the payment (webhook). A BETA trainer before BETA_END_DATE gets a trial until the first charge (firstChargeDate). Answers 404 while platform billing is off or no Stripe key is configured, 409 when a paid subscription exists, 502 platformPlan.checkoutFailed when Stripe fails.",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
                 "required": [
-                  "tier",
-                  "billingType"
+                  "tier"
                 ],
                 "additionalProperties": false,
                 "properties": {
@@ -144559,7 +144764,8 @@
                       "CREDIT_CARD",
                       "BOLETO",
                       "UNDEFINED"
-                    ]
+                    ],
+                    "description": "Ignored: Stripe Checkout takes cards only (kept for older app versions)"
                   },
                   "billingCycle": {
                     "type": "string",
@@ -144572,7 +144778,7 @@
                   "cpfCnpj": {
                     "type": "string",
                     "maxLength": 18,
-                    "description": "CPF or CNPJ, digits or formatted. Required with platform billing on when none is stored (400 platformPlan.invalidTaxId)."
+                    "description": "Ignored since the move to Stripe (kept for older app versions)"
                   }
                 }
               }
@@ -144596,21 +144802,22 @@
                     "checkoutUrl": {
                       "type": "string",
                       "nullable": true,
-                      "description": "Invoice page of the charge; null while Asaas has not generated it"
+                      "description": "Stripe-hosted page to pay on (Checkout, or the invoice of an upgrade whose card needs authentication); null when there is nothing to pay"
                     },
                     "qrCode": {
                       "type": "string",
                       "nullable": true,
-                      "description": "Pix QR code, base64 PNG"
+                      "description": "Always null: card only since the move to Stripe (kept for older app versions)"
                     },
                     "pixCopyPaste": {
                       "type": "string",
                       "nullable": true,
-                      "description": "Pix copy-and-paste code"
+                      "description": "Always null: card only since the move to Stripe (kept for older app versions)"
                     },
                     "dueDate": {
                       "type": "string",
-                      "format": "date"
+                      "format": "date",
+                      "description": "Date of the first charge (same as firstChargeDate)"
                     },
                     "firstChargeDate": {
                       "type": "string",
@@ -144816,6 +145023,48 @@
               }
             }
           },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
           "409": {
             "description": "Default Response",
             "content": {
@@ -144899,6 +145148,48 @@
                 }
               }
             }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
           }
         }
       }
@@ -144909,7 +145200,7 @@
         "tags": [
           "Platform Plan"
         ],
-        "description": "Schedules the cancellation for the end of the paid period. With platform billing on and inside the 7-day guarantee (guarantee.eligible), the first payment is refunded and the plan ends at once instead.",
+        "description": "Schedules the cancellation at Stripe for the end of the paid period. Inside the 7-day guarantee (guarantee.eligible) the first payment is refunded and the plan ends at once instead (502 platformPlan.refundFailed when Stripe refuses the refund). An unpaid checkout is dropped; a BETA trainer's plan bought during the beta is cancelled before its first charge. A pending upgrade invoice is voided first, and an upgrade request left settling for more than 10 minutes is taken as abandoned (its pending update is discarded at Stripe and it is cleared): 409 resource.conflict when the invoice was paid meanwhile, the upgrade is still settling or Stripe already bills it, or the plan changed meanwhile (the cancellation is then undone at Stripe); 502 platformPlan.checkoutFailed when Stripe fails. A plan already cancelled at the end of the period answers as scheduled, with no Stripe call. Answers 404 while platform billing is off.",
         "security": [
           {
             "bearerAuth": []
@@ -144929,7 +145220,294 @@
                     },
                     "refunded": {
                       "type": "boolean",
-                      "description": "Whether the first payment was refunded under the 7-day guarantee; absent with platform billing off and when an unpaid checkout was dropped"
+                      "description": "Whether the first payment was refunded under the 7-day guarantee"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/trainer/platform-plan/portal": {
+      "post": {
+        "summary": "Open the Stripe Billing Portal of the trainer",
+        "tags": [
+          "Platform Plan"
+        ],
+        "description": "Answers the URL of a Stripe Billing Portal session where the trainer updates the card and sees the invoices; the trainer comes back to /assinatura. Plan changes and cancellation stay in the app. Answers 409 resource.conflict when the trainer never opened a checkout (no Stripe customer), 404 while platform billing is off, 502 platformPlan.checkoutFailed when Stripe fails.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "url"
+                  ],
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "description": "Stripe-hosted Billing Portal page, valid for a short time"
                     }
                   }
                 }
@@ -145197,6 +145775,7 @@
         "tags": [
           "Platform Plan"
         ],
+        "description": "An upgrade switches the Stripe price now and invoices the proration: applied at once when paid (tier is the new one), or kept pending with checkoutUrl set to the invoice page when the card needs authentication. A downgrade switches the price from the next renewal and stays pending until it is paid. Posting the current tier while a change is pending undoes it; undoing a pending upgrade voids its invoice (an upgrade request left settling for more than 10 minutes is taken as abandoned and cleared the same way), 409 resource.conflict when that invoice was paid meanwhile, the upgrade is still settling or Stripe already bills it, or the plan changed meanwhile. Answers 404 while platform billing is off, 502 platformPlan.checkoutFailed when Stripe fails.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -145264,17 +145843,17 @@
                     "checkoutUrl": {
                       "type": "string",
                       "nullable": true,
-                      "description": "Invoice page of the charge; null while Asaas has not generated it"
+                      "description": "Stripe-hosted page to pay on (Checkout, or the invoice of an upgrade whose card needs authentication); null when there is nothing to pay"
                     },
                     "qrCode": {
                       "type": "string",
                       "nullable": true,
-                      "description": "Pix QR code, base64 PNG"
+                      "description": "Always null: card only since the move to Stripe (kept for older app versions)"
                     },
                     "pixCopyPaste": {
                       "type": "string",
                       "nullable": true,
-                      "description": "Pix copy-and-paste code"
+                      "description": "Always null: card only since the move to Stripe (kept for older app versions)"
                     },
                     "amount": {
                       "type": "number",
@@ -145472,6 +146051,48 @@
               }
             }
           },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
           "409": {
             "description": "Default Response",
             "content": {
@@ -145515,6 +146136,48 @@
             }
           },
           "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "502": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -145616,7 +146279,7 @@
                     "amount": {
                       "type": "number",
                       "nullable": true,
-                      "description": "Prorated charge POST /change would create for an upgrade (0 when it is below the Asaas minimum and the upgrade applies at once); null for a downgrade"
+                      "description": "Prorated charge Stripe would invoice now for an upgrade; null for a downgrade"
                     },
                     "effectiveAt": {
                       "type": "string",
@@ -145895,6 +146558,48 @@
             }
           },
           "500": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "messageCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "messageCode": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "502": {
             "description": "Default Response",
             "content": {
               "application/json": {

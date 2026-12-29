@@ -55,8 +55,9 @@ const RELATIONS = {
 };
 
 const UNIQUE_KEYS = {
-  platformSubscription: [['trainerId'], ['asaasSubscriptionId']],
-  platformSubscriptionPayment: [['asaasPaymentId']],
+  platformSubscription: [['trainerId'], ['asaasSubscriptionId'], ['stripeSubscriptionId']],
+  platformSubscriptionPayment: [['asaasPaymentId'], ['stripeInvoiceId']],
+  stripeWebhookEvent: [['id']],
   platformBillingNotification: [['trainerId', 'event', 'reference']],
   trainerStudent: [['trainerId', 'studentId']],
   trainer: [['userId']],
@@ -68,6 +69,10 @@ const COLUMN_DEFAULTS = {
     status: 'ACTIVE',
     asaasCustomerId: null,
     asaasSubscriptionId: null,
+    stripeCustomerId: null,
+    stripeSubscriptionId: null,
+    stripeCheckoutSessionId: null,
+    stripePendingInvoiceId: null,
     currentPeriodStart: null,
     currentPeriodEnd: null,
     cancelAtPeriodEnd: false,
@@ -84,7 +89,13 @@ const COLUMN_DEFAULTS = {
     upgradedFromPrice: null,
     upgradePaymentIds: [],
   },
-  platformSubscriptionPayment: { asaasPaymentId: null, status: 'PENDING', paidAt: null },
+  platformSubscriptionPayment: {
+    asaasPaymentId: null,
+    stripeInvoiceId: null,
+    stripePaymentIntentId: null,
+    status: 'PENDING',
+    paidAt: null,
+  },
   trainerStudent: { activeOnPlan: true, lastWorkoutAt: null, currentPrLoad: null, currentPrAt: null },
   trainer: { deletedAt: null },
   user: { deletedAt: null, firstName: null, lastName: null, roles: [] },

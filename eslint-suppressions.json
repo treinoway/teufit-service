@@ -60,14 +60,6 @@
       "count": 57
     }
   },
-  "api/routes/asaas-webhook-route.js": {
-    "local/function-header-comment": {
-      "count": 2
-    },
-    "local/no-comments-in-function": {
-      "count": 1
-    }
-  },
   "api/routes/auth-route.js": {
     "local/function-header-comment": {
       "count": 1
@@ -236,7 +228,7 @@
       "count": 2
     },
     "local/no-comments-in-function": {
-      "count": 60
+      "count": 59
     }
   },
   "config/environments/default.js": {
@@ -299,11 +291,6 @@
       "count": 2
     }
   },
-  "src/billing/asaas-client.js": {
-    "local/function-header-comment": {
-      "count": 12
-    }
-  },
   "src/config/email-handler.js": {
     "local/function-header-comment": {
       "count": 15
@@ -355,11 +342,6 @@
     },
     "local/no-comments-in-function": {
       "count": 8
-    }
-  },
-  "src/helpers/asaas-webhook-helpers.js": {
-    "local/function-header-comment": {
-      "count": 2
     }
   },
   "src/helpers/auth.js": {
@@ -616,22 +598,6 @@
     },
     "no-restricted-syntax": {
       "count": 5
-    }
-  },
-  "src/services/asaas-subscription-service.js": {
-    "local/function-header-comment": {
-      "count": 2
-    },
-    "local/no-comments-in-function": {
-      "count": 2
-    }
-  },
-  "src/services/asaas-webhook-service.js": {
-    "local/function-header-comment": {
-      "count": 9
-    },
-    "local/no-comments-in-function": {
-      "count": 8
     }
   },
   "src/services/auth-service.js": {
@@ -1008,19 +974,6 @@
       "count": 22
     }
   },
-  "test/e2e/asaas-webhook-security.e2e.test.js": {
-    "local/function-header-comment": {
-      "count": 1
-    },
-    "local/no-comments-in-function": {
-      "count": 28
-    }
-  },
-  "test/e2e/asaas-webhook.e2e.test.js": {
-    "local/no-comments-in-function": {
-      "count": 23
-    }
-  },
   "test/e2e/auth-and-user.e2e.test.js": {
     "local/no-comments-in-function": {
       "count": 56
@@ -1104,7 +1057,7 @@
   },
   "test/e2e/platform-plan.e2e.test.js": {
     "local/no-comments-in-function": {
-      "count": 15
+      "count": 9
     }
   },
   "test/e2e/signup-verification.e2e.test.js": {
@@ -1432,30 +1385,6 @@
   "test/services/apple-id-token-service.test.js": {
     "local/no-comments-in-function": {
       "count": 19
-    }
-  },
-  "test/services/asaas-client.test.js": {
-    "local/function-header-comment": {
-      "count": 4
-    },
-    "local/no-comments-in-function": {
-      "count": 1
-    }
-  },
-  "test/services/asaas-subscription-service.test.js": {
-    "local/function-header-comment": {
-      "count": 3
-    },
-    "local/no-comments-in-function": {
-      "count": 2
-    }
-  },
-  "test/services/asaas-webhook-service.test.js": {
-    "local/function-header-comment": {
-      "count": 2
-    },
-    "local/no-comments-in-function": {
-      "count": 4
     }
   },
   "test/services/auth-service.test.js": {

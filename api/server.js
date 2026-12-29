@@ -82,6 +82,7 @@ import { createAiTracer } from '../src/observability/ai-tracer.js';
 import { adminAiUsageRoutes } from './routes/admin-ai-usage-route.js';
 import { adminDebugRoutes } from './routes/admin-debug-route.js';
 import { asaasWebhookRoutes } from './routes/asaas-webhook-route.js';
+import { stripeWebhookRoutes } from './routes/stripe-webhook-route.js';
 import { startBriefingCron } from '../src/jobs/briefing-cron.js';
 import { startSubscriptionCycleCron } from '../src/jobs/subscription-cycle-cron.js';
 import { startConsistencyCloseCron } from '../src/jobs/consistency-close-cron.js';
@@ -97,7 +98,8 @@ import emailHandler from '../src/config/email-handler.js';
 import { resolveSignedFileUrl } from '../src/helpers/signed-file-walker.js';
 import { healthRoutes } from './routes/health-route.js';
 import { checkLlmConfiguration } from '../src/llm/config.js';
-import { assertAsaasWebhookSecretConfigured } from '../src/helpers/asaas-webhook-helpers.js';
+import { assertStripeWebhookSecretConfigured } from '../src/helpers/stripe-webhook-helpers.js';
+import { createStripeClient } from '../src/billing/stripe-client.js';
 import { isBillingSwitchedOn } from '../src/helpers/platform-billing.js';
 
 // Sentry is initialised in the `./instrument.js` preload (loaded via
@@ -165,16 +167,9 @@ function decorateFcm(fastify, injectedFcm) {
 }
 
 export async function buildServer(options = {}) {
-  // Fail fast: once Asaas is actually configured (ASAAS_API_KEY set) in
-  // production/staging, boot without a webhook secret must not succeed — otherwise
-  // /webhooks/asaas would fail-open and let anyone forge a PAYMENT_CONFIRMED event to
-  // upgrade a trainer's tier for free. No-op while Asaas isn't integrated yet, and
-  // no-op in development/test even with a sandbox API key configured locally.
-  assertAsaasWebhookSecretConfigured({
-    env: config.env,
-    apiKey: config.asaas.apiKey,
-    webhookSecret: config.asaas.webhookSecret,
-  });
+  // Fail fast: with STRIPE_SECRET_KEY set in production/staging, boot without STRIPE_WEBHOOK_SECRET must not succeed —
+  // /webhooks/stripe could verify no event, so no payment would ever be applied. No-op without a key, and in development/test.
+  assertStripeWebhookSecretConfigured(config);
 
   const fastify = Fastify({
     logger: options.logger ?? true,
@@ -198,6 +193,8 @@ export async function buildServer(options = {}) {
   decorateAiTracer(fastify, options.aiTracer);
   decorateLlmProvider(fastify, options.llmProvider);
   decorateFcm(fastify, options.fcm);
+  // Stripe client of the platform subscription (injected in tests); null without STRIPE_SECRET_KEY, and the billing routes answer 404.
+  fastify.decorate('stripe', options.stripe ?? createStripeClient(config));
 
   // 1. Read language header before auth so all handlers see request.language
   fastify.addHook('onRequest', languageOnRequestHook);
@@ -408,8 +405,11 @@ export async function buildServer(options = {}) {
   // Register auth routes (public)
   await fastify.register(authRoutes);
 
-  // Register Asaas webhook route (public — no user auth, validated by webhook secret)
+  // Retired Asaas webhook route (public — acknowledges and ignores the deliveries still configured at Asaas)
   await fastify.register(asaasWebhookRoutes);
+
+  // Stripe webhook route (public — no user auth, verified by the Stripe signature over the raw body)
+  await fastify.register(stripeWebhookRoutes);
 
   // Health check endpoint (public — registered before the authenticate onRequest hook below).
   await fastify.register(healthRoutes);
@@ -538,7 +538,7 @@ export async function buildServer(options = {}) {
     (process.env.NODE_ENV === 'production' && isBillingSwitchedOn()) ||
     parseBool(process.env.ENABLE_PLATFORM_BILLING_CRON, false);
   if (platformBillingCronEnabled) {
-    startPlatformBillingCron(prisma, fastify.log, { asaasConfig: config.asaas, httpClient: fetch, emailHandler });
+    startPlatformBillingCron(prisma, fastify.log, { stripe: fastify.stripe, emailHandler });
     fastify.log.info('[cron:platform-billing] hourly UTC tick scheduled');
   }
 

@@ -64,6 +64,7 @@ describe('setTrainerTier — update branch of the upsert', () => {
       pastDueSince: null,
       pendingTier: null,
       pendingUpgradePaymentId: null,
+      stripePendingInvoiceId: null,
       cancelAtPeriodEnd: false,
     });
   });
@@ -77,13 +78,13 @@ describe('setTrainerTier — update branch of the upsert', () => {
     expect(update.status).toBe(ACTIVE);
   });
 
-  it('never writes Asaas ids in the update branch', async () => {
+  it('never writes provider subscription or customer ids in the update branch', async () => {
     stubCurrentPlan(FREE);
 
     await setTrainerTier(mockPrisma, { trainerId: TRAINER_ID, tier: PRO });
 
     const { update } = mockPrisma.platformSubscription.upsert.mock.calls[0][0];
-    expect(Object.keys(update).filter((key) => key.toLowerCase().includes('asaas'))).toEqual([]);
+    expect(Object.keys(update).filter((key) => /asaas|subscriptionid|customerid/i.test(key))).toEqual([]);
   });
 });
 

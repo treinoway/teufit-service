@@ -139,9 +139,20 @@ function betaFounderExpiry(settings) {
   return settings.betaEndsAt ? addDays(settings.betaEndsAt, settings.founderGraceDays) : null;
 }
 
-// Whether the row holds a founder-priced Asaas subscription that was already paid (an open checkout does not count).
+// Whether the row is linked to a paid subscription with any provider (Stripe today, Asaas for rows billed before the move).
+export function hasBillingSubscription(subscription) {
+  return Boolean(subscription?.stripeSubscriptionId || subscription?.asaasSubscriptionId);
+}
+
+// Whether a BETA row holds a Stripe trial: the bought plan's first charge waits for the end of the beta, nothing is paid yet.
+function isUnpaidStripeTrial(subscription) {
+  return subscription.tier === PLATFORM_PLAN_TIERS.BETA && Boolean(subscription.stripeSubscriptionId);
+}
+
+// Whether the row holds a founder-priced subscription that was already paid (an open checkout or a Stripe trial does not count).
 function hasFounderSubscription(subscription) {
-  return Boolean(subscription?.founderPricing && subscription.asaasSubscriptionId && !subscription.checkoutPendingSince);
+  if (!subscription?.founderPricing || subscription.checkoutPendingSince || isUnpaidStripeTrial(subscription)) return false;
+  return hasBillingSubscription(subscription);
 }
 
 // Describes the founder offer of a trainer: subscribed at the founder price, still eligible (BETA or inside the window) or not.
