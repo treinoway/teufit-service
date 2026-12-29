@@ -391,6 +391,22 @@ function updateListed(list, id, params) {
   return structuredClone(found);
 }
 
+// Lists the fake invoices that match the list filters Stripe supports here (subscription, status), up to the limit.
+function filterInvoices(invoices, { subscription, status, limit } = {}) {
+  return [...invoices.values()]
+    .filter((invoice) => (!subscription || invoice.parent?.subscription_details?.subscription === subscription) && (!status || invoice.status === status))
+    .slice(0, limit);
+}
+
+// Voids an open fake invoice like Stripe; an invoice in any other status is refused.
+function voidOpenInvoice(state, id) {
+  const invoice = requireObject(state.invoices, id);
+  if (invoice.status !== 'open') {
+    throw new Stripe.errors.StripeInvalidRequestError({ message: `You can only void open invoices (${id} is ${invoice.status}).`, type: 'invalid_request_error' });
+  }
+  return updateListed([...state.invoices.values()], id, { status: 'void' });
+}
+
 // Clears the fake Stripe state and seeds the full price catalog unless told not to.
 function resetState(state, { catalog }) {
   state.sequence = 0;
@@ -447,6 +463,8 @@ function installDefaults(fake, options) {
     return structuredClone(subscription);
   });
   fake.invoices.retrieve.mockImplementation(async (id) => requireObject(state.invoices, id));
+  fake.invoices.list.mockImplementation(async (params) => ({ object: 'list', data: structuredClone(filterInvoices(state.invoices, params)), has_more: false }));
+  fake.invoices.voidInvoice.mockImplementation(async (id) => voidOpenInvoice(state, id));
   fake.invoices.createPreview.mockImplementation(async () => ({
     object: 'invoice',
     amount_due: state.previewAmountDue,
@@ -492,7 +510,7 @@ export function createStripeFake({ catalog = true } = {}) {
     paymentIntents: { retrieve: vi.fn() },
     checkout: { sessions: { create: vi.fn(), retrieve: vi.fn(), expire: vi.fn() } },
     subscriptions: { retrieve: vi.fn(), update: vi.fn(), cancel: vi.fn() },
-    invoices: { retrieve: vi.fn(), createPreview: vi.fn() },
+    invoices: { retrieve: vi.fn(), list: vi.fn(), voidInvoice: vi.fn(), createPreview: vi.fn() },
     refunds: { create: vi.fn() },
     charges: { retrieve: vi.fn() },
     billingPortal: {

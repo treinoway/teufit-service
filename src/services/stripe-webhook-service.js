@@ -40,6 +40,7 @@ import {
   revokeCurrentPeriod,
   undoRefundedUpgrade,
 } from './platform-refund-service.js';
+import { voidUnpaidInvoicesQuietly } from './platform-unpaid-invoice-service.js';
 import { NO_BOUGHT_PLAN } from './platform-subscription-service.js';
 import { NO_PENDING_CHANGE, loadLatestInvoice, upgradeToUndo, voidPendingInvoiceQuietly } from './platform-tier-change-service.js';
 import { WITH_RECIPIENT, notifyOnce } from './platform-billing-notifications.js';
@@ -339,15 +340,18 @@ async function endDeletedSubscription(tx, deps, row) {
     });
 }
 
-// customer.subscription.deleted: the cancelled period ended or Stripe gave up on the retries; the row that holds it falls to FREE.
+// customer.subscription.deleted: the cancelled period ended or Stripe gave up on the retries; the row that holds it falls to FREE and its unpaid invoices are voided.
 async function handleSubscriptionDeleted(deps, event) {
   const stripeSubscription = await callStripe(() => deps.stripe.subscriptions.retrieve(event.data.object.id));
-  const row =
-    stripeSubscription.status === STRIPE_SUBSCRIPTION_STATUSES.CANCELED
-      ? await deps.prisma.platformSubscription.findUnique({ where: { stripeSubscriptionId: stripeSubscription.id }, include: WITH_RECIPIENT })
-      : null;
-  if (!row) return commitEvent(deps, event);
-  return commitEvent(deps, event, (tx) => endDeletedSubscription(tx, deps, row));
+  if (stripeSubscription.status !== STRIPE_SUBSCRIPTION_STATUSES.CANCELED) return commitEvent(deps, event);
+  const row = await deps.prisma.platformSubscription.findUnique({ where: { stripeSubscriptionId: stripeSubscription.id }, include: WITH_RECIPIENT });
+  return commitEvent(deps, event, async (tx) => {
+    const sendDowngradeEmail = row ? await endDeletedSubscription(tx, deps, row) : null;
+    return async () => {
+      await voidUnpaidInvoicesQuietly(deps.prisma, deps.stripe, stripeSubscription.id, deps.logger);
+      if (sendDowngradeEmail) await sendDowngradeEmail();
+    };
+  });
 }
 
 // Takes away what a refunded or disputed payment paid for: an upgrade is undone, a payment of the current period ends the plan.
