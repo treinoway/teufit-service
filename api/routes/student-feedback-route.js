@@ -1,10 +1,13 @@
 /**
  * Student Feedback Routes (student answers, trainer reads)
  *
+ * GET   /my/feedbacks
+ * GET   /my/feedbacks/summary
  * GET   /my/feedbacks/pending
  * GET   /my/feedbacks/:id
  * PATCH /my/feedbacks/:id/draft
  * POST  /my/feedbacks/:id/submit
+ * POST  /my/feedbacks/:id/reply/seen
  * POST   /my/feedbacks/:id/photos/upload-url
  * PUT    /my/feedbacks/:id/photos/:pose
  * DELETE /my/feedbacks/:id/photos/:pose
@@ -21,6 +24,7 @@
  * PUT    /trainer/student-feedbacks/templates/:id
  * DELETE /trainer/student-feedbacks/templates/:id
  * PATCH /trainer/student-feedbacks/:id/read
+ * PUT   /trainer/student-feedbacks/:id/reply
  * GET   /trainer/students/:studentId/feedbacks
  * POST  /trainer/students/:studentId/feedbacks
  *
@@ -33,7 +37,9 @@ import s3BucketHandler from '../../src/config/s3-bucket-handler.js';
 import { prisma } from '../../src/db.js';
 import { ForbiddenAppError } from '../../src/errors/app-error.js';
 import { getConfig, getMilestoneTemplates, updateConfig, updateMilestoneTemplates } from '../../src/services/student-feedback-config-service.js';
+import { getMyFeedbackSummary, listMyFeedbacks } from '../../src/services/student-feedback-list-service.js';
 import { attachPhoto, createPhotoUploadUrl, removePhoto } from '../../src/services/student-feedback-photo-service.js';
+import { markReplySeen, saveReply } from '../../src/services/student-feedback-reply-service.js';
 import { getFeedback, getPendingFeedback, saveDraft, submitFeedback } from '../../src/services/student-feedback-student-service.js';
 import { getRequestLanguage } from '../../src/i18n/index.js';
 import {
@@ -62,14 +68,18 @@ import {
   getConfigSchema,
   getFeedbackSchema,
   getMilestoneTemplatesSchema,
+  getMyFeedbackSummarySchema,
   getPendingFeedbackSchema,
   getStudentHistorySchema,
   getTemplateSchema,
   listInboxSchema,
+  listMyFeedbacksSchema,
   listTemplatesSchema,
   markAsReadSchema,
+  markReplySeenSchema,
   removePhotoSchema,
   saveDraftSchema,
+  saveReplySchema,
   saveTemplateSchema,
   sendAdhocFeedbackSchema,
   submitFeedbackSchema,
@@ -127,6 +137,24 @@ function registerStudentRoutes(fastify) {
   });
 }
 
+// Registers the endpoints of the student's feedback list: pages, home summary and the seen mark of a reply
+function registerStudentListRoutes(fastify) {
+  const preHandler = [authenticate];
+
+  fastify.get('/my/feedbacks', { preHandler, schema: listMyFeedbacksSchema }, async (request, reply) => {
+    const { items, nextCursor } = await listMyFeedbacks(prisma, request.user.id, request.query, new Date());
+    return reply.send({ items: await Promise.all(items.map(withTrainerAvatar)), nextCursor });
+  });
+
+  fastify.get('/my/feedbacks/summary', { preHandler, schema: getMyFeedbackSummarySchema }, async (request, reply) => {
+    return reply.send(await getMyFeedbackSummary(prisma, request.user.id, new Date()));
+  });
+
+  fastify.post('/my/feedbacks/:id/reply/seen', { preHandler, schema: markReplySeenSchema }, async (request, reply) => {
+    return reply.send(await markReplySeen(prisma, request.user.id, request.params.id, new Date()));
+  });
+}
+
 // Registers the evolution photo endpoints of the student: presigned upload, attach to a pose and remove
 function registerStudentPhotoRoutes(fastify) {
   const preHandler = [authenticate];
@@ -174,6 +202,15 @@ function registerTrainerInboxRoutes(fastify, preHandler) {
   fastify.patch('/trainer/student-feedbacks/:id/read', { config: COLLABORATOR_CONFIG, preHandler, schema: markAsReadSchema }, async (request, reply) => {
     const trainerId = await requireTrainerId(request.user.id);
     return reply.send(await markAsRead(prisma, trainerId, request.params.id, new Date()));
+  });
+}
+
+// Registers the endpoint that creates or edits the trainer's reply to a feedback
+function registerTrainerReplyRoute(fastify, preHandler) {
+  fastify.put('/trainer/student-feedbacks/:id/reply', { config: COLLABORATOR_CONFIG, preHandler, schema: saveReplySchema }, async (request, reply) => {
+    const trainerId = await requireTrainerId(request.user.id);
+    const input = { trainerId, requestId: request.params.id, authorUserId: request.actor?.id ?? request.user.id, text: request.body.text };
+    return reply.send(await saveReply(prisma, emailHandler, input, new Date(), request.log));
   });
 }
 
@@ -245,9 +282,11 @@ function registerMilestoneTemplateRoutes(fastify, preHandler) {
 // Route plugin registering the student feedback endpoints
 export async function studentFeedbackRoutes(fastify) {
   registerStudentRoutes(fastify);
+  registerStudentListRoutes(fastify);
   registerStudentPhotoRoutes(fastify);
   const trainerPreHandler = [authenticate, requireTrainer()];
   registerTrainerInboxRoutes(fastify, trainerPreHandler);
+  registerTrainerReplyRoute(fastify, trainerPreHandler);
   registerTrainerStudentRoutes(fastify, trainerPreHandler);
   registerTemplateRoutes(fastify, trainerPreHandler);
   registerMilestoneTemplateRoutes(fastify, trainerPreHandler);

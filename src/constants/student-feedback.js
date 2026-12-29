@@ -137,6 +137,10 @@ export const ANSWER_RANGES = Object.freeze({
 });
 export const OPEN_ANSWER_MAX_LENGTH = 2000;
 
+// Trainer's reply: maximum length after trimming, and the bound of the raw text a request may carry around it
+export const REPLY_MAX_LENGTH = 2000;
+export const REPLY_RAW_MAX_LENGTH = 2 * REPLY_MAX_LENGTH;
+
 // Lower bounds of the stable and good bands of the 0-100 index; below stable is attention
 export const BAND_THRESHOLDS = Object.freeze({ stable: 50, good: 75 });
 
@@ -148,6 +152,10 @@ export const INBOX_MAX_LIMIT = 200;
 export const AVERAGE_INDEX_SAMPLE_SIZE = 1000;
 export const ESTIMATED_SECONDS_PER_QUESTION = 20;
 
+// Page bounds of the student's own feedback list
+export const MY_FEEDBACKS_DEFAULT_LIMIT = 20;
+export const MY_FEEDBACKS_MAX_LIMIT = 50;
+
 export const StudentFeedbackErrorCode = Object.freeze({
   NOT_FOUND: 'STUDENT_FEEDBACK_NOT_FOUND',
   EXPIRED: 'STUDENT_FEEDBACK_EXPIRED',
@@ -158,6 +166,7 @@ export const StudentFeedbackErrorCode = Object.freeze({
   PHOTOS_NOT_REQUESTED: 'STUDENT_FEEDBACK_PHOTOS_NOT_REQUESTED',
   PHOTO_INVALID_KEY: 'STUDENT_FEEDBACK_PHOTO_INVALID_KEY',
   PHOTO_NOT_FOUND: 'STUDENT_FEEDBACK_PHOTO_NOT_FOUND',
+  NOT_ANSWERED: 'STUDENT_FEEDBACK_NOT_ANSWERED',
 });
 
 export const StudentFeedbackMessageCode = Object.freeze({
@@ -170,6 +179,7 @@ export const StudentFeedbackMessageCode = Object.freeze({
   PHOTOS_NOT_REQUESTED: 'studentFeedback.photosNotRequested',
   PHOTO_INVALID_KEY: 'studentFeedback.photoInvalidKey',
   PHOTO_NOT_FOUND: 'studentFeedback.photoNotFound',
+  NOT_ANSWERED: 'studentFeedback.notAnswered',
 });
 
 // Config toggle, milestone and config column of the template chosen for each scheduled milestone, in schedule order

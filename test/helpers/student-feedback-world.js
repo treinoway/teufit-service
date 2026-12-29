@@ -3,9 +3,12 @@
  *
  * It evaluates real `where`, `select`, `include` and `orderBy` arguments over plain rows, so the tests
  * assert behaviour (what ends up stored, what comes back) instead of the exact shape of each query.
- * Transactions run the callback against the same store, without rollback.
+ * Transactions run the callback against the same store, without rollback. The blocking locks taken with a
+ * tagged `$queryRaw` / `$executeRaw` inside a transaction (row `FOR UPDATE`, `pg_advisory_xact_lock`) are
+ * held until it ends, so concurrent calls queue as they do in Postgres.
  */
 
+const HOUR_MS = 3600000;
 const DAY_MS = 86400000;
 
 // To-one relation descriptor: this model holds the foreign key
@@ -42,6 +45,11 @@ export const RELATIONS = Object.freeze({
     student: one('user', 'studentId'),
     answers: many('studentFeedbackAnswer', 'requestId'),
     photos: many('studentFeedbackPhoto', 'requestId'),
+    reply: reverseOne('studentFeedbackReply', 'requestId'),
+  },
+  studentFeedbackReply: {
+    request: one('studentFeedbackRequest', 'requestId'),
+    author: one('user', 'authorUserId'),
   },
   studentFeedbackPhoto: {
     request: one('studentFeedbackRequest', 'requestId'),
@@ -84,7 +92,13 @@ const UNIQUE_KEYS = Object.freeze({
   studentFeedbackConfig: [['trainerId']],
   studentFeedbackAnswer: [['requestId', 'questionId']],
   studentFeedbackPhoto: [['requestId', 'pose']],
+  studentFeedbackReply: [['requestId']],
   trainerStudent: [['trainerId', 'studentId']],
+});
+
+// Nullable columns the database fills with null when an insert leaves them out
+const COLUMN_DEFAULTS = Object.freeze({
+  studentFeedbackReply: { authorUserId: null, updatedAt: null, seenAt: null },
 });
 
 const FIELD_OPERATORS = Object.freeze(['equals', 'not', 'in', 'notIn', 'lt', 'lte', 'gt', 'gte', 'contains', 'startsWith', 'endsWith', 'mode']);
@@ -209,24 +223,44 @@ function directionOf(order) {
   return (isPlainObject(order) ? order.sort : order) === 'desc' ? -1 : 1;
 }
 
-// Sorts rows by a Prisma orderBy (object or array of objects, scalar fields only)
-function sortRows(rows, orderBy) {
-  const entries = [].concat(orderBy ?? []).flatMap((item) => Object.entries(item));
-  return [...rows].sort((left, right) => {
-    for (const [field, order] of entries) {
-      const a = comparable(left[field] ?? null);
-      const b = comparable(right[field] ?? null);
-      if (a !== b) return (a < b ? -1 : 1) * directionOf(order);
-    }
-    return 0;
+// Sort keys of a Prisma orderBy: a reader of the compared value and a direction, following to-one relations
+function sortKeys(store, model, orderBy, read = (row) => row) {
+  return [].concat(orderBy ?? []).flatMap((item) => Object.entries(item)).flatMap(([field, order]) => {
+    const relation = RELATIONS[model]?.[field];
+    if (!relation) return [{ valueOf: (row) => comparable(read(row)?.[field] ?? null), direction: directionOf(order) }];
+    if (relation.kind === 'many') throw unsupported(`orderBy on ${model}.${field}`);
+    return sortKeys(store, relation.model, order, (row) => {
+      const parent = read(row);
+      return parent && relatedRows(store, relation, parent)[0];
+    });
   });
 }
 
-// Rows of a model after where, orderBy, skip and take
+// Order of two rows under the sort keys: negative, zero or positive
+function compareRows(keys, left, right) {
+  for (const { valueOf, direction } of keys) {
+    const a = valueOf(left);
+    const b = valueOf(right);
+    if (a !== b) return (a < b ? -1 : 1) * direction;
+  }
+  return 0;
+}
+
+// Sorted rows from the position of the cursor row on; like Prisma, the cursor row counts even when the where clause leaves it out, and an unknown cursor yields nothing
+function fromCursor(store, model, rows, keys, cursor) {
+  if (!cursor) return rows;
+  const start = store.table(model).find((row) => matchesWhere(store, model, row, cursor));
+  if (!start) return [];
+  return rows.filter((row) => compareRows(keys, row, start) >= 0);
+}
+
+// Rows of a model after where, orderBy, cursor, skip and take
 function queryRows(store, model, args = {}) {
+  const keys = sortKeys(store, model, args.orderBy);
   const filtered = store.table(model).filter((row) => matchesWhere(store, model, row, args.where));
-  const sorted = sortRows(filtered, args.orderBy);
-  const skipped = args.skip ? sorted.slice(args.skip) : sorted;
+  const sorted = filtered.sort((left, right) => compareRows(keys, left, right));
+  const started = fromCursor(store, model, sorted, keys, args.cursor);
+  const skipped = args.skip ? started.slice(args.skip) : started;
   return args.take === undefined ? skipped : skipped.slice(0, args.take);
 }
 
@@ -312,7 +346,7 @@ function violatesUnique(store, model, row) {
 
 // Inserts a row with generated id and createdAt, enforcing the model's unique keys
 function insertRow(store, model, data) {
-  const row = { id: store.nextId(model), createdAt: store.clock() };
+  const row = { id: store.nextId(model), createdAt: store.clock(), ...COLUMN_DEFAULTS[model] };
   assignData(store, model, row, data);
   if (violatesUnique(store, model, row)) throw prismaError('P2002', `Unique constraint failed on ${model}`);
   store.table(model).push(row);
@@ -413,10 +447,53 @@ function createStore() {
   };
 }
 
-// Client-level methods of the stand-in: transactions and the raw queries used for advisory locks
-function clientMethods(getPrisma) {
+// Key of the blocking lock a raw statement takes, or null when it takes none (the try variants never wait)
+function blockingLockKey(strings, values) {
+  const sql = [].concat(strings).join('?');
+  if (/\bpg_advisory_xact_lock\b/.test(sql)) return `advisory:${values.join(':')}`;
+  if (!/\bFOR (NO KEY )?UPDATE\b/i.test(sql)) return null;
+  return `${/\bFROM\s+"?(\w+)/i.exec(sql)?.[1]}:${values.join(':')}`;
+}
+
+// Locks held by one transaction over the queue of each key; acquiring waits for the previous holder to release
+function createLockHolder(queues) {
+  const held = new Map();
   return {
-    $transaction: async (work) => (typeof work === 'function' ? work(getPrisma()) : Promise.all(work)),
+    acquire: async (key) => {
+      if (key === null || held.has(key)) return;
+      const previous = queues.get(key);
+      queues.set(key, new Promise((resolve) => held.set(key, resolve)));
+      await previous;
+    },
+    releaseAll: () => held.forEach((release) => release()),
+  };
+}
+
+// Transaction client: the client itself, with the raw statements waiting for the lock they take
+function transactionClient(prisma, locks) {
+  const locking = (method) => async (strings, ...values) => {
+    await locks.acquire(blockingLockKey(strings, values));
+    return prisma[method](strings, ...values);
+  };
+  const raw = { $queryRaw: locking('$queryRaw'), $executeRaw: locking('$executeRaw') };
+  return new Proxy(prisma, { get: (target, property) => raw[property] ?? target[property] });
+}
+
+// Runs an interactive transaction and releases its locks when it settles
+async function runTransaction(prisma, queues, work) {
+  const locks = createLockHolder(queues);
+  try {
+    return await work(transactionClient(prisma, locks));
+  } finally {
+    locks.releaseAll();
+  }
+}
+
+// Client-level methods of the stand-in: transactions and the raw queries used for locks
+function clientMethods(getPrisma) {
+  const queues = new Map();
+  return {
+    $transaction: async (work) => (typeof work === 'function' ? runTransaction(getPrisma(), queues, work) : Promise.all(work)),
     $queryRaw: async () => [{ locked: true }],
     $queryRawUnsafe: async () => [{ locked: true }],
     $executeRaw: async () => 1,
@@ -537,6 +614,24 @@ export function seedRequest(world, { sentAt, ...overrides }) {
     band: null,
     ...overrides,
   });
+}
+
+// Seeds an answered request, submitted one hour after it was sent, with a good index
+export function seedAnsweredRequest(world, { sentAt, ...overrides }) {
+  return seedRequest(world, {
+    sentAt,
+    status: 'answered',
+    submittedAt: new Date(sentAt.getTime() + HOUR_MS),
+    overallIndex: 80,
+    band: 'good',
+    pillarScores: { training_adherence: 80 },
+    ...overrides,
+  });
+}
+
+// Seeds the trainer's reply to a request; written by the main trainer, never edited and not seen by the student unless overridden
+export function seedReply(world, requestId, overrides = {}) {
+  return world.seed('studentFeedbackReply', { requestId, authorUserId: `${TRAINER_ID}-user`, text: 'Boa semana, segue firme', ...overrides });
 }
 
 // Seeds a published diet protocol of the student under a nutritionist whose link is active
