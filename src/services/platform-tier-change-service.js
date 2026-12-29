@@ -170,8 +170,13 @@ async function storePendingUpgrade(prisma, { subscription, newTier }, invoice) {
   return count > 0;
 }
 
-// Reads the invoice Stripe created for the update (the latest invoice of the subscription), expanded or not.
-function loadLatestInvoice(stripe, stripeSubscription) {
+/**
+ * Reads the latest invoice of a Stripe subscription with its payments, expanded or not.
+ * @param {object} stripe - Stripe client
+ * @param {object} stripeSubscription
+ * @returns {Promise<object> | object | null} null when the subscription has no invoice; throws 502 when Stripe fails
+ */
+export function loadLatestInvoice(stripe, stripeSubscription) {
   const latest = stripeSubscription.latest_invoice;
   if (latest && typeof latest === 'object') return latest;
   const invoiceId = idOf(latest);

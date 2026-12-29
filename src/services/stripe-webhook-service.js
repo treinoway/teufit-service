@@ -39,7 +39,7 @@ import {
   undoRefundedUpgrade,
 } from './platform-refund-service.js';
 import { NO_BOUGHT_PLAN } from './platform-subscription-service.js';
-import { NO_PENDING_CHANGE, upgradeToUndo, voidPendingInvoiceQuietly } from './platform-tier-change-service.js';
+import { NO_PENDING_CHANGE, loadLatestInvoice, upgradeToUndo, voidPendingInvoiceQuietly } from './platform-tier-change-service.js';
 import { WITH_RECIPIENT, notifyOnce } from './platform-billing-notifications.js';
 
 const TRANSACTION_TIMEOUT_MS = 15_000;
@@ -113,8 +113,13 @@ function linkedCheckoutData(row, session, stripeSubscription, terms) {
   return { ...linked, tier: terms.tier, currentPeriodStart: terms.periodStart, currentPeriodEnd: terms.periodEnd };
 }
 
-// Links the paid checkout to the row while it still holds the session; the students follow the cap of the new tier.
-async function linkPaidCheckout(tx, deps, event, { row, session, stripeSubscription }) {
+// Whether Stripe took money for the invoice (an open or a zero invoice has no payment to record).
+function isChargedInvoice(invoice) {
+  return invoice?.status === STRIPE_INVOICE_STATUSES.PAID && Number(invoice.amount_paid) > 0;
+}
+
+// Links the paid checkout to the row while it still holds the session and records its first payment; the students follow the cap of the new tier.
+async function linkPaidCheckout(tx, deps, event, { row, session, stripeSubscription, invoice }) {
   const terms = readSubscriptionTerms(stripeSubscription);
   if (!terms || !LIVE_SUBSCRIPTION_STATUSES.includes(stripeSubscription.status)) {
     reportOrphan(deps, event, { trainerId: row.trainerId, stripeSubscriptionId: stripeSubscription.id, status: stripeSubscription.status });
@@ -126,6 +131,7 @@ async function linkPaidCheckout(tx, deps, event, { row, session, stripeSubscript
     reportOrphan(deps, event, { trainerId: row.trainerId, checkoutSessionId: session.id, stripeSubscriptionId: stripeSubscription.id });
     return null;
   }
+  if (isChargedInvoice(invoice)) await recordPaidInvoice(tx, row, invoice, { tier: terms.tier, billingCycle: terms.cycle, isUpgrade: false, now: deps.now });
   await syncStudentsToCap(tx, row.trainerId, { fromTier: row.tier, toTier: data.tier ?? row.tier });
   return null;
 }
@@ -153,7 +159,8 @@ async function handleCheckoutCompleted(deps, event) {
   const subscriptionId = idOf(session.subscription);
   if (!row || !subscriptionId) return settleUnheldSession(deps, event, session);
   const stripeSubscription = await callStripe(() => deps.stripe.subscriptions.retrieve(subscriptionId));
-  return commitEvent(deps, event, (tx) => linkPaidCheckout(tx, deps, event, { row, session, stripeSubscription }));
+  const invoice = await loadLatestInvoice(deps.stripe, stripeSubscription);
+  return commitEvent(deps, event, (tx) => linkPaidCheckout(tx, deps, event, { row, session, stripeSubscription, invoice }));
 }
 
 // checkout.session.expired: clears the open checkout of the row that still holds the session (a replaced session changes nothing).
@@ -205,7 +212,13 @@ async function applyUpgradeInvoice(tx, deps, { row, invoice, terms }) {
   if (!target) return;
   const { count } = await tx.platformSubscription.updateMany({
     where: { id: row.id, tier: row.tier, stripeSubscriptionId: row.stripeSubscriptionId, pendingTier: row.pendingTier, stripePendingInvoiceId: row.stripePendingInvoiceId },
-    data: { tier: target, ...NO_PENDING_CHANGE, priceAmount: terms?.amount ?? row.priceAmount, ...upgradeToUndo(row, invoice.id) },
+    data: {
+      tier: target,
+      ...NO_PENDING_CHANGE,
+      priceAmount: terms?.amount ?? row.priceAmount,
+      founderPricing: row.founderPricing || Boolean(terms?.founder),
+      ...upgradeToUndo(row, invoice.id),
+    },
   });
   if (count > 0) await reactivateStudentsUpToCap(tx, row.trainerId);
 }
@@ -235,7 +248,7 @@ async function settleUnheldInvoice(deps, event, invoice) {
 async function handleInvoicePaid(deps, event) {
   const invoice = await callStripe(() => deps.stripe.invoices.retrieve(event.data.object.id, WITH_INVOICE_PAYMENTS));
   const subscriptionId = invoiceSubscriptionId(invoice);
-  if (invoice.status !== STRIPE_INVOICE_STATUSES.PAID || Number(invoice.amount_paid) <= 0 || !subscriptionId) return commitEvent(deps, event);
+  if (!isChargedInvoice(invoice) || !subscriptionId) return commitEvent(deps, event);
   const row = await deps.prisma.platformSubscription.findUnique({ where: { stripeSubscriptionId: subscriptionId } });
   if (!row) return settleUnheldInvoice(deps, event, invoice);
   const stripeSubscription = await callStripe(() => deps.stripe.subscriptions.retrieve(subscriptionId));
