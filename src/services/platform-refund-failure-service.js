@@ -4,7 +4,7 @@
  * What happens when the bank returns a refund Stripe had accepted: the money is back in the Stripe balance, so the payment
  * counts as paid again and the team is alerted to pay the customer back by hand. The plan is not given back.
  *
- * The Prisma transaction, the Stripe client and the logger are passed in (DI).
+ * The Prisma transaction, the Stripe client, the logger and the Rollbar client are passed in (DI).
  */
 
 import * as Sentry from '@sentry/node';
@@ -52,12 +52,17 @@ export async function restoreReturnedPayment(tx, payment) {
   });
 }
 
+// Rollbar fingerprint of a returned refund: one item per refund, so each one notifies instead of joining an older item.
+function refundFingerprint(event, refund) {
+  return `${event}:${refund.id}`;
+}
+
 /**
- * Alerts the team, in the logs and in Sentry, that a customer must be paid back by hand.
- * @param {object} logger
+ * Alerts the team, in the logs, in Sentry and in Rollbar, that a customer must be paid back by hand.
+ * @param {{ logger: object, rollbar?: object | null }} reporters - rollbar is null when it is not configured
  * @param {{ stripeEventId: string, refund: object, charge: object, payment: object | null }} returned
  */
-export function reportReturnedRefund(logger, { stripeEventId, refund, charge, payment }) {
+export function reportReturnedRefund({ logger, rollbar }, { stripeEventId, refund, charge, payment }) {
   const event = PLATFORM_BILLING_LOG_EVENTS.REFUND_FAILED;
   const context = {
     event,
@@ -70,4 +75,5 @@ export function reportReturnedRefund(logger, { stripeEventId, refund, charge, pa
   };
   logger.error(context, RETURNED_REFUND_MESSAGE);
   Sentry.captureMessage(RETURNED_REFUND_MESSAGE, { level: 'error', tags: { event }, extra: context });
+  rollbar?.error(RETURNED_REFUND_MESSAGE, { ...context, fingerprint: refundFingerprint(event, refund) });
 }

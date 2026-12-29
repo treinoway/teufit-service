@@ -396,7 +396,7 @@ async function handleRefundFailed(deps, event) {
   const payment = await findPaymentOfIntent(deps.prisma, idOf(returned.charge.payment_intent));
   return commitEvent(deps, event, async (tx) => {
     if (payment) await restoreReturnedPayment(tx, payment);
-    return async () => reportReturnedRefund(deps.logger, { stripeEventId: event.id, ...returned, payment });
+    return async () => reportReturnedRefund(deps, { stripeEventId: event.id, ...returned, payment });
   });
 }
 
@@ -429,13 +429,13 @@ const HANDLERS = Object.freeze({
  * Processes one verified Stripe event of the platform subscription, at most once.
  * @param {object} prisma
  * @param {object} event - the event, already verified against the webhook secret
- * @param {{ stripe: object, emailHandler: object, logger: object }} dependencies
+ * @param {{ stripe: object, emailHandler: object, logger: object, rollbar?: object | null }} dependencies - rollbar is null when it is not configured
  * @returns {Promise<{ handled: boolean }>} handled false for a replayed event or a type the platform does not use;
  *   throws (nothing recorded) when Stripe cannot be read or the row is not ready, so Stripe retries
  */
-export async function handleStripeEvent(prisma, event, { stripe, emailHandler, logger }) {
+export async function handleStripeEvent(prisma, event, { stripe, emailHandler, logger, rollbar = null }) {
   const handler = HANDLERS[event?.type];
   if (!handler || (await isProcessed(prisma, event.id))) return { handled: false };
-  await handler({ prisma, stripe, emailHandler, logger, now: new Date() }, event);
+  await handler({ prisma, stripe, emailHandler, logger, rollbar, now: new Date() }, event);
   return { handled: true };
 }

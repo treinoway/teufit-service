@@ -8,6 +8,7 @@
  */
 
 import { prisma } from '../../src/db.js';
+import { rollbar } from '../../src/rollbar.js';
 import config from '../../config/index.js';
 import { AppError } from '../../src/errors/app-error.js';
 import { STRIPE_ERRORS, STRIPE_SIGNATURE_HEADER } from '../../src/constants/stripe-billing.js';
@@ -43,7 +44,7 @@ export async function stripeWebhookRoutes(fastify) {
   fastify.post('/webhooks/stripe', { schema: stripeWebhookSchema }, async (request, reply) => {
     if (!fastify.stripe) throw invalidSignature();
     const event = verifyEvent(fastify.stripe, request);
-    await handleStripeEvent(prisma, event, { stripe: fastify.stripe, emailHandler, logger: request.log });
+    await handleStripeEvent(prisma, event, { stripe: fastify.stripe, emailHandler, logger: request.log, rollbar });
     return reply.send({ received: true });
   });
 }
