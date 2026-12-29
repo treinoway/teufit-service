@@ -20,7 +20,7 @@ You are now the **orchestrator** for frontend delivery of the feature described 
 
 Final implementation happens in `/Users/adeildoneto/Coding/treinoway/treinoway-web`.
 
-The `apply-design` SKILL block above is the **canonical brand reference** (Athletic-Tech DNA: Space Grotesk display + Inter body, `--brand-*` tokens, `--radius-brand: 8px`, UPPERCASE tracking-wide buttons, `StatDisplay`, `.theme-stadium`, kinetic motion). Every stage receives it inline. Legacy aliases (`--color-*`, `--md-primary`, `--shadow-sm`, `--radius-sm`, `--radius-md`, `--ease-out`) are forbidden in new code; pipeline rejects any output that introduces them.
+The `apply-design` SKILL block above is the **canonical brand reference** (TeuFit: Nunito Sans 400/600/700, semantic tokens such as `--background-*`, `--text-*` and `--action-*`, sentence-case buttons, shadow only on overlays, orange only on the WhatsApp CTA). Every stage receives it inline. Only the tokens the SKILL lists are allowed in new code; any other custom property in `src/index.css` is legacy, and the pipeline rejects output that introduces it.
 
 **Mockup slug:** derive a short kebab-case slug from the feature name (e.g. `protocol-edit`, `student-cockpit-v2`). Pass the same slug to every stage. Mockup file path is always `/Users/adeildoneto/Coding/treinoway/treinoway-web/mockups/<slug>.html`.
 
@@ -37,7 +37,7 @@ Design the UX for the following feature AND produce a static HTML mockup as a vi
 
 [BRIEF]
 
-## Brand & Design System (authoritative — Athletic-Tech DNA)
+## Brand & Design System (authoritative — TeuFit)
 
 [SKILL]
 
@@ -49,7 +49,7 @@ Follow your full output format:
 2. UX Strategy
 3. User Flow
 4. Layout Structure (token-named)
-5. Components Needed (catalog names from SKILL §3)
+5. Components Needed (catalog names from SKILL §4)
 6. Interaction Details (motion tokens explicit)
 7. Edge Cases
 8. Improvements / Suggestions
@@ -63,9 +63,9 @@ Slug for this feature: `<SLUG>`
 
 Mockup rules (also in your agent definition):
 - Link `<link rel="stylesheet" href="../src/index.css">` so live tokens render
-- **Desktop-first mockup**: base container 1280–1440px. Trainer reviews big decisions on desktop. React implementation stays mobile-first responsive (per SKILL §1), but the visual artifact targets desktop. Optional smaller mobile snapshot at the bottom of the file.
-- Canonical `--brand-*` tokens only. ZERO legacy aliases.
-- Athletic-Tech expression visible: Space Grotesk titles, Inter body, UPPERCASE tracking-wide buttons, `StatDisplay`-style numbers (Space Grotesk + tabular-nums) for any metric, `.theme-stadium` wrapper where execution/stat-heavy
+- **Desktop-first mockup**: base container 1280–1440px. Trainer reviews big decisions on desktop. React implementation stays mobile-first responsive (per SKILL §2.8), but the visual artifact targets desktop. Optional smaller mobile snapshot at the bottom of the file.
+- Only the semantic tokens listed in the SKILL. ZERO legacy custom properties.
+- TeuFit expression visible: Nunito Sans through the `.type-*` scale, sentence-case buttons, whitespace as the main separator, status as Badge, KPI and Metric Card patterns from the SKILL for any metric
 - Lucide icons (inline SVG or CDN)
 - Show 2+ states on same page, labeled: default + (empty / loading / error / expanded — pick what matters)
 - No React, no Vite, no JS logic beyond trivial toggle. No API calls.
@@ -96,7 +96,7 @@ Critically review the following UX design + HTML mockup for Treinoway.
 
 `/Users/adeildoneto/Coding/treinoway/treinoway-web/mockups/<SLUG>.html`
 
-## Brand & Design System (authoritative — Athletic-Tech DNA)
+## Brand & Design System (authoritative — TeuFit)
 
 [SKILL]
 
@@ -133,7 +133,7 @@ A design critic reviewed it and found these issues:
 
 [STAGE 2 OUTPUT]
 
-## Brand & Design System (authoritative — Athletic-Tech DNA)
+## Brand & Design System (authoritative — TeuFit)
 
 [SKILL]
 
@@ -144,7 +144,7 @@ Output:
 1. Final UX Strategy
 2. Optimized User Flow
 3. Final Layout Structure (token-named)
-4. Final Components List (catalog names from SKILL §3)
+4. Final Components List (catalog names from SKILL §4)
 5. Interaction Specifications (motion tokens explicit)
 6. Brand Application Notes
 7. Summary of Changes Made (cite which critique items resolved)
@@ -223,19 +223,18 @@ The user has APPROVED the visual mockup. Use it as the authoritative visual refe
 ## Requirements
 - Read /Users/adeildoneto/Coding/treinoway/treinoway-web/CLAUDE.md first for conventions
 - Read the approved mockup file before writing any JSX — it is the visual contract
-- Treat the SKILL block as canonical: tokens-only, Athletic-Tech expression where mockup specifies it
-- Zero legacy aliases in new code (`--color-*`, `--md-primary`, `--shadow-sm`, `--radius-sm`, `--radius-md`, `--ease-out`)
+- Treat the SKILL block as canonical: tokens-only, TeuFit usage rules everywhere
+- Zero legacy custom properties in new code: only the tokens the SKILL lists
 - Zero inline `style={{}}` for fixed values (only dynamic/computed allowed)
-- Reuse catalog components/classes from SKILL §3 — check `src/index.css` before adding new CSS
-- Performance numbers use `StatDisplay` + `--font-family-stat` + `tabular-nums`
-- Execution/dark-stat surfaces wrap in `.theme-stadium`
-- Buttons/segmented toggles: UPPERCASE label, `--tracking-wide`, weight 600, 13px
+- Reuse catalog components/classes from SKILL §4 — check `src/index.css` before adding new CSS
+- Metrics use the KPI and Metric Card patterns from the SKILL
+- Buttons and segmented toggles: sentence case, sizes and weights from the SKILL
 - Update both pt-BR and en locale files
 - Run lint and tests before reporting done
 - Do NOT commit
 - Do NOT delete the mockup file — it stays as visual reference
 
-Final report must include the apply-design review checklist (each item ✓): tokens-only, no legacy aliases, no inline style for fixed values, mobile-first, accessibility, reused existing classes, brand expression matches mockup, mockup file untouched.
+Final report must include the apply-design review checklist (each item ✓): tokens-only, no legacy custom properties, no inline style for fixed values, mobile-first, accessibility, reused existing classes, brand expression matches mockup, mockup file untouched.
 ```
 
 Report the final implementation summary to the user when complete.
