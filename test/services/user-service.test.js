@@ -112,6 +112,7 @@ describe('userService', () => {
     gender: null,
     birthDate: null,
     avatarUrl: null,
+    phone: '+5511999998888',
     address: {
       id: 'a1',
       line1: null,
@@ -154,6 +155,7 @@ describe('userService', () => {
     gender: null,
     birthDate: null,
     avatarUrl: null,
+    phone: '+5511999998888',
     hasActiveTrainer: false,
     betaAccess: true,
     emailVerified: false,
@@ -329,7 +331,7 @@ describe('userService', () => {
 
       expect(prisma.user.findUnique).toHaveBeenCalledWith({
         where: { id: 'u1' },
-        select: { id: true },
+        select: { id: true, socials: { select: { whatsapp: true } } },
       });
     });
 
@@ -495,6 +497,7 @@ describe('userService', () => {
       expect(prisma.user.update).toHaveBeenCalledWith({
         where: { id: 'u1' },
         data: {
+          phone: '+5511999999999',
           socials: {
             upsert: {
               create: {
@@ -731,6 +734,7 @@ describe('userService', () => {
           gender: 'male',
           birthDate: new Date('1990-01-01'),
           avatarUrl: 'https://example.com/avatar.jpg',
+          phone: null,
         });
 
         result = await getUserProfileById('u1', []);
@@ -748,6 +752,7 @@ describe('userService', () => {
         gender: 'male',
         birthDate: '1990-01-01',
         avatarUrl: 'https://example.com/avatar.jpg',
+        phone: null,
         hasActiveTrainer: false,
         betaAccess: true,
         emailVerified: false,

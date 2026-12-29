@@ -15,6 +15,7 @@ const EXPECTED_TAGS = {
   'GET /trainer/student-feedbacks/config': FEEDBACKS_AREA,
   'PUT /trainer/student-feedbacks/config': FEEDBACKS_AREA,
   'PATCH /trainer/student-feedbacks/:id/read': FEEDBACKS_AREA,
+  'PUT /trainer/student-feedbacks/:id/reply': FEEDBACKS_AREA,
   'GET /trainer/students/:studentId/feedbacks': FEEDBACKS_AREA,
   'POST /trainer/students/:studentId/feedbacks': FEEDBACKS_AREA,
   'GET /trainer/student-feedbacks/templates': FEEDBACKS_AREA,

@@ -2,7 +2,11 @@ import {
   INBOX_DEFAULT_LIMIT,
   INBOX_MAX_LIMIT,
   MILESTONE_TEMPLATE_SLOTS,
+  MY_FEEDBACKS_DEFAULT_LIMIT,
+  MY_FEEDBACKS_MAX_LIMIT,
   OPEN_ANSWER_MAX_LENGTH,
+  REPLY_MAX_LENGTH,
+  REPLY_RAW_MAX_LENGTH,
   RESPONSE_WINDOW_DAYS,
   RESPONSE_WINDOW_FIELD,
   RESPONSE_WINDOW_MAX_DAYS,
@@ -85,6 +89,19 @@ const headerProperties = {
   daysLeft: { type: 'integer', description: 'Started days left to answer; 0 once expired' },
   requestsPhotos: { type: 'boolean', description: 'Whether the trainer asked for evolution photos when the feedback was sent; photos stay optional' },
 };
+
+const { requestsPhotos: _requestsPhotos, ...listItemHeaderProperties } = headerProperties;
+
+const studentReplyProperties = {
+  text: { type: 'string' },
+  createdAt: dateTime,
+  updatedAt: { ...nullableDateTime, description: 'When the text was last edited; null when it never was' },
+};
+const trainerReplyProperties = {
+  ...studentReplyProperties,
+  seenAt: { ...nullableDateTime, description: 'When the student first opened the reply; an edit keeps it' },
+};
+const repliedAtSchema = { ...nullableDateTime, description: 'When the trainer replied; null without a reply' };
 
 // Evolution photo of a pose; url is filled from fileKey by the signed-file hook and expires in one hour
 const photoSchema = {
@@ -190,6 +207,89 @@ export const getPendingFeedbackSchema = {
   },
 };
 
+export const listMyFeedbacksSchema = {
+  tags: [STUDENT_TAG],
+  summary: 'List the feedbacks of the student',
+  description:
+    'Answered feedbacks plus the pending ones the student can still answer, most recently sent first; expired ones are left out. ' +
+    'Send `nextCursor` back as `cursor` for the next page; an unknown cursor returns an empty page.',
+  security,
+  headers: authHeaders,
+  querystring: {
+    type: 'object',
+    properties: {
+      cursor: { type: 'string', format: 'uuid', description: '`nextCursor` of the previous page' },
+      limit: { type: 'integer', minimum: 1, maximum: MY_FEEDBACKS_MAX_LIMIT, default: MY_FEEDBACKS_DEFAULT_LIMIT },
+    },
+  },
+  response: {
+    200: {
+      type: 'object',
+      properties: {
+        items: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              ...listItemHeaderProperties,
+              ...i18nField('status', 'studentFeedbackStatus'),
+              sentAt: dateTime,
+              submittedAt: nullableDateTime,
+              repliedAt: repliedAtSchema,
+              hasUnseenReply: { type: 'boolean', description: 'Whether the trainer replied and the student did not open the reply yet' },
+            },
+          },
+        },
+        nextCursor: { type: 'string', format: 'uuid', nullable: true, description: 'null on the last page' },
+      },
+    },
+    ...errorResponses(400),
+  },
+};
+
+export const getMyFeedbackSummarySchema = {
+  tags: [STUDENT_TAG],
+  summary: 'Get the feedback counts of the student and the latest unseen reply',
+  description: 'For the home and the side menu. Expired feedbacks are not counted.',
+  security,
+  headers: authHeaders,
+  response: {
+    200: {
+      type: 'object',
+      properties: {
+        answeredCount: { type: 'integer' },
+        openCount: { type: 'integer', description: 'Pending feedbacks the student can still answer' },
+        unseenReplyCount: { type: 'integer' },
+        latestUnseenReply: {
+          type: 'object',
+          nullable: true,
+          description: 'Most recent reply the student did not open yet; null when there is none',
+          properties: {
+            feedbackId: { type: 'string', format: 'uuid' },
+            ...i18nField('milestone', 'studentFeedbackMilestone'),
+            submittedAt: nullableDateTime,
+            repliedAt: dateTime,
+          },
+        },
+      },
+    },
+    ...errorResponses(),
+  },
+};
+
+export const markReplySeenSchema = {
+  tags: [STUDENT_TAG],
+  summary: "Mark the trainer's reply to a feedback as seen",
+  description: 'Idempotent: keeps the first date. Fails with 404 STUDENT_FEEDBACK_NOT_FOUND when the feedback is not of the student or has no reply.',
+  security,
+  headers: authHeaders,
+  params: uuidParams('id'),
+  response: {
+    200: { type: 'object', properties: { seenAt: dateTime } },
+    ...errorResponses(400),
+  },
+};
+
 export const getFeedbackSchema = {
   tags: [STUDENT_TAG],
   summary: 'Get one feedback of the student with its questions and saved answers',
@@ -203,10 +303,12 @@ export const getFeedbackSchema = {
       properties: {
         ...headerProperties,
         ...i18nField('status', 'studentFeedbackStatus'),
+        submittedAt: { ...nullableDateTime, description: 'When the student submitted the feedback; null while not answered' },
         questions: { type: 'array', items: questionSchema },
         answers: { type: 'array', items: answerSchema },
         photos: { ...photoListSchema, description: 'Photos attached so far, in capture order' },
         previousPhotos: { ...photoListSchema, description: 'Per pose, the photo of the most recent answered feedback of the same trainer sent before this one' },
+        trainerReply: { type: 'object', nullable: true, description: 'Reply of the trainer; null when there is none', properties: studentReplyProperties },
       },
     },
     ...errorResponses(400),
@@ -350,7 +452,7 @@ export const listInboxSchema = {
           type: 'array',
           items: {
             type: 'object',
-            properties: { id: { type: 'string', format: 'uuid' }, student: studentSchema, ...requestSummaryProperties },
+            properties: { id: { type: 'string', format: 'uuid' }, student: studentSchema, ...requestSummaryProperties, repliedAt: repliedAtSchema },
           },
         },
       },
@@ -380,6 +482,37 @@ export const markAsReadSchema = {
   response: {
     200: { type: 'object', properties: { id: { type: 'string', format: 'uuid' }, readAt: nullableDateTime } },
     ...errorResponses(400),
+  },
+};
+
+export const saveReplySchema = {
+  tags: [TRAINER_TAG],
+  summary: 'Reply to an answered student feedback',
+  description:
+    `Creates the reply or replaces its text (1-${REPLY_MAX_LENGTH} characters after trimming) and marks the feedback as read. Only the first reply e-mails the student. ` +
+    'Fails with 400 VALIDATION_ERROR, 404 STUDENT_FEEDBACK_NOT_FOUND (unknown, of another trainer or student no longer linked) ' +
+    'or 409 STUDENT_FEEDBACK_NOT_ANSWERED (pending or expired).',
+  security,
+  headers: authHeaders,
+  params: uuidParams('id'),
+  body: {
+    type: 'object',
+    required: ['text'],
+    additionalProperties: false,
+    properties: {
+      text: { type: 'string', minLength: 1, maxLength: REPLY_RAW_MAX_LENGTH, description: `At most ${REPLY_MAX_LENGTH} characters after trimming` },
+    },
+  },
+  response: {
+    200: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', format: 'uuid' },
+        readAt: dateTime,
+        trainerReply: { type: 'object', properties: trainerReplyProperties },
+      },
+    },
+    ...errorResponses(400, 409),
   },
 };
 
@@ -454,6 +587,7 @@ export const getStudentHistorySchema = {
                 },
               },
               photos: { ...photoListSchema, description: 'Evolution photos of an answered feedback, in capture order; empty when none or not answered' },
+              trainerReply: { type: 'object', nullable: true, description: 'Reply of the trainer; null when there is none', properties: trainerReplyProperties },
             },
           },
         },

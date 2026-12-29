@@ -1991,7 +1991,7 @@
                 }
               ]
             },
-            "description": "Get the current authenticated user's profile including address, socials, preferences, and trainer onboarding milestones. Use ?include to select specific relations. platformPlan.limits.collaboratorCap is 5 on DIAMOND/BETA and 0 otherwise."
+            "description": "Get the current authenticated user's profile including address, socials, preferences, and trainer onboarding milestones. Use ?include to select specific relations. platformPlan.limits.collaboratorCap is 5 on DIAMOND/BETA and 0 otherwise. phone is the private contact phone in E.164 (e.g. \"+5511999998888\") or null; it is a top-level field, always present."
           },
           "response": [
             {
@@ -2018,7 +2018,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"id\": \"3fa85f64-5717-4562-b3fc-2c963f66afa6\",\n  \"email\": \"user@example.com\",\n  \"roles\": [\"student\"],\n  \"rolesLabel\": [\"Aluno\"],\n  \"status\": \"active\",\n  \"statusLabel\": \"Ativo\",\n  \"firstName\": \"João\",\n  \"lastName\": \"Silva\",\n  \"gender\": null,\n  \"genderLabel\": null,\n  \"birthDate\": \"1990-01-15\",\n  \"avatarUrl\": null,\n  \"hasActiveTrainer\": false,\n  \"emailVerified\": true,\n  \"betaAccess\": false\n}"
+              "body": "{\n  \"id\": \"3fa85f64-5717-4562-b3fc-2c963f66afa6\",\n  \"email\": \"user@example.com\",\n  \"roles\": [\n    \"student\"\n  ],\n  \"rolesLabel\": [\n    \"Aluno\"\n  ],\n  \"status\": \"active\",\n  \"statusLabel\": \"Ativo\",\n  \"firstName\": \"João\",\n  \"lastName\": \"Silva\",\n  \"gender\": null,\n  \"genderLabel\": null,\n  \"birthDate\": \"1990-01-15\",\n  \"phone\": \"+5511999998888\",\n  \"avatarUrl\": null,\n  \"hasActiveTrainer\": false,\n  \"emailVerified\": true,\n  \"betaAccess\": false\n}"
             },
             {
               "name": "Get Current User with trainerOnboarding - 200 OK",
@@ -2050,7 +2050,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"id\": \"3fa85f64-5717-4562-b3fc-2c963f66afa6\",\n  \"email\": \"trainer@example.com\",\n  \"roles\": [\n    \"trainer\"\n  ],\n  \"rolesLabel\": [\n    \"Treinador\"\n  ],\n  \"status\": \"active\",\n  \"statusLabel\": \"Ativo\",\n  \"firstName\": \"Ana\",\n  \"lastName\": \"Silva\",\n  \"gender\": \"female\",\n  \"genderLabel\": \"Feminino\",\n  \"birthDate\": \"1990-01-15\",\n  \"avatarUrl\": null,\n  \"hasActiveTrainer\": false,\n  \"emailVerified\": true,\n  \"betaAccess\": true,\n  \"trainerOnboarding\": {\n    \"profileCompletedAt\": \"2025-01-15T10:00:00.000Z\",\n    \"firstStudentLinkedAt\": null,\n    \"firstProtocolCreatedAt\": null,\n    \"firstStudentInvitedAt\": null,\n    \"firstAnamnesisSentAt\": null,\n    \"brandingConfiguredAt\": null,\n    \"profileCompleted\": true,\n    \"firstStudentLinked\": false,\n    \"firstProtocolCreated\": false,\n    \"firstStudentInvited\": false,\n    \"firstAnamnesisSent\": false,\n    \"brandingConfigured\": false\n  }\n}"
+              "body": "{\n  \"id\": \"3fa85f64-5717-4562-b3fc-2c963f66afa6\",\n  \"email\": \"trainer@example.com\",\n  \"roles\": [\n    \"trainer\"\n  ],\n  \"rolesLabel\": [\n    \"Treinador\"\n  ],\n  \"status\": \"active\",\n  \"statusLabel\": \"Ativo\",\n  \"firstName\": \"Ana\",\n  \"lastName\": \"Silva\",\n  \"gender\": \"female\",\n  \"genderLabel\": \"Feminino\",\n  \"birthDate\": \"1990-01-15\",\n  \"phone\": \"+5511999998888\",\n  \"avatarUrl\": null,\n  \"hasActiveTrainer\": false,\n  \"emailVerified\": true,\n  \"betaAccess\": true,\n  \"trainerOnboarding\": {\n    \"profileCompletedAt\": \"2025-01-15T10:00:00.000Z\",\n    \"firstStudentLinkedAt\": null,\n    \"firstProtocolCreatedAt\": null,\n    \"firstStudentInvitedAt\": null,\n    \"firstAnamnesisSentAt\": null,\n    \"brandingConfiguredAt\": null,\n    \"profileCompleted\": true,\n    \"firstStudentLinked\": false,\n    \"firstProtocolCreated\": false,\n    \"firstStudentInvited\": false,\n    \"firstAnamnesisSent\": false,\n    \"brandingConfigured\": false\n  }\n}"
             }
           ]
         },
@@ -2066,7 +2066,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"firstName\": \"John\",\n  \"lastName\": \"Doe\",\n  \"gender\": \"male\",\n  \"birthDate\": \"1990-01-15\",\n  \"address\": {\n    \"line1\": \"123 Main St\",\n    \"line2\": \"Apt 4B\",\n    \"neighborhood\": \"Downtown\",\n    \"city\": \"São Paulo\",\n    \"state\": \"São Paulo\",\n    \"stateCode\": \"SP\",\n    \"country\": \"Brazil\",\n    \"countryCode\": \"BR\",\n    \"postalCode\": \"01310-100\"\n  },\n  \"socials\": {\n    \"instagram\": \"@johndoe\",\n    \"whatsapp\": \"+5511999999999\",\n    \"linkedin\": \"https://linkedin.com/in/johndoe\"\n  },\n  \"preferences\": {\n    \"rawPreferences\": {\n      \"theme\": \"dark\",\n      \"notifications\": true\n    }\n  }\n}"
+              "raw": "{\n  \"firstName\": \"John\",\n  \"lastName\": \"Doe\",\n  \"gender\": \"male\",\n  \"birthDate\": \"1990-01-15\",\n  \"phone\": \"+5511999998888\",\n  \"address\": {\n    \"line1\": \"123 Main St\",\n    \"line2\": \"Apt 4B\",\n    \"neighborhood\": \"Downtown\",\n    \"city\": \"São Paulo\",\n    \"state\": \"São Paulo\",\n    \"stateCode\": \"SP\",\n    \"country\": \"Brazil\",\n    \"countryCode\": \"BR\",\n    \"postalCode\": \"01310-100\"\n  },\n  \"socials\": {\n    \"instagram\": \"@johndoe\",\n    \"whatsapp\": \"+5511999999999\",\n    \"linkedin\": \"https://linkedin.com/in/johndoe\"\n  },\n  \"preferences\": {\n    \"rawPreferences\": {\n      \"theme\": \"dark\",\n      \"notifications\": true\n    }\n  }\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/me/profile",
@@ -2078,7 +2078,7 @@
                 "profile"
               ]
             },
-            "description": "Update user profile information including personal details, address, socials, and preferences. All fields are optional. When address.postalCode is provided it is looked up (ViaCEP): unknown CEP returns 404 (legacy.POSTAL_CODE_NOT_FOUND), lookup provider failure returns 502 (legacy.POSTAL_CODE_API_ERROR)."
+            "description": "Update user profile information including personal details, address, socials, and preferences. All fields are optional. When address.postalCode is provided it is looked up (ViaCEP): unknown CEP returns 404 (legacy.POSTAL_CODE_NOT_FOUND), lookup provider failure returns 502 (legacy.POSTAL_CODE_API_ERROR). phone (optional) is the private contact phone in E.164, pattern ^\\+[1-9][0-9]{7,14}$; null clears it. When phone is omitted and socials.whatsapp is sent (old apps), the whatsapp value is normalized into phone. The response includes phone. An invalid phone returns 400 VALIDATION_ERROR (validation.phone.pattern)."
           },
           "response": [
             {
@@ -2111,7 +2111,48 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"id\": \"3fa85f64-5717-4562-b3fc-2c963f66afa6\",\n  \"email\": \"user@example.com\",\n  \"roles\": [\"student\"],\n  \"rolesLabel\": [\"Aluno\"],\n  \"status\": \"active\",\n  \"statusLabel\": \"Ativo\",\n  \"firstName\": \"João\",\n  \"lastName\": \"Silva\",\n  \"gender\": null,\n  \"genderLabel\": null,\n  \"birthDate\": \"1990-01-15\",\n  \"avatarUrl\": null,\n  \"hasActiveTrainer\": false,\n  \"emailVerified\": true,\n  \"betaAccess\": false,\n  \"address\": null,\n  \"socials\": null,\n  \"preferences\": null\n}"
+              "body": "{\n  \"id\": \"3fa85f64-5717-4562-b3fc-2c963f66afa6\",\n  \"email\": \"user@example.com\",\n  \"roles\": [\n    \"student\"\n  ],\n  \"rolesLabel\": [\n    \"Aluno\"\n  ],\n  \"status\": \"active\",\n  \"statusLabel\": \"Ativo\",\n  \"firstName\": \"João\",\n  \"lastName\": \"Silva\",\n  \"gender\": null,\n  \"genderLabel\": null,\n  \"birthDate\": \"1990-01-15\",\n  \"phone\": \"+5511999998888\",\n  \"avatarUrl\": null,\n  \"hasActiveTrainer\": false,\n  \"emailVerified\": true,\n  \"betaAccess\": false,\n  \"address\": null,\n  \"socials\": null,\n  \"preferences\": null\n}"
+            },
+            {
+              "name": "Update Profile - 400 Invalid phone",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/me/profile",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "me",
+                    "profile"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"phone\": \"11999998888\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"VALIDATION_ERROR\",\n  \"messageCode\": \"validation.failed\",\n  \"message\": \"Dados inválidos. Verifique os campos e tente novamente.\",\n  \"details\": [\n    {\n      \"field\": \"phone\",\n      \"validations\": [\n        \"pattern\"\n      ],\n      \"messageCode\": \"validation.phone.pattern\",\n      \"message\": \"O campo phone não corresponde ao padrão esperado.\"\n    }\n  ]\n}"
             },
             {
               "name": "Update Profile - 404 Not Found",
@@ -2850,7 +2891,7 @@
                 "students"
               ]
             },
-            "description": "Returns the list of students linked to the authenticated trainer. Requires TRAINER role. Each student includes billingStatus (with billingStatusLabel): overdue = active subscription with a pending payment past the 3-day grace (same as dashboard plans.expiredCount); due_soon = not overdue but with a pending payment due between today-3d and today+7d (dashboard plans.renewingSoonCount); ok = active subscription with nothing due soon; none = no active subscription."
+            "description": "Returns the list of students linked to the authenticated trainer. Requires TRAINER role. Each student includes billingStatus (with billingStatusLabel): overdue = active subscription with a pending payment past the 3-day grace (same as dashboard plans.expiredCount); due_soon = not overdue but with a pending payment due between today-3d and today+7d (dashboard plans.renewingSoonCount); ok = active subscription with nothing due soon; none = no active subscription. Each student includes phone (E.164 or null), the private contact phone."
           },
           "response": [
             {
@@ -2877,7 +2918,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "[\n  {\n    \"id\": \"uuid-student-1\",\n    \"email\": \"student@example.com\",\n    \"firstName\": \"Ana\",\n    \"lastName\": \"Silva\",\n    \"avatarUrl\": \"https://cdn.example.com/avatars/ana.jpg\",\n    \"adherence\": 75.0,\n    \"adherenceCompleted\": 6,\n    \"adherenceExpected\": 8,\n    \"adherenceMonth\": \"2026-05-01\",\n    \"lastWorkoutAt\": \"2026-05-16T10:30:00.000Z\",\n    \"currentPrLoad\": 85.0,\n    \"currentPrAt\": \"2026-05-10T09:00:00.000Z\",\n    \"billingStatus\": \"ok\",\n    \"billingStatusLabel\": \"Em dia\",\n    \"ready\": true,\n    \"blockers\": [],\n    \"blockersLabel\": []\n  },\n  {\n    \"id\": \"uuid-student-2\",\n    \"email\": \"student2@example.com\",\n    \"firstName\": \"Carlos\",\n    \"lastName\": \"Mendes\",\n    \"avatarUrl\": null,\n    \"adherence\": null,\n    \"adherenceCompleted\": null,\n    \"adherenceExpected\": null,\n    \"adherenceMonth\": \"2026-05-01\",\n    \"lastWorkoutAt\": null,\n    \"currentPrLoad\": null,\n    \"currentPrAt\": null,\n    \"billingStatus\": \"none\",\n    \"billingStatusLabel\": \"Sem plano\",\n    \"ready\": false,\n    \"blockers\": [\"no_active_protocol\", \"no_subscription\"],\n    \"blockersLabel\": [\"Sem rotina ativa\", \"Sem plano\"]\n  }\n]"
+              "body": "[\n  {\n    \"id\": \"uuid-student-1\",\n    \"email\": \"student@example.com\",\n    \"firstName\": \"Ana\",\n    \"lastName\": \"Silva\",\n    \"avatarUrl\": \"https://cdn.example.com/avatars/ana.jpg\",\n    \"adherence\": 75.0,\n    \"adherenceCompleted\": 6,\n    \"adherenceExpected\": 8,\n    \"adherenceMonth\": \"2026-05-01\",\n    \"lastWorkoutAt\": \"2026-05-16T10:30:00.000Z\",\n    \"currentPrLoad\": 85.0,\n    \"currentPrAt\": \"2026-05-10T09:00:00.000Z\",\n    \"billingStatus\": \"ok\",\n    \"billingStatusLabel\": \"Em dia\",\n    \"ready\": true,\n    \"blockers\": [],\n    \"blockersLabel\": [],\n    \"phone\": \"+5511999998888\"\n  },\n  {\n    \"id\": \"uuid-student-2\",\n    \"email\": \"student2@example.com\",\n    \"firstName\": \"Carlos\",\n    \"lastName\": \"Mendes\",\n    \"avatarUrl\": null,\n    \"adherence\": null,\n    \"adherenceCompleted\": null,\n    \"adherenceExpected\": null,\n    \"adherenceMonth\": \"2026-05-01\",\n    \"lastWorkoutAt\": null,\n    \"currentPrLoad\": null,\n    \"currentPrAt\": null,\n    \"billingStatus\": \"none\",\n    \"billingStatusLabel\": \"Sem plano\",\n    \"ready\": false,\n    \"blockers\": [\n      \"no_active_protocol\",\n      \"no_subscription\"\n    ],\n    \"blockersLabel\": [\n      \"Sem rotina ativa\",\n      \"Sem plano\"\n    ],\n    \"phone\": null\n  }\n]"
             }
           ]
         },
@@ -3000,7 +3041,7 @@
                 }
               ]
             },
-            "description": "Returns the basic profile of one student linked to the authenticated trainer: id, email, firstName, lastName, avatarUrl (resolved URL), activeOnPlan, linkedAt and lastWorkoutAt (ISO timestamp of the latest finished workout session, null if none). 404 (messageCode student.notLinked) when the student is not linked to this trainer or the account was deleted; 409 TRAINER_PROFILE_MISSING when the user has no trainer profile."
+            "description": "Returns the basic profile of one student linked to the authenticated trainer: id, email, firstName, lastName, avatarUrl (resolved URL), activeOnPlan, linkedAt and lastWorkoutAt (ISO timestamp of the latest finished workout session, null if none). 404 (messageCode student.notLinked) when the student is not linked to this trainer or the account was deleted; 409 TRAINER_PROFILE_MISSING when the user has no trainer profile. Also returns phone (E.164 or null)."
           },
           "response": [
             {
@@ -3036,7 +3077,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"id\": \"b3c1f2a4-0000-4000-8000-000000000001\",\n  \"email\": \"maria@example.com\",\n  \"firstName\": \"Maria\",\n  \"lastName\": \"Silva\",\n  \"avatarUrl\": null,\n  \"activeOnPlan\": true,\n  \"linkedAt\": \"2026-09-01T12:00:00.000Z\",\n  \"lastWorkoutAt\": \"2026-09-28T18:30:00.000Z\"\n}"
+              "body": "{\n  \"id\": \"b3c1f2a4-0000-4000-8000-000000000001\",\n  \"email\": \"maria@example.com\",\n  \"firstName\": \"Maria\",\n  \"lastName\": \"Silva\",\n  \"avatarUrl\": null,\n  \"phone\": \"+5511999998888\",\n  \"activeOnPlan\": true,\n  \"linkedAt\": \"2026-09-01T12:00:00.000Z\",\n  \"lastWorkoutAt\": \"2026-09-28T18:30:00.000Z\"\n}"
             },
             {
               "name": "Get Linked Student - 404 student.notLinked",
@@ -16916,6 +16957,123 @@
           ]
         },
         {
+          "name": "Discard Plan Changes",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/nutritionist/plans/:planId/discard",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "nutritionist",
+                "plans",
+                ":planId",
+                "discard"
+              ],
+              "variable": [
+                {
+                  "key": "planId",
+                  "value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+                  "description": "planId (UUID unless stated)"
+                }
+              ]
+            },
+            "description": "Discard the unpublished changes: restores the draft (menu with the original ids, guidance and goals when stored) to the last published version. Idempotent when there are no pending changes. 422 NUTRITION_PLAN_NOT_PUBLISHED when the plan was never published. Requires the NUTRITIONIST role (Bearer token)."
+          },
+          "response": [
+            {
+              "name": "Discard Plan Changes - 200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/nutritionist/plans/:planId/discard",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "nutritionist",
+                    "plans",
+                    ":planId",
+                    "discard"
+                  ],
+                  "variable": [
+                    {
+                      "key": "planId",
+                      "value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+                      "description": "planId (UUID unless stated)"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"id\": \"5d1e8a90-3c27-4b7f-a6d2-91f0c4e8b123\",\n  \"patientId\": \"0b8f7c2a-1d34-4f6a-9c11-5e2a7d9b3f10\",\n  \"status\": \"published\",\n  \"version\": 1,\n  \"publishedAt\": \"2026-11-01T15:00:00.000Z\",\n  \"hasUnpublishedChanges\": false,\n  \"goals\": {\n    \"bmrFormula\": \"mifflin\",\n    \"activityFactor\": 1.375,\n    \"activities\": [\n      {\n        \"name\": \"Musculação\",\n        \"met\": 6,\n        \"minutes\": 60,\n        \"perWeek\": 4,\n        \"included\": true,\n        \"fromTraining\": true\n      }\n    ],\n    \"objective\": \"deficit_10\",\n    \"kcalTarget\": 1800,\n    \"proteinPerKg\": 2,\n    \"fatPerKg\": 0.9,\n    \"carbPerKg\": null,\n    \"carbIsRemainder\": true,\n    \"fiberMinG\": 25\n  },\n  \"guidance\": {\n    \"waterTargetMl\": 2500,\n    \"freeMealsPerWeek\": 1,\n    \"freeMealText\": \"Refeição livre aos sábados, sem exageros.\",\n    \"supplements\": [\n      {\n        \"name\": \"Whey protein\",\n        \"dose\": \"30 g\",\n        \"when\": \"Pós-treino\"\n      }\n    ],\n    \"observations\": \"Evitar jejum prolongado.\",\n    \"patientMessage\": \"Bom começo! Qualquer dúvida me chame.\"\n  },\n  \"meals\": [\n    {\n      \"id\": \"e1f2a3b4-2222-4333-8444-555566667777\",\n      \"name\": \"Café da manhã\",\n      \"time\": \"07:30\",\n      \"order\": 0,\n      \"tip\": \"Beba um copo de água antes.\",\n      \"options\": [\n        {\n          \"id\": \"f7a8b9c0-3333-4444-8555-666677778888\",\n          \"position\": 1,\n          \"items\": [\n            {\n              \"id\": \"c4d5e6f7-1111-4222-8333-444455556666\",\n              \"foodId\": \"3f2b6c1e-9a7d-4c55-8e1a-2b6f0d4a7c11\",\n              \"name\": \"Arroz, integral, cozido\",\n              \"source\": \"taco\",\n              \"householdMeasure\": \"4 colheres de servir\",\n              \"quantity\": 120,\n              \"unit\": \"g\",\n              \"per100g\": {\n                \"kcal\": 124,\n                \"protein\": 2.6,\n                \"carbs\": 25.8,\n                \"fat\": 1,\n                \"fiber\": 2.7\n              },\n              \"nutrients\": {\n                \"kcal\": 149,\n                \"protein\": 3.1,\n                \"carbs\": 31,\n                \"fat\": 1.2,\n                \"fiber\": 3.2\n              },\n              \"swapBasis\": \"kcal\",\n              \"substitutes\": [\n                {\n                  \"id\": \"9a3e1b77-52c8-4d0f-8b4e-6c1f2a7d5e90\",\n                  \"foodId\": \"3f2b6c1e-9a7d-4c55-8e1a-2b6f0d4a7c11\",\n                  \"name\": \"Batata-doce, cozida\",\n                  \"source\": \"taco\",\n                  \"householdMeasure\": \"1 unidade média\",\n                  \"quantity\": 150,\n                  \"nutrients\": {\n                    \"kcal\": 115,\n                    \"protein\": 1.3,\n                    \"carbs\": 26.9,\n                    \"fat\": 0.1,\n                    \"fiber\": 2.8\n                  }\n                }\n              ],\n              \"order\": 0\n            }\n          ],\n          \"totals\": {\n            \"kcal\": 149,\n            \"protein\": 3.1,\n            \"carbs\": 31,\n            \"fat\": 1.2,\n            \"fiber\": 3.2\n          }\n        }\n      ]\n    }\n  ],\n  \"computed\": {\n    \"bmr\": 1450,\n    \"tee\": 1994,\n    \"suggestedKcal\": 1795,\n    \"macros\": {\n      \"protein\": {\n        \"grams\": 137,\n        \"kcal\": 548,\n        \"pct\": 30.4\n      },\n      \"carbs\": {\n        \"grams\": 200,\n        \"kcal\": 800,\n        \"pct\": 44.4\n      },\n      \"fat\": {\n        \"grams\": 61,\n        \"kcal\": 549,\n        \"pct\": 30.5\n      },\n      \"totalKcal\": 1897,\n      \"diffKcal\": 97\n    },\n    \"dayTotals\": {\n      \"kcal\": 149,\n      \"protein\": 3.1,\n      \"carbs\": 31,\n      \"fat\": 1.2,\n      \"fiber\": 3.2\n    },\n    \"dayStatus\": {\n      \"kcal\": \"low\",\n      \"protein\": \"low\",\n      \"carbs\": \"low\",\n      \"fat\": \"low\",\n      \"fiber\": \"ok\"\n    }\n  }\n}"
+            },
+            {
+              "name": "Discard Plan Changes - 422 Not Published",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/nutritionist/plans/:planId/discard",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "nutritionist",
+                    "plans",
+                    ":planId",
+                    "discard"
+                  ],
+                  "variable": [
+                    {
+                      "key": "planId",
+                      "value": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+                      "description": "planId (UUID unless stated)"
+                    }
+                  ]
+                }
+              },
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"error\": \"NUTRITION_PLAN_NOT_PUBLISHED\",\n  \"messageCode\": \"nutrition.plan.notPublished\",\n  \"message\": \"O plano ainda não foi publicado: não há versão publicada para restaurar.\",\n  \"details\": {}\n}"
+            }
+          ]
+        },
+        {
           "name": "Create Meal",
           "request": {
             "method": "POST",
@@ -26584,7 +26742,7 @@
                 "b1c2d3e4-0000-0000-0000-000000000011"
               ]
             },
-            "description": "Panel of one student: standing, risk, week-by-week chart (closed, current and future weeks), season pillars, weakest pillar, previous seasons and last WhatsApp contact. Requires TRAINER role. Errors: 400 validation (studentId not a uuid), 401, 403 trainer.notFound, 404 student.notFound (student of another trainer), 500."
+            "description": "Panel of one student: standing, risk, week-by-week chart (closed, current and future weeks), season pillars, weakest pillar, previous seasons and last WhatsApp contact. Requires TRAINER role. Errors: 400 validation (studentId not a uuid), 401, 403 trainer.notFound, 404 student.notFound (student of another trainer), 500. whatsapp is read from the student's private phone (users.phone); response shape unchanged."
           },
           "response": [
             {
@@ -27917,6 +28075,148 @@
       "name": "Student Feedback - My",
       "item": [
         {
+          "name": "List My Feedbacks",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/my/feedbacks?limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "my",
+                "feedbacks"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "20",
+                  "description": "Optional. Items per page, 1-50 (default 20)"
+                },
+                {
+                  "key": "cursor",
+                  "value": "{{studentFeedbackId}}",
+                  "description": "Optional. nextCursor of the previous page",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Answered feedbacks plus the pending ones the student can still answer, most recently sent first (sentAt desc, id desc); expired ones are left out. Never carries the index, band or scores. nextCursor goes back as cursor for the next page and is null on the last one; an unknown cursor returns an empty page. Labels follow the app-language header. Requires authentication (any role). Errors: 400 validation, 401, 500."
+          },
+          "response": [
+            {
+              "name": "List My Feedbacks - 200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/my/feedbacks?limit=20",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "my",
+                    "feedbacks"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "20",
+                      "description": "Optional. Items per page, 1-50 (default 20)"
+                    },
+                    {
+                      "key": "cursor",
+                      "value": "{{studentFeedbackId}}",
+                      "description": "Optional. nextCursor of the previous page",
+                      "disabled": true
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"items\": [\n    {\n      \"id\": \"5e8b3d71-9c24-4f0a-b6d1-7a2c9e4f0b12\",\n      \"milestone\": \"D15\",\n      \"milestoneLabel\": \"15 dias\",\n      \"title\": \"Padrão TeuFit\",\n      \"trainer\": {\n        \"name\": \"Rafael Menezes\",\n        \"avatarUrl\": null\n      },\n      \"questionCount\": 8,\n      \"estimatedMinutes\": 3,\n      \"expiresAt\": \"2026-11-21T12:00:00.000Z\",\n      \"daysLeft\": 2,\n      \"status\": \"pending\",\n      \"statusLabel\": \"Pendente\",\n      \"sentAt\": \"2026-11-18T12:00:00.000Z\",\n      \"submittedAt\": null,\n      \"repliedAt\": null,\n      \"hasUnseenReply\": false\n    },\n    {\n      \"id\": \"2f0c1a6e-5b7d-4c1e-9a3b-6d2e8f4a1b01\",\n      \"milestone\": \"D7\",\n      \"milestoneLabel\": \"7 dias\",\n      \"title\": \"Padrão TeuFit\",\n      \"trainer\": {\n        \"name\": \"Rafael Menezes\",\n        \"avatarUrl\": null\n      },\n      \"questionCount\": 8,\n      \"estimatedMinutes\": 3,\n      \"expiresAt\": \"2026-11-13T12:00:00.000Z\",\n      \"daysLeft\": 0,\n      \"status\": \"answered\",\n      \"statusLabel\": \"Respondido\",\n      \"sentAt\": \"2026-11-10T12:00:00.000Z\",\n      \"submittedAt\": \"2026-11-11T14:30:00.000Z\",\n      \"repliedAt\": \"2026-11-12T09:15:00.000Z\",\n      \"hasUnseenReply\": true\n    }\n  ],\n  \"nextCursor\": null\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get My Feedback Summary",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/my/feedbacks/summary",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "my",
+                "feedbacks",
+                "summary"
+              ]
+            },
+            "description": "Counts for the home and the side menu, with the most recent reply the student did not open yet (null when there is none). Expired feedbacks are not counted. Requires authentication (any role). Errors: 401, 500."
+          },
+          "response": [
+            {
+              "name": "Get My Feedback Summary - 200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/my/feedbacks/summary",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "my",
+                    "feedbacks",
+                    "summary"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"answeredCount\": 1,\n  \"openCount\": 1,\n  \"unseenReplyCount\": 1,\n  \"latestUnseenReply\": {\n    \"feedbackId\": \"2f0c1a6e-5b7d-4c1e-9a3b-6d2e8f4a1b01\",\n    \"milestone\": \"D7\",\n    \"milestoneLabel\": \"7 dias\",\n    \"submittedAt\": \"2026-11-11T14:30:00.000Z\",\n    \"repliedAt\": \"2026-11-12T09:15:00.000Z\"\n  }\n}"
+            }
+          ]
+        },
+        {
           "name": "Get Pending Feedback",
           "request": {
             "method": "GET",
@@ -28003,7 +28303,7 @@
                 }
               ]
             },
-            "description": "One feedback with its questions and the saved draft answers. A pending feedback past expiresAt reads status expired with daysLeft 0. The has_meal_plan question appears only when the student had a meal plan when it was sent. requestsPhotos tells whether the trainer asked for evolution photos; photos are the ones attached so far and previousPhotos the photo per pose of the most recent earlier answered feedback of the same trainer (both are [] when requestsPhotos is false). Photo urls are signed and valid for one hour (url can be null). Requires authentication. Errors: 400 validation, 401, 404 STUDENT_FEEDBACK_NOT_FOUND (studentFeedback.notFound), 500."
+            "description": "One feedback with its questions and the saved draft answers. A pending feedback past expiresAt reads status expired with daysLeft 0. The has_meal_plan question appears only when the student had a meal plan when it was sent. requestsPhotos tells whether the trainer asked for evolution photos; photos are the ones attached so far and previousPhotos the photo per pose of the most recent earlier answered feedback of the same trainer (both are [] when requestsPhotos is false). Photo urls are signed and valid for one hour (url can be null). Requires authentication. Errors: 400 validation, 401, 404 STUDENT_FEEDBACK_NOT_FOUND (studentFeedback.notFound), 500. submittedAt is null until the student submits. trainerReply is null or { text, createdAt, updatedAt }; reading it does not mark it as seen."
           },
           "response": [
             {
@@ -28044,7 +28344,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"id\": \"2f0c1a6e-5b7d-4c1e-9a3b-6d2e8f4a1b01\",\n  \"milestone\": \"D7\",\n  \"milestoneLabel\": \"7 dias\",\n  \"title\": \"Padrão TeuFit\",\n  \"trainer\": {\n    \"name\": \"Rafael Menezes\",\n    \"avatarUrl\": null\n  },\n  \"questionCount\": 8,\n  \"estimatedMinutes\": 3,\n  \"expiresAt\": \"2026-11-20T12:00:00.000Z\",\n  \"daysLeft\": 3,\n  \"requestsPhotos\": true,\n  \"status\": \"pending\",\n  \"statusLabel\": \"Pendente\",\n  \"questions\": [\n    {\n      \"id\": \"7a1d9c52-3e4b-4f6a-8d20-1b5c7e9f3a11\",\n      \"order\": 1,\n      \"text\": \"Como foi sua semana de treino?\",\n      \"helpText\": null,\n      \"type\": \"score\",\n      \"typeLabel\": \"Nota\",\n      \"required\": true,\n      \"minLabel\": \"Muito ruim\",\n      \"maxLabel\": \"Excelente\"\n    },\n    {\n      \"id\": \"7a1d9c52-3e4b-4f6a-8d20-1b5c7e9f3a12\",\n      \"order\": 2,\n      \"text\": \"Como você avalia seu sono?\",\n      \"helpText\": null,\n      \"type\": \"stars\",\n      \"typeLabel\": \"Estrelas\",\n      \"required\": true,\n      \"minLabel\": null,\n      \"maxLabel\": null\n    },\n    {\n      \"id\": \"7a1d9c52-3e4b-4f6a-8d20-1b5c7e9f3a13\",\n      \"order\": 3,\n      \"text\": \"Quer contar algo para o seu treinador?\",\n      \"helpText\": \"Opcional\",\n      \"type\": \"open\",\n      \"typeLabel\": \"Aberta\",\n      \"required\": false,\n      \"minLabel\": null,\n      \"maxLabel\": null\n    }\n  ],\n  \"answers\": [\n    {\n      \"questionId\": \"7a1d9c52-3e4b-4f6a-8d20-1b5c7e9f3a11\",\n      \"score\": 8,\n      \"text\": null\n    },\n    {\n      \"questionId\": \"7a1d9c52-3e4b-4f6a-8d20-1b5c7e9f3a13\",\n      \"score\": null,\n      \"text\": \"Senti o treino de pernas pesado, mas evoluí nas cargas.\"\n    }\n  ],\n  \"photos\": [\n    {\n      \"pose\": \"left\",\n      \"poseLabel\": \"Lado esquerdo\",\n      \"fileKey\": \"feedback-photos/b1d4e7a2-3c5f-4a86-9d10-2e7f8a9b0c31/2f0c1a6e-5b7d-4c1e-9a3b-6d2e8f4a1b01/c3a9f1d2-7b4e-4d65-8a1c-5e2f9b7d3a40.jpg\",\n      \"url\": \"https://cdn.example.com/feedback-photos/signed-photo.jpg?X-Amz-Expires=3600\",\n      \"source\": \"camera\",\n      \"takenAt\": \"2026-11-11T14:20:00.000Z\"\n    }\n  ],\n  \"previousPhotos\": [\n    {\n      \"pose\": \"left\",\n      \"poseLabel\": \"Lado esquerdo\",\n      \"fileKey\": \"feedback-photos/b1d4e7a2-3c5f-4a86-9d10-2e7f8a9b0c31/2f0c1a6e-5b7d-4c1e-9a3b-6d2e8f4a1b01/c3a9f1d2-7b4e-4d65-8a1c-5e2f9b7d3a40.jpg\",\n      \"url\": \"https://cdn.example.com/feedback-photos/signed-photo.jpg?X-Amz-Expires=3600\",\n      \"source\": \"camera\",\n      \"takenAt\": \"2026-11-04T10:02:00.000Z\"\n    },\n    {\n      \"pose\": \"front\",\n      \"poseLabel\": \"Frente\",\n      \"fileKey\": \"feedback-photos/b1d4e7a2-3c5f-4a86-9d10-2e7f8a9b0c31/2f0c1a6e-5b7d-4c1e-9a3b-6d2e8f4a1b01/d4b0a2e3-8c5f-4e76-9b2d-6f3a0c8e4b51.jpg\",\n      \"url\": \"https://cdn.example.com/feedback-photos/signed-photo.jpg?X-Amz-Expires=3600\",\n      \"source\": \"camera\",\n      \"takenAt\": \"2026-11-04T10:05:00.000Z\"\n    }\n  ]\n}"
+              "body": "{\n  \"id\": \"2f0c1a6e-5b7d-4c1e-9a3b-6d2e8f4a1b01\",\n  \"milestone\": \"D7\",\n  \"milestoneLabel\": \"7 dias\",\n  \"title\": \"Padrão TeuFit\",\n  \"trainer\": {\n    \"name\": \"Rafael Menezes\",\n    \"avatarUrl\": null\n  },\n  \"questionCount\": 8,\n  \"estimatedMinutes\": 3,\n  \"expiresAt\": \"2026-11-20T12:00:00.000Z\",\n  \"daysLeft\": 3,\n  \"requestsPhotos\": true,\n  \"status\": \"pending\",\n  \"statusLabel\": \"Pendente\",\n  \"questions\": [\n    {\n      \"id\": \"7a1d9c52-3e4b-4f6a-8d20-1b5c7e9f3a11\",\n      \"order\": 1,\n      \"text\": \"Como foi sua semana de treino?\",\n      \"helpText\": null,\n      \"type\": \"score\",\n      \"typeLabel\": \"Nota\",\n      \"required\": true,\n      \"minLabel\": \"Muito ruim\",\n      \"maxLabel\": \"Excelente\"\n    },\n    {\n      \"id\": \"7a1d9c52-3e4b-4f6a-8d20-1b5c7e9f3a12\",\n      \"order\": 2,\n      \"text\": \"Como você avalia seu sono?\",\n      \"helpText\": null,\n      \"type\": \"stars\",\n      \"typeLabel\": \"Estrelas\",\n      \"required\": true,\n      \"minLabel\": null,\n      \"maxLabel\": null\n    },\n    {\n      \"id\": \"7a1d9c52-3e4b-4f6a-8d20-1b5c7e9f3a13\",\n      \"order\": 3,\n      \"text\": \"Quer contar algo para o seu treinador?\",\n      \"helpText\": \"Opcional\",\n      \"type\": \"open\",\n      \"typeLabel\": \"Aberta\",\n      \"required\": false,\n      \"minLabel\": null,\n      \"maxLabel\": null\n    }\n  ],\n  \"answers\": [\n    {\n      \"questionId\": \"7a1d9c52-3e4b-4f6a-8d20-1b5c7e9f3a11\",\n      \"score\": 8,\n      \"text\": null\n    },\n    {\n      \"questionId\": \"7a1d9c52-3e4b-4f6a-8d20-1b5c7e9f3a13\",\n      \"score\": null,\n      \"text\": \"Senti o treino de pernas pesado, mas evoluí nas cargas.\"\n    }\n  ],\n  \"photos\": [\n    {\n      \"pose\": \"left\",\n      \"poseLabel\": \"Lado esquerdo\",\n      \"fileKey\": \"feedback-photos/b1d4e7a2-3c5f-4a86-9d10-2e7f8a9b0c31/2f0c1a6e-5b7d-4c1e-9a3b-6d2e8f4a1b01/c3a9f1d2-7b4e-4d65-8a1c-5e2f9b7d3a40.jpg\",\n      \"url\": \"https://cdn.example.com/feedback-photos/signed-photo.jpg?X-Amz-Expires=3600\",\n      \"source\": \"camera\",\n      \"takenAt\": \"2026-11-11T14:20:00.000Z\"\n    }\n  ],\n  \"previousPhotos\": [\n    {\n      \"pose\": \"left\",\n      \"poseLabel\": \"Lado esquerdo\",\n      \"fileKey\": \"feedback-photos/b1d4e7a2-3c5f-4a86-9d10-2e7f8a9b0c31/2f0c1a6e-5b7d-4c1e-9a3b-6d2e8f4a1b01/c3a9f1d2-7b4e-4d65-8a1c-5e2f9b7d3a40.jpg\",\n      \"url\": \"https://cdn.example.com/feedback-photos/signed-photo.jpg?X-Amz-Expires=3600\",\n      \"source\": \"camera\",\n      \"takenAt\": \"2026-11-04T10:02:00.000Z\"\n    },\n    {\n      \"pose\": \"front\",\n      \"poseLabel\": \"Frente\",\n      \"fileKey\": \"feedback-photos/b1d4e7a2-3c5f-4a86-9d10-2e7f8a9b0c31/2f0c1a6e-5b7d-4c1e-9a3b-6d2e8f4a1b01/d4b0a2e3-8c5f-4e76-9b2d-6f3a0c8e4b51.jpg\",\n      \"url\": \"https://cdn.example.com/feedback-photos/signed-photo.jpg?X-Amz-Expires=3600\",\n      \"source\": \"camera\",\n      \"takenAt\": \"2026-11-04T10:05:00.000Z\"\n    }\n  ],\n  \"submittedAt\": null,\n  \"trainerReply\": null\n}"
             }
           ]
         },
@@ -28547,6 +28847,83 @@
               "body": "{\n  \"nextFeedbackAt\": \"2026-11-25T12:00:00.000Z\"\n}"
             }
           ]
+        },
+        {
+          "name": "Mark Feedback Reply As Seen",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/my/feedbacks/:id/reply/seen",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "my",
+                "feedbacks",
+                ":id",
+                "reply",
+                "seen"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{studentFeedbackId}}",
+                  "description": "Student feedback UUID"
+                }
+              ]
+            },
+            "description": "No body. Marks the trainer's reply as seen; idempotent, keeps the first date. Requires authentication. Errors: 400 validation, 401, 404 STUDENT_FEEDBACK_NOT_FOUND (studentFeedback.notFound: not of the student, or without a reply), 500."
+          },
+          "response": [
+            {
+              "name": "Mark Feedback Reply As Seen - 200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/my/feedbacks/:id/reply/seen",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "my",
+                    "feedbacks",
+                    ":id",
+                    "reply",
+                    "seen"
+                  ],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "{{studentFeedbackId}}",
+                      "description": "Student feedback UUID"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"seenAt\": \"2026-11-12T18:40:00.000Z\"\n}"
+            }
+          ]
         }
       ]
     },
@@ -28590,7 +28967,7 @@
                 }
               ]
             },
-            "description": "Student feedbacks of the trainer, most recently sent first, capped by limit (default 100, max 200). summary ignores the filters and the limit. Query params are optional (remove them for no filter). Requires TRAINER role. Errors: 400 validation, 401, 403 trainer.notFound, 500."
+            "description": "Student feedbacks of the trainer, most recently sent first, capped by limit (default 100, max 200). summary ignores the filters and the limit. Query params are optional (remove them for no filter). Requires TRAINER role. Errors: 400 validation, 401, 403 trainer.notFound, 500. repliedAt is the date of the reply of the trainer, null without one."
           },
           "response": [
             {
@@ -28639,7 +29016,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"summary\": {\n    \"responseRate30d\": 75,\n    \"averageIndex\": 72,\n    \"unansweredCount\": 1,\n    \"unreadCount\": 2\n  },\n  \"items\": [\n    {\n      \"id\": \"2f0c1a6e-5b7d-4c1e-9a3b-6d2e8f4a1b01\",\n      \"student\": {\n        \"id\": \"c9e1b2a4-6d3f-4a8b-9e5c-0f1a2b3c4d51\",\n        \"name\": \"Camila Duarte\",\n        \"avatarUrl\": null\n      },\n      \"milestone\": \"D7\",\n      \"milestoneLabel\": \"7 dias\",\n      \"status\": \"answered\",\n      \"statusLabel\": \"Respondido\",\n      \"sentAt\": \"2026-11-10T12:00:00.000Z\",\n      \"expiresAt\": \"2026-11-13T12:00:00.000Z\",\n      \"submittedAt\": \"2026-11-11T14:30:00.000Z\",\n      \"readAt\": null,\n      \"overallIndex\": 78,\n      \"band\": \"good\",\n      \"bandLabel\": \"Bom\"\n    }\n  ]\n}"
+              "body": "{\n  \"summary\": {\n    \"responseRate30d\": 75,\n    \"averageIndex\": 72,\n    \"unansweredCount\": 1,\n    \"unreadCount\": 2\n  },\n  \"items\": [\n    {\n      \"id\": \"2f0c1a6e-5b7d-4c1e-9a3b-6d2e8f4a1b01\",\n      \"student\": {\n        \"id\": \"c9e1b2a4-6d3f-4a8b-9e5c-0f1a2b3c4d51\",\n        \"name\": \"Camila Duarte\",\n        \"avatarUrl\": null\n      },\n      \"milestone\": \"D7\",\n      \"milestoneLabel\": \"7 dias\",\n      \"status\": \"answered\",\n      \"statusLabel\": \"Respondido\",\n      \"sentAt\": \"2026-11-10T12:00:00.000Z\",\n      \"expiresAt\": \"2026-11-13T12:00:00.000Z\",\n      \"submittedAt\": \"2026-11-11T14:30:00.000Z\",\n      \"readAt\": null,\n      \"overallIndex\": 78,\n      \"band\": \"good\",\n      \"bandLabel\": \"Bom\",\n      \"repliedAt\": null\n    }\n  ]\n}"
             }
           ]
         },
@@ -28778,6 +29155,107 @@
           ]
         },
         {
+          "name": "Reply To Student Feedback",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/trainer/student-feedbacks/:id/reply",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trainer",
+                "student-feedbacks",
+                ":id",
+                "reply"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{studentFeedbackId}}",
+                  "description": "Student feedback UUID"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Ótima semana! Vamos subir a carga do agachamento e manter o descanso entre as séries.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Creates the reply to an answered feedback or replaces its text (1-2000 characters after trimming) and marks the feedback as read, keeping the first read date. Only the first reply e-mails the student, without the text; an edit sets updatedAt and keeps seenAt. Requires TRAINER role, or a collaborator with edit on feedbacks. Errors: 400 VALIDATION_ERROR, 401, 403 trainer.notFound, 404 STUDENT_FEEDBACK_NOT_FOUND (unknown, of another trainer, or student no longer linked), 409 STUDENT_FEEDBACK_NOT_ANSWERED (studentFeedback.notAnswered: pending or expired), 500."
+          },
+          "response": [
+            {
+              "name": "Reply To Student Feedback - 200 OK",
+              "originalRequest": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/trainer/student-feedbacks/:id/reply",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "trainer",
+                    "student-feedbacks",
+                    ":id",
+                    "reply"
+                  ],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "{{studentFeedbackId}}",
+                      "description": "Student feedback UUID"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"text\": \"Ótima semana! Vamos subir a carga do agachamento e manter o descanso entre as séries.\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"id\": \"2f0c1a6e-5b7d-4c1e-9a3b-6d2e8f4a1b01\",\n  \"readAt\": \"2026-11-12T09:15:00.000Z\",\n  \"trainerReply\": {\n    \"text\": \"Ótima semana! Vamos subir a carga do agachamento e manter o descanso entre as séries.\",\n    \"createdAt\": \"2026-11-12T09:15:00.000Z\",\n    \"updatedAt\": null,\n    \"seenAt\": null\n  }\n}"
+            }
+          ]
+        },
+        {
           "name": "Get Student Feedback History",
           "request": {
             "method": "GET",
@@ -28806,7 +29284,7 @@
                 }
               ]
             },
-            "description": "Feedbacks this trainer sent to the student, oldest first. pillars (with band and the scored answers behind each score) and openAnswers are empty unless the feedback was answered. autoSend reports whether automatic sending is on and the next automatic milestone the cron will really send (when an open request delays it, next names the milestone sent once that request is closed; next is null when off, nothing is left to send or the student is blocked on the plan); variation between milestones is computed by the client. Each feedback carries photos (evolution photos in capture order left, right, front, back, free; [] unless answered and with photos; url signed for one hour). Requires TRAINER role. Errors: 400 validation, 401, 403 trainer.notFound, 404 NOT_FOUND (student not linked), 500."
+            "description": "Feedbacks this trainer sent to the student, oldest first. pillars (with band and the scored answers behind each score) and openAnswers are empty unless the feedback was answered. autoSend reports whether automatic sending is on and the next automatic milestone the cron will really send (when an open request delays it, next names the milestone sent once that request is closed; next is null when off, nothing is left to send or the student is blocked on the plan); variation between milestones is computed by the client. Each feedback carries photos (evolution photos in capture order left, right, front, back, free; [] unless answered and with photos; url signed for one hour). Requires TRAINER role. Errors: 400 validation, 401, 403 trainer.notFound, 404 NOT_FOUND (student not linked), 500. trainerReply of each feedback is null or { text, createdAt, updatedAt, seenAt }."
           },
           "response": [
             {
@@ -28848,7 +29326,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"student\": {\n    \"id\": \"c9e1b2a4-6d3f-4a8b-9e5c-0f1a2b3c4d51\",\n    \"name\": \"Camila Duarte\",\n    \"avatarUrl\": null\n  },\n  \"hasPending\": false,\n  \"autoSend\": {\n    \"enabled\": true,\n    \"next\": {\n      \"milestone\": \"D15\",\n      \"milestoneLabel\": \"15 dias\",\n      \"dueAt\": \"2026-11-25T12:00:00.000Z\"\n    }\n  },\n  \"feedbacks\": [\n    {\n      \"id\": \"2f0c1a6e-5b7d-4c1e-9a3b-6d2e8f4a1b01\",\n      \"milestone\": \"D7\",\n      \"milestoneLabel\": \"7 dias\",\n      \"status\": \"answered\",\n      \"statusLabel\": \"Respondido\",\n      \"sentAt\": \"2026-11-10T12:00:00.000Z\",\n      \"expiresAt\": \"2026-11-13T12:00:00.000Z\",\n      \"submittedAt\": \"2026-11-11T14:30:00.000Z\",\n      \"readAt\": null,\n      \"overallIndex\": 78,\n      \"band\": \"good\",\n      \"bandLabel\": \"Bom\",\n      \"pillars\": [\n        {\n          \"pillar\": \"training_adherence\",\n          \"pillarLabel\": \"Adesão (treino)\",\n          \"score\": 80,\n          \"band\": \"good\",\n          \"bandLabel\": \"Bom\",\n          \"answers\": [\n            {\n              \"questionId\": \"5b2e7d41-9c0a-4e83-b6f1-2a4d8c1e7f09\",\n              \"question\": \"Como foi sua adesão aos treinos?\",\n              \"type\": \"score\",\n              \"typeLabel\": \"Nota\",\n              \"value\": 8,\n              \"max\": 10,\n              \"inverted\": false\n            }\n          ]\n        },\n        {\n          \"pillar\": \"sleep\",\n          \"pillarLabel\": \"Sono\",\n          \"score\": 75,\n          \"band\": \"good\",\n          \"bandLabel\": \"Bom\",\n          \"answers\": [\n            {\n              \"questionId\": \"8c4f1a6b-2d7e-4b93-a0e5-6f3b9d2c1a74\",\n              \"question\": \"Como foi a qualidade do seu sono?\",\n              \"type\": \"stars\",\n              \"typeLabel\": \"Estrelas\",\n              \"value\": 4,\n              \"max\": 5,\n              \"inverted\": false\n            }\n          ]\n        }\n      ],\n      \"openAnswers\": [\n        {\n          \"questionId\": \"7a1d9c52-3e4b-4f6a-8d20-1b5c7e9f3a13\",\n          \"question\": \"Quer contar algo para o seu treinador?\",\n          \"pillar\": \"report\",\n          \"pillarLabel\": \"Relato\",\n          \"text\": \"Senti o treino de pernas pesado, mas evoluí nas cargas.\"\n        }\n      ],\n      \"photos\": [\n        {\n          \"pose\": \"left\",\n          \"poseLabel\": \"Lado esquerdo\",\n          \"fileKey\": \"feedback-photos/b1d4e7a2-3c5f-4a86-9d10-2e7f8a9b0c31/2f0c1a6e-5b7d-4c1e-9a3b-6d2e8f4a1b01/c3a9f1d2-7b4e-4d65-8a1c-5e2f9b7d3a40.jpg\",\n          \"url\": \"https://cdn.example.com/feedback-photos/signed-photo.jpg?X-Amz-Expires=3600\",\n          \"source\": \"camera\",\n          \"takenAt\": \"2026-11-11T14:20:00.000Z\"\n        },\n        {\n          \"pose\": \"front\",\n          \"poseLabel\": \"Frente\",\n          \"fileKey\": \"feedback-photos/b1d4e7a2-3c5f-4a86-9d10-2e7f8a9b0c31/2f0c1a6e-5b7d-4c1e-9a3b-6d2e8f4a1b01/d4b0a2e3-8c5f-4e76-9b2d-6f3a0c8e4b51.jpg\",\n          \"url\": \"https://cdn.example.com/feedback-photos/signed-photo.jpg?X-Amz-Expires=3600\",\n          \"source\": \"camera\",\n          \"takenAt\": \"2026-11-11T14:20:00.000Z\"\n        }\n      ]\n    }\n  ]\n}"
+              "body": "{\n  \"student\": {\n    \"id\": \"c9e1b2a4-6d3f-4a8b-9e5c-0f1a2b3c4d51\",\n    \"name\": \"Camila Duarte\",\n    \"avatarUrl\": null\n  },\n  \"hasPending\": false,\n  \"autoSend\": {\n    \"enabled\": true,\n    \"next\": {\n      \"milestone\": \"D15\",\n      \"milestoneLabel\": \"15 dias\",\n      \"dueAt\": \"2026-11-25T12:00:00.000Z\"\n    }\n  },\n  \"feedbacks\": [\n    {\n      \"id\": \"2f0c1a6e-5b7d-4c1e-9a3b-6d2e8f4a1b01\",\n      \"milestone\": \"D7\",\n      \"milestoneLabel\": \"7 dias\",\n      \"status\": \"answered\",\n      \"statusLabel\": \"Respondido\",\n      \"sentAt\": \"2026-11-10T12:00:00.000Z\",\n      \"expiresAt\": \"2026-11-13T12:00:00.000Z\",\n      \"submittedAt\": \"2026-11-11T14:30:00.000Z\",\n      \"readAt\": null,\n      \"overallIndex\": 78,\n      \"band\": \"good\",\n      \"bandLabel\": \"Bom\",\n      \"pillars\": [\n        {\n          \"pillar\": \"training_adherence\",\n          \"pillarLabel\": \"Adesão (treino)\",\n          \"score\": 80,\n          \"band\": \"good\",\n          \"bandLabel\": \"Bom\",\n          \"answers\": [\n            {\n              \"questionId\": \"5b2e7d41-9c0a-4e83-b6f1-2a4d8c1e7f09\",\n              \"question\": \"Como foi sua adesão aos treinos?\",\n              \"type\": \"score\",\n              \"typeLabel\": \"Nota\",\n              \"value\": 8,\n              \"max\": 10,\n              \"inverted\": false\n            }\n          ]\n        },\n        {\n          \"pillar\": \"sleep\",\n          \"pillarLabel\": \"Sono\",\n          \"score\": 75,\n          \"band\": \"good\",\n          \"bandLabel\": \"Bom\",\n          \"answers\": [\n            {\n              \"questionId\": \"8c4f1a6b-2d7e-4b93-a0e5-6f3b9d2c1a74\",\n              \"question\": \"Como foi a qualidade do seu sono?\",\n              \"type\": \"stars\",\n              \"typeLabel\": \"Estrelas\",\n              \"value\": 4,\n              \"max\": 5,\n              \"inverted\": false\n            }\n          ]\n        }\n      ],\n      \"openAnswers\": [\n        {\n          \"questionId\": \"7a1d9c52-3e4b-4f6a-8d20-1b5c7e9f3a13\",\n          \"question\": \"Quer contar algo para o seu treinador?\",\n          \"pillar\": \"report\",\n          \"pillarLabel\": \"Relato\",\n          \"text\": \"Senti o treino de pernas pesado, mas evoluí nas cargas.\"\n        }\n      ],\n      \"photos\": [\n        {\n          \"pose\": \"left\",\n          \"poseLabel\": \"Lado esquerdo\",\n          \"fileKey\": \"feedback-photos/b1d4e7a2-3c5f-4a86-9d10-2e7f8a9b0c31/2f0c1a6e-5b7d-4c1e-9a3b-6d2e8f4a1b01/c3a9f1d2-7b4e-4d65-8a1c-5e2f9b7d3a40.jpg\",\n          \"url\": \"https://cdn.example.com/feedback-photos/signed-photo.jpg?X-Amz-Expires=3600\",\n          \"source\": \"camera\",\n          \"takenAt\": \"2026-11-11T14:20:00.000Z\"\n        },\n        {\n          \"pose\": \"front\",\n          \"poseLabel\": \"Frente\",\n          \"fileKey\": \"feedback-photos/b1d4e7a2-3c5f-4a86-9d10-2e7f8a9b0c31/2f0c1a6e-5b7d-4c1e-9a3b-6d2e8f4a1b01/d4b0a2e3-8c5f-4e76-9b2d-6f3a0c8e4b51.jpg\",\n          \"url\": \"https://cdn.example.com/feedback-photos/signed-photo.jpg?X-Amz-Expires=3600\",\n          \"source\": \"camera\",\n          \"takenAt\": \"2026-11-11T14:20:00.000Z\"\n        }\n      ],\n      \"trainerReply\": null\n    }\n  ]\n}"
             }
           ]
         },

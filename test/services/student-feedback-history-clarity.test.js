@@ -74,12 +74,17 @@ function pillarOf(feedback, pillar) {
   return feedback.pillars.find((item) => item.pillar === pillar);
 }
 
-// The history as it was before autoSend, the pillar band and answers and the photos existed
+// The history without the trainer reply of each feedback, covered by student-feedback-reply-reads.test.js
+function withoutReplies(history) {
+  return { ...history, feedbacks: history.feedbacks.map(({ trainerReply: _trainerReply, ...feedback }) => feedback) };
+}
+
+// The history as it was before autoSend, the pillar band and answers, the photos and the trainer reply existed
 function legacyShapeOf(history) {
   const { autoSend: _autoSend, ...rest } = history;
   return {
     ...rest,
-    feedbacks: history.feedbacks.map(({ photos: _photos, ...feedback }) => ({ ...feedback, pillars: feedback.pillars.map(({ pillar, score }) => ({ pillar, score })) })),
+    feedbacks: history.feedbacks.map(({ photos: _photos, trainerReply: _trainerReply, ...feedback }) => ({ ...feedback, pillars: feedback.pillars.map(({ pillar, score }) => ({ pillar, score })) })),
   };
 }
 
@@ -291,7 +296,7 @@ describe('student feedback history: auto-send status and readable pillars', () =
       it('returns the whole history: every field it had before plus the new ones', async () => {
         const history = await getStudentHistory(world.prisma, TRAINER_ID, STUDENT_ID, NOW);
 
-        expect(history).toEqual({
+        expect(withoutReplies(history)).toEqual({
           student: { id: STUDENT_ID, name: 'Ana Silva', avatarUrl: null },
           hasPending: false,
           autoSend: { enabled: false, next: null },

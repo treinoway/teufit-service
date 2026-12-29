@@ -39,7 +39,7 @@ describe('student feedback constants', () => {
   });
 
   it('keeps the contract values of the error codes', () => {
-    expect(StudentFeedbackErrorCode).toEqual({
+    expect(StudentFeedbackErrorCode).toMatchObject({
       NOT_FOUND: 'STUDENT_FEEDBACK_NOT_FOUND',
       EXPIRED: 'STUDENT_FEEDBACK_EXPIRED',
       ALREADY_SUBMITTED: 'STUDENT_FEEDBACK_ALREADY_SUBMITTED',

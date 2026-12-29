@@ -53,6 +53,11 @@ export const publishPlanSchema = planRoute(
   { params: uuidParam('planId') },
 );
 
+export const discardPlanChangesSchema = planRoute(
+  'Discard the unpublished changes: the draft goes back to the published version (422 when never published)',
+  { params: uuidParam('planId') },
+);
+
 export const createMealSchema = planRoute('Add a meal (with one empty option)', {
   params: uuidParam('planId'),
   body: {

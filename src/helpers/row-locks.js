@@ -79,7 +79,7 @@ export async function lockDietProtocolForUpdate(tx, id) {
 }
 
 /**
- * Acquire a FOR NO KEY UPDATE lock on the `student_feedback_requests` row, so draft saves and the submit of one request queue.
+ * Acquire a FOR NO KEY UPDATE lock on the `student_feedback_requests` row, so draft saves, the submit and the trainer's reply of one request queue.
  *
  * @param {object} tx - Prisma interactive transaction client
  * @param {string} id - StudentFeedbackRequest UUID

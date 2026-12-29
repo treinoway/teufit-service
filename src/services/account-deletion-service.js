@@ -180,6 +180,7 @@ export async function deleteOwnAccount(userId, logger = console) {
         gender: null,
         birthDate: null,
         avatarUrl: null,
+        phone: null,
         deletedAt,
       },
     });

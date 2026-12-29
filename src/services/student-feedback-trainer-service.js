@@ -28,6 +28,7 @@ import {
   responseWindowDaysOf,
   sendEmailSafely,
   templateNotFoundError,
+  toTrainerReply,
   tryLockStudentFeedback,
   usableTemplateWhere,
 } from './student-feedback-shared.js';
@@ -219,12 +220,12 @@ async function announceRequest(prisma, emailSender, { request, responseWindowDay
 export async function listInbox(prisma, trainerId, { status, milestone, limit } = {}, now = new Date()) {
   const where = { ...statusFilterWhere(trainerId, status), ...(milestone ? { milestone } : {}) };
   const [requests, summary] = await Promise.all([
-    prisma.studentFeedbackRequest.findMany({ where, orderBy: { sentAt: 'desc' }, take: inboxLimit(limit), include: { student: { select: STUDENT_SELECT } } }),
+    prisma.studentFeedbackRequest.findMany({ where, orderBy: { sentAt: 'desc' }, take: inboxLimit(limit), include: { student: { select: STUDENT_SELECT }, reply: { select: { createdAt: true } } } }),
     inboxSummary(prisma, trainerId, now),
   ]);
   const items = requests.map((request) => {
     const { id, ...rest } = toRequestSummary(request);
-    return { id, student: toStudent(request.student), ...rest };
+    return { id, student: toStudent(request.student), ...rest, repliedAt: request.reply?.createdAt ?? null };
   });
   return { summary, items };
 }
@@ -261,7 +262,7 @@ export async function markAsRead(prisma, trainerId, requestId, now = new Date())
 }
 
 /**
- * Feedbacks this trainer sent to one of their students, oldest first, with pillar scores, bands, answers and photos of the answered ones, plus the auto-send state.
+ * Feedbacks this trainer sent to one of their students, oldest first, with pillar scores, bands, answers, photos and the reply of the answered ones, plus the auto-send state.
  *
  * @param {object} prisma
  * @param {string} trainerId - Trainer.id
@@ -277,14 +278,20 @@ export async function getStudentHistory(prisma, trainerId, studentId, now = new 
     prisma.studentFeedbackRequest.findMany({
       where: { trainerId, studentId },
       orderBy: { sentAt: 'asc' },
-      include: { answers: { include: { question: true } }, photos: true },
+      include: { answers: { include: { question: true } }, photos: true, reply: true },
     }),
   ]);
   return {
     student: toStudent(student),
     hasPending: requests.some((request) => request.status === StudentFeedbackStatus.PENDING && request.expiresAt > now),
     autoSend: toAutoSend(autoSendSources, requests, now),
-    feedbacks: requests.map((request) => ({ ...toRequestSummary(request), pillars: toPillars(request), openAnswers: toOpenAnswers(request), photos: toPhotos(request) })),
+    feedbacks: requests.map((request) => ({
+      ...toRequestSummary(request),
+      pillars: toPillars(request),
+      openAnswers: toOpenAnswers(request),
+      photos: toPhotos(request),
+      trainerReply: toTrainerReply(request.reply),
+    })),
   };
 }
 

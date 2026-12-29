@@ -24,6 +24,8 @@ model User {
   lastName  String?   @map("last_name") @db.Text
   birthDate DateTime? @map("birth_date") @db.Date
   avatarUrl String?   @map("avatar_url") @db.Text
+  // Private contact phone in E.164 (src/helpers/phone.js); never exposed to other students or in public trainer listings.
+  phone     String?   @db.Text
 
   // Logical roles, kept for authorization
   roles String[]
@@ -77,6 +79,7 @@ model User {
   consistencyWeekPauses         ConsistencyWeekPause[]
   consistencyContactLogs        ConsistencyContactLog[]
   studentFeedbackRequests       StudentFeedbackRequest[]
+  studentFeedbackRepliesWritten StudentFeedbackReply[]
   consistencyPrivacyPref        ConsistencyPrivacyPref?
   collaborations                TrainerCollaboration[]
   consistencyBadges             ConsistencyBadge[]
@@ -2375,6 +2378,7 @@ model StudentFeedbackRequest {
   template StudentFeedbackTemplate @relation(fields: [templateId], references: [id], onDelete: Restrict)
   answers  StudentFeedbackAnswer[]
   photos   StudentFeedbackPhoto[]
+  reply    StudentFeedbackReply?
 
   @@unique([trainerId, studentId, dueAt])
   @@index([trainerId, sentAt(sort: Desc)])
@@ -2419,6 +2423,25 @@ model StudentFeedbackPhoto {
 
   @@unique([requestId, pose])
   @@map("student_feedback_photos")
+}
+
+// The trainer's single reply to an answered request, editable; seenAt is when the student first opened it
+model StudentFeedbackReply {
+  id           String    @id @default(uuid()) @db.Uuid
+  requestId    String    @unique @map("request_id") @db.Uuid
+  // Last person who wrote the text: the trainer or a collaborator acting for them; never returned by the API
+  authorUserId String?   @map("author_user_id") @db.Uuid
+  text         String    @db.Text
+  seenAt       DateTime? @map("seen_at") @db.Timestamptz(6)
+
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  // Set only when the text is edited (not @updatedAt, which would also date the creation and the seen mark)
+  updatedAt DateTime? @map("updated_at") @db.Timestamptz(6)
+
+  request StudentFeedbackRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  author  User?                  @relation(fields: [authorUserId], references: [id], onDelete: SetNull)
+
+  @@map("student_feedback_replies")
 }
 
 // ─── Collaborators ────────────────────────────────────────────────────────────
