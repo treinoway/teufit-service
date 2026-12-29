@@ -275,6 +275,7 @@ export const PLATFORM_BILLING_LOG_EVENTS = Object.freeze({
   REPRICE_FAILED: 'platform_billing.reprice_failed',
   REFUND_NOT_REVOKED: 'platform_billing.refund_not_revoked',
   SUBSCRIPTION_NOT_DELETED: 'platform_billing.subscription_not_deleted',
+  INVOICE_NOT_VOIDED: 'platform_billing.invoice_not_voided',
   CANCEL_ROLLBACK_FAILED: 'platform_billing.cancel_rollback_failed',
 });
 
@@ -307,6 +308,7 @@ export const ASAAS_PAYMENT_STATUSES = Object.freeze({
   CONFIRMED: 'CONFIRMED',
   OVERDUE: 'OVERDUE',
   REFUNDED: 'REFUNDED',
+  FAILED: 'FAILED',
 });
 
 export const PLATFORM_SUBSCRIPTION_STATUSES = Object.freeze({
