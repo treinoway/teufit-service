@@ -18,15 +18,24 @@ const REPLIED_REQUEST_SELECT = Object.freeze({
   trainer: { select: { user: { select: PERSON_NAME_SELECT } } },
 });
 
+const NUL_CHARACTER = '\u0000';
+// Any character but the control, format (zero-width ones included) and separator ones
+const VISIBLE_CHARACTER = /[^\p{Cc}\p{Cf}\p{Z}]/u;
+
 // 400 validation error of the reply text for the broken rule
 function invalidTextError(rule, message) {
   return new ValidationAppError({ message, details: [{ field: REPLY_TEXT_FIELD, validations: [rule], messageCode: `validation.${REPLY_TEXT_FIELD}.${rule}`, message }] });
 }
 
-// Trimmed reply text; 400 when nothing is left or it is above the maximum
+// Whether the text has a character that shows and no NUL, which PostgreSQL cannot store
+function isReadableText(text) {
+  return VISIBLE_CHARACTER.test(text) && !text.includes(NUL_CHARACTER);
+}
+
+// Trimmed reply text; 400 when it is not readable or is above the maximum
 function normalizeReplyText(text) {
   const trimmed = text.trim();
-  if (!trimmed) throw invalidTextError('minLength', 'The reply text is required.');
+  if (!isReadableText(trimmed)) throw invalidTextError('minLength', 'The reply text is required.');
   if (trimmed.length > REPLY_MAX_LENGTH) throw invalidTextError('maxLength', `The reply must be at most ${REPLY_MAX_LENGTH} characters long.`);
   return trimmed;
 }
