@@ -4,13 +4,12 @@
 
 import {
   ANSWER_RANGES,
-  ESTIMATED_SECONDS_PER_QUESTION,
   OPEN_ANSWER_MAX_LENGTH,
   StudentFeedbackQuestionType,
   StudentFeedbackStatus,
 } from '../constants/student-feedback.js';
 import { inCaptureOrder, toPhoto } from '../helpers/student-feedback-photo.js';
-import { daysLeft, isExpired, nextMilestoneAt } from '../helpers/student-feedback-schedule.js';
+import { isExpired, nextMilestoneAt } from '../helpers/student-feedback-schedule.js';
 import { lockStudentFeedbackRequestForUpdate } from '../helpers/row-locks.js';
 import { scoreFeedback } from '../helpers/student-feedback-score.js';
 import {
@@ -18,18 +17,19 @@ import {
   alreadySubmittedError,
   assertRequestOpen,
   expiredError,
-  fullNameOf,
   invalidAnswerError,
   notFoundError,
   requiredAnswerMissingError,
+  toStudentHeader,
+  toStudentReply,
   visibleQuestions,
 } from './student-feedback-shared.js';
 
-const SECONDS_PER_MINUTE = 60;
 const REQUEST_INCLUDE = Object.freeze({
   template: { include: { questions: { orderBy: { order: 'asc' } } } },
   trainer: { select: { user: { select: { ...PERSON_NAME_SELECT, avatarUrl: true } } } },
   answers: true,
+  reply: { select: { text: true, createdAt: true, updatedAt: true } },
 });
 
 // Request of the student with its template, trainer and answers; 404 when it does not exist or is not theirs
@@ -44,25 +44,9 @@ function effectiveStatus(request, now) {
   return isExpired(request, now) ? StudentFeedbackStatus.EXPIRED : request.status;
 }
 
-// Whole minutes the questionnaire should take, at least one
-function estimateMinutes(questionCount) {
-  return Math.max(1, Math.ceil((questionCount * ESTIMATED_SECONDS_PER_QUESTION) / SECONDS_PER_MINUTE));
-}
-
-// Header fields of a request for the student
-function toHeader(request, questions, now) {
-  const trainerUser = request.trainer.user;
-  return {
-    id: request.id,
-    milestone: request.milestone,
-    title: request.template.name,
-    trainer: { name: fullNameOf(trainerUser), avatarUrl: trainerUser.avatarUrl ?? null },
-    questionCount: questions.length,
-    estimatedMinutes: estimateMinutes(questions.length),
-    expiresAt: request.expiresAt,
-    daysLeft: daysLeft(request.expiresAt, now),
-    requestsPhotos: request.requestsPhotos === true,
-  };
+// Header fields of a request for the student, with whether it asks for photos
+function toHeader(request, now) {
+  return { ...toStudentHeader(request, now), requestsPhotos: request.requestsPhotos === true };
 }
 
 // Photos attached to the request so far, in capture order
@@ -260,11 +244,11 @@ export async function getPendingFeedback(prisma, studentId, now = new Date()) {
     include: REQUEST_INCLUDE,
   });
   if (!request) return { feedback: null };
-  return { feedback: toHeader(request, visibleQuestions(request), now) };
+  return { feedback: toHeader(request, now) };
 }
 
 /**
- * One request of the student with its questions, the answers saved so far, the photos attached and the previous photos of each pose.
+ * One request of the student with its questions, the answers saved so far, the photos attached, the previous photos of each pose and the trainer's reply. Reading it does not mark the reply as seen.
  *
  * @param {object} prisma
  * @param {string} studentId - User.id
@@ -277,11 +261,13 @@ export async function getFeedback(prisma, studentId, requestId, now = new Date()
   const questions = visibleQuestions(request);
   const photoLists = await findPhotoLists(prisma, request);
   return {
-    ...toHeader(request, questions, now),
+    ...toHeader(request, now),
     status: effectiveStatus(request, now),
+    submittedAt: request.submittedAt ?? null,
     questions: questions.map(toQuestion),
     answers: toAnswers(questions, request.answers),
     ...photoLists,
+    trainerReply: toStudentReply(request.reply),
   };
 }
 

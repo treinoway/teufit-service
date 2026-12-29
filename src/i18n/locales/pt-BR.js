@@ -351,6 +351,7 @@ export default {
     'studentFeedback.photosNotRequested': 'Este feedback não pede fotos.',
     'studentFeedback.photoInvalidKey': 'Foto inválida. Envie a foto novamente.',
     'studentFeedback.photoNotFound': 'Foto não encontrada.',
+    'studentFeedback.notAnswered': 'O aluno ainda não respondeu este feedback.',
     'studentFeedbackTemplate.notFound': 'Modelo de feedback não encontrado.',
     'studentFeedbackTemplate.readOnly': 'O modelo padrão do TeuFit não pode ser alterado. Crie o seu a partir dele.',
     'studentFeedbackTemplate.invalid': 'O modelo de feedback tem dados inválidos.',

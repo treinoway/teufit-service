@@ -43,6 +43,5 @@ tests) when the kill-switch short-circuit was added to `hasBetaAccess`.
    multi-step E2E test doesn't accidentally change the behavior of other calls
    in the same test.
 
-Same root-cause class as [[patterns-intensity]] insofar as both are "a shared
-config/helper default changed and every pre-existing test that implicitly
+Root-cause class: "a shared config/helper default changed and every pre-existing test that implicitly
 depended on the old default needs an explicit setup line now."

@@ -1,9 +1,9 @@
 /**
  * Evolution-photo fixtures over the in-memory Prisma stand-in of the student feedbacks.
  *
- * The base world models the photo table and its relation with the request (`orderBy` on a relation
- * is not modelled); this file holds the contract values and seeds requests and photos, so the tests
- * assert what is stored and returned instead of the shape of each query.
+ * The base world models the photo table and its relation with the request; this file holds the contract
+ * values and seeds requests and photos, so the tests assert what is stored and returned instead of the
+ * shape of each query.
  */
 
 import { vi } from 'vitest';
