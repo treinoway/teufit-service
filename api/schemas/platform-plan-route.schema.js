@@ -135,6 +135,16 @@ const platformPlanResponseSchema = {
       description:
         'Why the 7-day guarantee does not refund a plan that was paid, the first that applies in this order: another payment was ever paid (OTHER_PAYMENT), the 7 days are over (WINDOW_ENDED), too many iArnold actions (AI_ACTIONS_EXCEEDED) or messages (AI_MESSAGES_EXCEEDED) since paying; null while eligible or when nothing was paid',
     },
+    pendingUpgradePayment: {
+      type: 'object',
+      nullable: true,
+      description: 'Open invoice a pending upgrade waits for; null when nothing is due or Stripe could not be read',
+      properties: {
+        amount: { type: 'number', description: 'What is left to pay, in BRL' },
+        invoiceUrl: { ...NULLABLE_STRING, description: 'Stripe-hosted page to pay the invoice on' },
+        expiresAt: { ...NULLABLE_DATE_TIME, description: 'When the upgrade is dropped if the invoice is still unpaid' },
+      },
+    },
     limits: limitsSchema,
     usage: usageSchema,
   },

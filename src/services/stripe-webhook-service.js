@@ -31,6 +31,7 @@ import { callStripe } from '../billing/stripe-client.js';
 import { WITH_INVOICE_PAYMENTS, fromUnix, idOf, invoicePeriodStart, invoiceSubscriptionId, readSubscriptionTerms } from '../billing/stripe-objects.js';
 import { getBillingSettings } from '../helpers/platform-billing.js';
 import { downgradeSubscriptionToFree, enforceStudentCapAfterDowngrade, reactivateStudentsUpToCap } from './platform-plan-service.js';
+import { adoptPayingCardQuietly } from './platform-default-card-service.js';
 import { recordOverdueInvoice, recordPaidInvoice } from './platform-payment-records.js';
 import {
   cancelStripeSubscriptionQuietly,
@@ -244,7 +245,7 @@ async function settleUnheldInvoice(deps, event, invoice) {
   await commitEvent(deps, event);
 }
 
-// invoice.paid: records the payment of the invoice Stripe holds now and applies the period, renewal or upgrade it pays.
+// invoice.paid: records the payment of the invoice Stripe holds now and applies the period, renewal or upgrade it pays; its card then becomes the default.
 async function handleInvoicePaid(deps, event) {
   const invoice = await callStripe(() => deps.stripe.invoices.retrieve(event.data.object.id, WITH_INVOICE_PAYMENTS));
   const subscriptionId = invoiceSubscriptionId(invoice);
@@ -252,7 +253,10 @@ async function handleInvoicePaid(deps, event) {
   const row = await deps.prisma.platformSubscription.findUnique({ where: { stripeSubscriptionId: subscriptionId } });
   if (!row) return settleUnheldInvoice(deps, event, invoice);
   const stripeSubscription = await callStripe(() => deps.stripe.subscriptions.retrieve(subscriptionId));
-  return commitEvent(deps, event, (tx) => applyPaidInvoice(tx, deps, { row, invoice, stripeSubscription }));
+  return commitEvent(deps, event, async (tx) => {
+    await applyPaidInvoice(tx, deps, { row, invoice, stripeSubscription });
+    return () => adoptPayingCardQuietly(deps.stripe, { invoice, stripeSubscription, trainerId: row.trainerId }, deps.logger);
+  });
 }
 
 // Records the unpaid renewal and puts the plan PAST_DUE, keeping the first pastDueSince of the episode (the job sends the email).
