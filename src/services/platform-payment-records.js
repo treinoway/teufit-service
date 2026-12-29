@@ -1,7 +1,8 @@
 import { ASAAS_BILLING_TYPES, ASAAS_PAYMENT_STATUSES } from '../constants/platform-plan.js';
 import { fromCents, invoicePaidAt, invoicePaymentIntentId, invoicePeriodStart } from '../billing/stripe-objects.js';
 
-const UNPAID_STATUSES = Object.freeze([ASAAS_PAYMENT_STATUSES.PENDING, ASAAS_PAYMENT_STATUSES.OVERDUE]);
+// Statuses of a stored payment that was not paid yet.
+export const UNPAID_STATUSES = Object.freeze([ASAAS_PAYMENT_STATUSES.PENDING, ASAAS_PAYMENT_STATUSES.OVERDUE]);
 
 // Columns every payment row of a Stripe invoice carries: invoice, amount, card, due day and hosted page.
 function invoiceColumns(platformSubscription, invoice, amountInCents) {
