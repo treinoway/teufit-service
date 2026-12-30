@@ -20,6 +20,7 @@ export const STRIPE_EVENT_TYPES = Object.freeze({
   SUBSCRIPTION_UPDATED: 'customer.subscription.updated',
   SUBSCRIPTION_DELETED: 'customer.subscription.deleted',
   CHARGE_REFUNDED: 'charge.refunded',
+  REFUND_FAILED: 'refund.failed',
   DISPUTE_CREATED: 'charge.dispute.created',
 });
 
@@ -235,6 +236,11 @@ export function stripeCharge({ id, paymentIntent, amount, amountRefunded = 0, re
   };
 }
 
+// Builds a Stripe refund of a charge; a failed one carries the reason the bank gave.
+export function stripeRefund({ id, charge, paymentIntent, amount, status = 'succeeded', failureReason = null }) {
+  return { id, object: 'refund', charge, payment_intent: paymentIntent, amount, status, failure_reason: failureReason, currency: 'brl' };
+}
+
 // Builds a Stripe dispute of a charge.
 export function stripeDispute({ id, charge, paymentIntent, amount }) {
   return { id, object: 'dispute', charge, payment_intent: paymentIntent, amount, status: 'needs_response', currency: 'brl' };
@@ -400,6 +406,11 @@ function filterInvoices(invoices, { subscription, status, limit } = {}) {
     .slice(0, limit);
 }
 
+// Lists the fake refunds of a charge (every refund when no charge is given), up to the limit.
+function filterRefunds(refunds, { charge, limit } = {}) {
+  return [...refunds.values()].filter((refund) => !charge || refund.charge === charge).slice(0, limit);
+}
+
 // Voids an open fake invoice like Stripe; an invoice in any other status is refused.
 function voidOpenInvoice(state, id) {
   const invoice = requireObject(state.invoices, id);
@@ -417,6 +428,7 @@ function resetState(state, { catalog }) {
   state.subscriptions = new Map();
   state.invoices = new Map();
   state.charges = new Map();
+  state.refunds = new Map();
   state.paymentIntents = new Map();
   state.paymentMethods = new Map();
   state.previewAmountDue = 0;
@@ -481,6 +493,8 @@ function installDefaults(fake, options) {
     payment_intent: params?.payment_intent ?? null,
     charge: params?.charge ?? null,
   }));
+  fake.refunds.retrieve.mockImplementation(async (id) => requireObject(state.refunds, id));
+  fake.refunds.list.mockImplementation(async (params) => ({ object: 'list', data: structuredClone(filterRefunds(state.refunds, params)), has_more: false }));
   fake.charges.retrieve.mockImplementation(async (id) => requireObject(state.charges, id));
   fake.billingPortal.sessions.create.mockImplementation(async (params) => {
     const id = nextId(state, 'bps');
@@ -513,7 +527,7 @@ export function createStripeFake({ catalog = true } = {}) {
     checkout: { sessions: { create: vi.fn(), retrieve: vi.fn(), expire: vi.fn() } },
     subscriptions: { retrieve: vi.fn(), update: vi.fn(), cancel: vi.fn() },
     invoices: { retrieve: vi.fn(), list: vi.fn(), voidInvoice: vi.fn(), createPreview: vi.fn() },
-    refunds: { create: vi.fn() },
+    refunds: { create: vi.fn(), retrieve: vi.fn(), list: vi.fn() },
     charges: { retrieve: vi.fn() },
     billingPortal: {
       sessions: { create: vi.fn() },

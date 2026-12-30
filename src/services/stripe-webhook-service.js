@@ -49,6 +49,7 @@ import {
   revokeCurrentPeriod,
   undoRefundedUpgrade,
 } from './platform-refund-service.js';
+import { readReturnedRefund, reportReturnedRefund, restoreReturnedPayment } from './platform-refund-failure-service.js';
 import { voidUnpaidInvoicesQuietly } from './platform-unpaid-invoice-service.js';
 import { NO_BOUGHT_PLAN } from './platform-subscription-service.js';
 import { NO_PENDING_CHANGE, loadLatestInvoice, upgradeToUndo, voidPendingInvoiceQuietly } from './platform-tier-change-service.js';
@@ -453,6 +454,17 @@ async function handleChargeRefunded(deps, event) {
   return commitEvent(deps, event, (tx) => refundPayment(tx, deps, payment));
 }
 
+// refund.failed: the bank returned a refund, so its payment counts as paid again and the team is alerted; the plan is not given back.
+async function handleRefundFailed(deps, event) {
+  const returned = await readReturnedRefund(deps.stripe, event.data.object.id);
+  if (!returned) return commitEvent(deps, event);
+  const payment = await findPaymentOfIntent(deps.prisma, idOf(returned.charge.payment_intent));
+  return commitEvent(deps, event, async (tx) => {
+    if (payment) await restoreReturnedPayment(tx, payment);
+    return async () => reportReturnedRefund(deps, { stripeEventId: event.id, ...returned, payment });
+  });
+}
+
 // charge.dispute.created: a disputed payment takes away what it paid for at once (the payment stays as it is while the dispute runs).
 async function handleDisputeCreated(deps, event) {
   const chargeId = idOf(event.data.object.charge);
@@ -474,6 +486,7 @@ const HANDLERS = Object.freeze({
   [STRIPE_EVENT_TYPES.SUBSCRIPTION_DELETED]: handleSubscriptionDeleted,
   [STRIPE_EVENT_TYPES.SUBSCRIPTION_PENDING_UPDATE_EXPIRED]: handlePendingUpdateExpired,
   [STRIPE_EVENT_TYPES.CHARGE_REFUNDED]: handleChargeRefunded,
+  [STRIPE_EVENT_TYPES.REFUND_FAILED]: handleRefundFailed,
   [STRIPE_EVENT_TYPES.DISPUTE_CREATED]: handleDisputeCreated,
 });
 
@@ -481,13 +494,13 @@ const HANDLERS = Object.freeze({
  * Processes one verified Stripe event of the platform subscription, at most once.
  * @param {object} prisma
  * @param {object} event - the event, already verified against the webhook secret
- * @param {{ stripe: object, emailHandler: object, logger: object }} dependencies
+ * @param {{ stripe: object, emailHandler: object, logger: object, rollbar?: object | null }} dependencies - rollbar is null when it is not configured
  * @returns {Promise<{ handled: boolean }>} handled false for a replayed event or a type the platform does not use;
  *   throws (nothing recorded) when Stripe cannot be read or the row is not ready, so Stripe retries
  */
-export async function handleStripeEvent(prisma, event, { stripe, emailHandler, logger }) {
+export async function handleStripeEvent(prisma, event, { stripe, emailHandler, logger, rollbar = null }) {
   const handler = HANDLERS[event?.type];
   if (!handler || (await isProcessed(prisma, event.id))) return { handled: false };
-  await handler({ prisma, stripe, emailHandler, logger, now: new Date() }, event);
+  await handler({ prisma, stripe, emailHandler, logger, rollbar, now: new Date() }, event);
   return { handled: true };
 }

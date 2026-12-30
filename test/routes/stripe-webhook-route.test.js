@@ -39,6 +39,7 @@ import {
   stripeEvent,
   stripeIdsOf,
   stripeInvoice,
+  stripeRefund,
   stripeSubscription,
   subscriptionItemIdOf,
   useStripeConfig,
@@ -581,6 +582,21 @@ describe('POST /webhooks/stripe', () => {
       expect(storedRow(paid.trainerId)).toMatchObject({ tier: FREE, stripeSubscriptionId: null });
       expect(world.row('platformSubscriptionPayment', { stripePaymentIntentId: paid.firstPaymentIntentId }).status).toBe(REFUNDED);
       expect(stripe.subscriptions.cancel.mock.calls.map(([id]) => id)).toEqual([paid.stripeSubscriptionId]);
+    });
+
+    it('should mark the payment CONFIRMED again, without giving the plan back, when the bank returns the refund', async () => {
+      const paid = seedStripePaidTrainer(world, stripe, { tier: PRO, periodStart: new Date(NOW.getTime() - 2 * DAY_MS), periodEnd: PERIOD_END });
+      const charge = refundedCharge(paid);
+      stripe.state.charges.set(paid.firstChargeId, charge);
+      await post(stripeEvent(STRIPE_EVENT_TYPES.CHARGE_REFUNDED, charge));
+      const refund = stripeRefund({ id: 're_returned_a', charge: charge.id, paymentIntent: charge.payment_intent, amount: charge.amount, status: 'failed', failureReason: 'expired_or_canceled_card' });
+      stripe.state.refunds.set(refund.id, refund);
+
+      const res = await post(stripeEvent(STRIPE_EVENT_TYPES.REFUND_FAILED, refund));
+
+      expect(res.statusCode).toBe(200);
+      expect(world.row('platformSubscriptionPayment', { stripePaymentIntentId: paid.firstPaymentIntentId }).status).toBe(CONFIRMED);
+      expect(storedRow(paid.trainerId)).toMatchObject({ tier: FREE, stripeSubscriptionId: null });
     });
 
     it('should keep the plan when the charge was only partly refunded', async () => {

@@ -5881,7 +5881,7 @@
         "tags": [
           "Webhooks"
         ],
-        "description": "Receives the events of the trainer platform subscription from Stripe: checkout.session.completed|expired, invoice.paid|payment_failed, customer.subscription.updated|deleted|pending_update_expired, charge.refunded and charge.dispute.created. Requires a valid `Stripe-Signature` header over the raw body (400 webhook.invalidSecret otherwise). Each event is applied once; any other verified event answers 200 and is ignored. A non-2xx answer makes Stripe deliver the event again.",
+        "description": "Receives the events of the trainer platform subscription from Stripe: checkout.session.completed|expired, invoice.paid|payment_failed, customer.subscription.updated|deleted|pending_update_expired, charge.refunded, refund.failed and charge.dispute.created. Requires a valid `Stripe-Signature` header over the raw body (400 webhook.invalidSecret otherwise). Each event is applied once; any other verified event answers 200 and is ignored. A non-2xx answer makes Stripe deliver the event again.",
         "parameters": [
           {
             "schema": {

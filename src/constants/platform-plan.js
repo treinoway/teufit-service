@@ -274,6 +274,7 @@ export const PLATFORM_BILLING_LOG_EVENTS = Object.freeze({
   ORPHAN_PAYMENT: 'platform_billing.orphan_payment',
   REPRICE_FAILED: 'platform_billing.reprice_failed',
   REFUND_NOT_REVOKED: 'platform_billing.refund_not_revoked',
+  REFUND_FAILED: 'platform_billing.refund_failed',
   SUBSCRIPTION_NOT_DELETED: 'platform_billing.subscription_not_deleted',
   INVOICE_NOT_VOIDED: 'platform_billing.invoice_not_voided',
   CANCEL_ROLLBACK_FAILED: 'platform_billing.cancel_rollback_failed',

@@ -8,6 +8,7 @@ export const STRIPE_EVENT_TYPES = Object.freeze({
   SUBSCRIPTION_DELETED: 'customer.subscription.deleted',
   SUBSCRIPTION_PENDING_UPDATE_EXPIRED: 'customer.subscription.pending_update_expired',
   CHARGE_REFUNDED: 'charge.refunded',
+  REFUND_FAILED: 'refund.failed',
   DISPUTE_CREATED: 'charge.dispute.created',
 });
 
@@ -35,6 +36,12 @@ export const STRIPE_INVOICE_STATUSES = Object.freeze({
   OPEN: 'open',
   PAID: 'paid',
   VOID: 'void',
+});
+
+// Stripe statuses of a refund whose money did not reach the customer.
+export const STRIPE_REFUND_STATUSES = Object.freeze({
+  FAILED: 'failed',
+  CANCELED: 'canceled',
 });
 
 // Statuses of an InvoicePayment entry (one payment attempt of an invoice) the service reads.
