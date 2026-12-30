@@ -159,6 +159,7 @@ describe('getBillingSettings', () => {
     expect(getBillingSettings()).toEqual({
       enabled: true,
       betaEndsAt: BETA_END,
+      founderSignupEndsAt: null,
       trialDays: TRIAL_DAYS,
       founderDiscountPercent: FOUNDER_DISCOUNT_PERCENT,
       founderGraceDays: FOUNDER_GRACE_DAYS,
@@ -173,6 +174,22 @@ describe('getBillingSettings', () => {
     enableBilling({ betaEndDate });
 
     expect(getBillingSettings().betaEndsAt).toBeNull();
+  });
+
+  it('should read the founder signup deadline as a Date at call time', () => {
+    enableBilling({ founderSignupEndDate: STORED_WINDOW.toISOString() });
+
+    expect(getBillingSettings().founderSignupEndsAt).toEqual(STORED_WINDOW);
+  });
+
+  it.each([
+    ['null', null],
+    ['an empty string', ''],
+    ['an unparseable value', 'not-a-date'],
+  ])('should answer founderSignupEndsAt null for %s', (_label, founderSignupEndDate) => {
+    enableBilling({ founderSignupEndDate });
+
+    expect(getBillingSettings().founderSignupEndsAt).toBeNull();
   });
 
   it.each([

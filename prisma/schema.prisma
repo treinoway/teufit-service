@@ -1679,7 +1679,7 @@ model PlatformSubscription {
   priceAmount             Decimal?                   @map("price_amount") @db.Decimal(10, 2)
   // True while the subscription is billed at the founder price (valid only on the trainer's first subscription, for as long as it lives).
   founderPricing          Boolean                    @default(false) @map("founder_pricing")
-  // Until when a former BETA trainer may still buy a first subscription at the founder price; ignored and cleared once a subscription has started.
+  // Until when a former BETA trainer, or one who signed up before FOUNDER_SIGNUP_END_DATE, may still buy a first subscription at the founder price; ignored and cleared once a subscription has started.
   founderEligibleUntil    DateTime?                  @map("founder_eligible_until")
   // Tier of a change that is not effective yet: an upgrade awaiting its prorated charge or a downgrade awaiting the renewal.
   pendingTier             PlatformPlanTier?          @map("pending_tier")
