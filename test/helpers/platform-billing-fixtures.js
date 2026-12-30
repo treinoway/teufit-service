@@ -32,6 +32,7 @@ export const FOUNDER_PRICES = Object.freeze({
 const BILLING_CONFIG_DEFAULTS = Object.freeze({
   enabled: false,
   betaEndDate: null,
+  founderSignupEndDate: null,
   trialDays: TRIAL_DAYS,
   founderDiscountPercent: FOUNDER_DISCOUNT_PERCENT,
   founderGraceDays: FOUNDER_GRACE_DAYS,

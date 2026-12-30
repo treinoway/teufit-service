@@ -10,6 +10,7 @@ import { seedExampleRoutine } from './trainer-example-routine-service.js';
 import emailHandler from '../config/email-handler.js';
 import { buildPlatformPlanForMe } from './platform-plan-service.js';
 import { hasBetaAccess } from '../helpers/beta-access.js';
+import { signupFounderEligibleUntil } from '../helpers/platform-billing.js';
 import { parseBool } from '../helpers/env.js';
 import { isUserEmailVerified } from './email-verification-service.js';
 import { PLATFORM_PLAN_TIERS, PLATFORM_SUBSCRIPTION_STATUSES } from '../constants/platform-plan.js';
@@ -206,9 +207,14 @@ function sendTrainerWelcomeEmailSafely({ to, firstName }) {
 	}
 }
 
-// Subscription a brand-new trainer starts with, in every billing mode: FREE, with no trial (a trainer invite grants BETA afterwards).
+// Subscription a brand-new trainer starts with, in every billing mode: FREE, with no trial and the founder offer while its signup deadline is ahead (a trainer invite grants BETA afterwards).
 function buildFirstSubscriptionData(trainerId) {
-	return { trainerId, tier: PLATFORM_PLAN_TIERS.FREE, status: PLATFORM_SUBSCRIPTION_STATUSES.ACTIVE };
+	return {
+		trainerId,
+		tier: PLATFORM_PLAN_TIERS.FREE,
+		status: PLATFORM_SUBSCRIPTION_STATUSES.ACTIVE,
+		founderEligibleUntil: signupFounderEligibleUntil(new Date()),
+	};
 }
 
 // Ensures the Trainer row on the given client; a row created now also gets its first (FREE) subscription.

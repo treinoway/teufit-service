@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import config from '../../config/index.js';
 import ptBR from '../../src/i18n/locales/pt-BR.js';
 import enUS from '../../src/i18n/locales/en-US.js';
@@ -136,6 +136,37 @@ describe.each(LOCALE_FILES)('translations of the new messageCodes in %s', (_loca
   it.each(NEW_MESSAGE_CODES)('should have its own text for %s', (messageCode) => {
     expect(messages.errors[messageCode]).toEqual(expect.any(String));
     expect(messages.errors[messageCode].trim()).not.toBe('');
+  });
+});
+
+// Loads the default environment config afresh with FOUNDER_SIGNUP_END_DATE set to the raw value.
+async function loadFounderSignupEndDate(raw) {
+  vi.stubEnv('FOUNDER_SIGNUP_END_DATE', raw);
+  vi.resetModules();
+  const { default: defaults } = await import('../../config/environments/default.js');
+  return defaults.platformBilling.founderSignupEndDate;
+}
+
+describe('config.platformBilling.founderSignupEndDate', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it.each([
+    ['an ISO instant with an offset', '2027-02-15T23:59:59-03:00'],
+    ['a value with blanks around it', '  2027-02-16T02:59:59Z  '],
+  ])('should resolve %s to a UTC ISO instant', async (_label, raw) => {
+    expect(await loadFounderSignupEndDate(raw)).toBe('2027-02-16T02:59:59.000Z');
+  });
+
+  it.each([
+    ['unset', undefined],
+    ['empty', ''],
+    ['blank', '   '],
+    ['unparseable', 'not-a-date'],
+  ])('should be null when FOUNDER_SIGNUP_END_DATE is %s', async (_label, raw) => {
+    expect(await loadFounderSignupEndDate(raw)).toBeNull();
   });
 });
 

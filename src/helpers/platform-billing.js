@@ -30,12 +30,13 @@ function toDateOrNull(value) {
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
-// Reads the platform billing settings at call time (never captured at import), with the beta end as a Date or null.
+// Reads the platform billing settings at call time (never captured at import), with the beta end and the founder signup deadline as a Date or null.
 export function getBillingSettings() {
   const settings = config.platformBilling ?? {};
   return {
     enabled: settings.enabled === true,
     betaEndsAt: toDateOrNull(settings.betaEndDate),
+    founderSignupEndsAt: toDateOrNull(settings.founderSignupEndDate),
     trialDays: settings.trialDays,
     founderDiscountPercent: settings.founderDiscountPercent,
     founderGraceDays: settings.founderGraceDays,
@@ -139,6 +140,12 @@ export function getPlanPrice(tier, billingCycle, founderEligible, settings = get
 // Until when the founder offer of a BETA trainer lasts: the beta end plus the grace days, or null without a beta end.
 function betaFounderExpiry(settings) {
   return settings.betaEndsAt ? addDays(settings.betaEndsAt, settings.founderGraceDays) : null;
+}
+
+// Until when a trainer who signs up now may buy a first subscription at the founder price: the signup deadline while it is ahead, else null.
+export function signupFounderEligibleUntil(now, settings = getBillingSettings()) {
+  const deadline = settings.founderSignupEndsAt;
+  return deadline && now.getTime() < deadline.getTime() ? deadline : null;
 }
 
 // Whether the row is linked to a paid subscription with any provider (Stripe today, Asaas for rows billed before the move).

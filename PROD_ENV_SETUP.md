@@ -155,10 +155,32 @@ Railway's deployment draining time (`RAILWAY_DEPLOYMENT_DRAINING_SECONDS` / the 
   a bare date is read as 00:00 UTC, i.e. 21:00 of the previous day in Brazil). Unset: the
   beta never ends. Only read while `PLATFORM_BILLING_ENABLED` is on (or `admins`, for the admin trainers). Notices go out 45, 30,
   14, 7, 3 and 1 days before it, so set it at least 45 days ahead.
+- `FOUNDER_SIGNUP_END_DATE` — ISO instant with offset (same format as `BETA_END_DATE`). Every trainer who signs
+  up before it, in any billing mode, may buy their first subscription at the founder price until it. Unset
+  (or unparseable): the offer is off and new trainers pay the list price. The date is stored on each trainer at
+  signup (`platform_subscriptions.founder_eligible_until`), so changing it later affects only later signups.
+  Set it before `PLATFORM_BILLING_ENABLED=true` and before the landing page advertises the discount.
+  Trainers who signed up on FREE before it was set and never paid need this one-off manual backfill (put the
+  same instant in both places; the column is a UTC `timestamp`, so keep the `AT TIME ZONE 'UTC'` or the offset
+  is silently dropped):
+
+  ```sql
+  UPDATE platform_subscriptions AS s
+  SET founder_eligible_until = TIMESTAMPTZ '2027-02-15T23:59:59-03:00' AT TIME ZONE 'UTC',
+      updated_at = now() AT TIME ZONE 'UTC'
+  WHERE s.tier = 'FREE'
+    AND s.founder_eligible_until IS NULL
+    AND s.stripe_subscription_id IS NULL
+    AND s.asaas_subscription_id IS NULL
+    AND TIMESTAMPTZ '2027-02-15T23:59:59-03:00' > now()
+    AND NOT EXISTS (
+      SELECT 1 FROM platform_subscription_payments AS p WHERE p.subscription_id = s.id
+    );
+  ```
 - `PLATFORM_TRIAL_DAYS` (14) / `FOUNDER_DISCOUNT_PERCENT` (40) / `FOUNDER_GRACE_DAYS` (30) —
   optional overrides. Changing the discount does not re-price existing subscriptions.
   The founder price is valid only on the trainer's first subscription, for as long as it lives;
-  `FOUNDER_GRACE_DAYS` only sets how long the offer lasts after the beta end and the delay of the first charge.
+  `FOUNDER_GRACE_DAYS` only sets how long the offer of BETA trainers lasts after the beta end and the delay of the first charge.
   `PLATFORM_TRIAL_DAYS` no longer starts any trial (signup is FREE); it is only echoed as
   `trialDays` by `GET /trainer/platform-plan/catalog`.
 - `ENABLE_PLATFORM_BILLING_CRON` — the hourly platform-billing job auto-enables when

@@ -51,8 +51,8 @@ function parseRemindersScope(raw) {
   return normalized === ConsistencyRemindersScope.ADMINS ? ConsistencyRemindersScope.ADMINS : DEFAULT_REMINDERS_SCOPE;
 }
 
-// Resolves BETA_END_DATE to an ISO instant, or null when unset or unparseable (the beta then never ends).
-function parseBetaEndDate(raw) {
+// Resolves an env date (BETA_END_DATE, FOUNDER_SIGNUP_END_DATE) to an ISO instant, or null when unset or unparseable.
+function parseIsoInstant(raw) {
   const candidate = typeof raw === 'string' ? raw.trim() : '';
   if (!candidate) return null;
   const parsed = new Date(candidate);
@@ -131,7 +131,9 @@ export default {
     // Master switch: true bills every trainer, false keeps every trainer on the free beta behaviour, 'admins' bills only the trainers whose user holds the admin role.
     enabled: parseBillingMode(process.env.PLATFORM_BILLING_ENABLED),
     // ISO instant the beta ends (e.g. 2027-02-15T23:59:59-03:00); null means the beta has no end.
-    betaEndDate: parseBetaEndDate(process.env.BETA_END_DATE),
+    betaEndDate: parseIsoInstant(process.env.BETA_END_DATE),
+    // ISO instant until which a trainer who signs up before it may buy a first subscription at the founder price; null means the offer is off.
+    founderSignupEndDate: parseIsoInstant(process.env.FOUNDER_SIGNUP_END_DATE),
     trialDays: parsePositiveInt(process.env.PLATFORM_TRIAL_DAYS, 14),
     founderDiscountPercent: parsePositiveInt(process.env.FOUNDER_DISCOUNT_PERCENT, 40),
     // Days after the beta end that the founder offer lasts for a trainer who never subscribed, and that the first charge of a plan bought during the beta waits.
