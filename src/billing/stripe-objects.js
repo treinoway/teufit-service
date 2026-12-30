@@ -20,6 +20,11 @@ export function fromUnix(seconds) {
   return seconds === null || seconds === undefined ? null : new Date(seconds * MS_PER_SECOND);
 }
 
+// Converts a Date to whole Stripe Unix seconds.
+export function toUnix(date) {
+  return Math.floor(date.getTime() / MS_PER_SECOND);
+}
+
 // Converts Stripe cents to BRL.
 export function fromCents(cents) {
   return Number(cents ?? 0) / CENTS_PER_UNIT;
@@ -46,6 +51,11 @@ export function readSubscriptionTerms(subscription) {
 // Id of the subscription an invoice bills, or null for an invoice outside any subscription.
 export function invoiceSubscriptionId(invoice) {
   return idOf(invoice?.parent?.subscription_details?.subscription);
+}
+
+// Id of the trainer in the metadata of the subscription an invoice bills, or null when it has none.
+export function invoiceTrainerId(invoice) {
+  return invoice?.parent?.subscription_details?.metadata?.trainerId ?? null;
 }
 
 // Whether an InvoicePayment entry is the payment intent that paid the invoice (an invoice can hold canceled or open attempts too).

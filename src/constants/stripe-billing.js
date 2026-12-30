@@ -15,6 +15,7 @@ export const STRIPE_EVENT_TYPES = Object.freeze({
 export const STRIPE_SUBSCRIPTION_STATUSES = Object.freeze({
   ACTIVE: 'active',
   TRIALING: 'trialing',
+  INCOMPLETE: 'incomplete',
   PAST_DUE: 'past_due',
   CANCELED: 'canceled',
 });

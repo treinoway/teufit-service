@@ -76,9 +76,10 @@ e2eDescribe('e2e: Stripe webhook round trip (criterion 22)', () => {
       periodStart: now,
       periodEnd,
       paidAt: now,
+      trainerId,
     });
     stripe.state.invoices.set(ids.firstInvoiceId, invoice);
-    const session = stripeCheckoutSession({ id: ids.checkoutSessionId, subscription: ids.stripeSubscriptionId, customer: ids.customerId, trainerId });
+    const session = stripeCheckoutSession({ id: ids.checkoutSessionId, subscription: ids.stripeSubscriptionId, customer: ids.customerId, trainerId, invoice: ids.firstInvoiceId });
     return { trainerId, ids, invoice, session, periodStart: now, periodEnd };
   }
 
@@ -135,6 +136,23 @@ e2eDescribe('e2e: Stripe webhook round trip (criterion 22)', () => {
       invoiceUrl: hostedInvoiceUrlOf(pending.ids.firstInvoiceId),
     });
     expect(Number(payments[0].amount)).toBe(amountOf(PRO, MONTHLY));
+  });
+
+  it.each([
+    ['one after the other', async (events) => [await post(events[0]), await post(events[1])]],
+    ['at the same time', (events) => Promise.all(events.map((event) => post(event)))],
+  ])('should link the plan and record one payment when invoice.paid and checkout.session.completed arrive in this order, %s', async (_how, deliver) => {
+    const pending = await seedPendingCheckout();
+    const events = [stripeEvent(STRIPE_EVENT_TYPES.INVOICE_PAID, pending.invoice), stripeEvent(STRIPE_EVENT_TYPES.CHECKOUT_COMPLETED, pending.session)];
+
+    const responses = await deliver(events);
+
+    expect(responses.map((res) => res.statusCode)).toEqual([200, 200]);
+    const subscription = await prisma.platformSubscription.findUnique({ where: { trainerId: pending.trainerId } });
+    expect(subscription).toMatchObject({ tier: PRO, checkoutPendingSince: null, stripeSubscriptionId: pending.ids.stripeSubscriptionId });
+    const payments = await prisma.platformSubscriptionPayment.findMany({ where: { subscriptionId: subscription.id } });
+    expect(payments.map((payment) => payment.status)).toEqual([ASAAS_PAYMENT_STATUSES.CONFIRMED]);
+    expect(await prisma.stripeWebhookEvent.count()).toBe(events.length);
   });
 
   it('should store each processed event once in stripe_webhook_events and ignore redeliveries', async () => {
